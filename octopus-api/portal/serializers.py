@@ -200,10 +200,13 @@ class MensualidadSerializer(serializers.ModelSerializer):
 
     def get_saldo(self, obj):
         # Igual criterio que cobranza/views.py (mensualidades_pendientes /
-        # mensualidades_futuras): saldo = monto_usd - monto_pagado. Tras un
-        # abono parcial la mensualidad sigue apareciendo en el portal, pero
+        # mensualidades_futuras): saldo = max(0, monto_usd - monto_pagado). Tras
+        # un abono parcial la mensualidad sigue apareciendo en el portal, pero
         # el representante debe ver/pagar el saldo real, no el monto lleno.
-        return obj.monto_usd - obj.monto_pagado
+        return max(
+            Decimal('0.00'),
+            (obj.monto_usd or Decimal('0.00')) - (obj.monto_pagado or Decimal('0.00')),
+        )
 
     @staticmethod
     def _fecha_vencimiento(obj):
@@ -255,15 +258,25 @@ class MensualidadSerializer(serializers.ModelSerializer):
         resultado = self._resultado_recargo(obj)
         return resultado['nombre'] if resultado else None
 
+    def _tiene_descuento_aplicado(self, obj):
+        prefetched = getattr(obj, '_prefetched_objects_cache', {}).get('lineas_descuento')
+        if prefetched is not None:
+            return bool(prefetched)
+        return obj.lineas_descuento.exists()
+
     def _resultado_descuento(self, obj):
         """Mismo patrón de caché por objeto y `cache_reglas` compartido que
         _resultado_recargo (ver PortalDashboardNPlusOneTest) — usa una clave
         de caché distinta ('_regla_descuento', ver
         descuentos.py::_regla_descuento_activa) así que puede compartir el
-        mismo dict `cache_reglas` sin pisar la del recargo."""
+        mismo dict `cache_reglas` sin pisar la del recargo.
+
+        Igual que RegistrarPagoView, si la mensualidad ya recibió un descuento
+        en un abono previo (LineaDescuentoPago), no se vuelve a aplicar.
+        """
         if hasattr(obj, '_descuento_resuelto_cache'):
             return obj._descuento_resuelto_cache
-        if obj.pagado:
+        if obj.pagado or self._tiene_descuento_aplicado(obj):
             resultado = None
         else:
             from cobranza.descuentos import resolver_descuento
@@ -281,14 +294,17 @@ class MensualidadSerializer(serializers.ModelSerializer):
         return resultado['nombre'] if resultado else None
 
     def get_monto_total(self, obj):
-        # Recargo y descuento nunca coexisten sobre la misma mensualidad
-        # (validado en ReglaRecargoPago.clean()), así que a lo sumo uno de
-        # los dos términos siguientes es distinto de cero.
+        # Parte del saldo pendiente real (monto_usd - monto_pagado), no del
+        # monto bruto: tras un abono parcial el portal debe reflejar lo que
+        # realmente falta por pagar en caja. Recargo y descuento nunca coexisten
+        # sobre la misma mensualidad (validado en ReglaRecargoPago.clean()).
+        saldo = self.get_saldo(obj)
         resultado_recargo = self._resultado_recargo(obj)
         recargo = resultado_recargo['monto_usd'] if resultado_recargo else Decimal('0.00')
         resultado_descuento = self._resultado_descuento(obj)
         descuento = resultado_descuento['monto_descontado_usd'] if resultado_descuento else Decimal('0.00')
-        return str(obj.monto_usd + recargo - descuento)
+        total = max(Decimal('0.00'), saldo + recargo - descuento)
+        return str(total.quantize(Decimal('0.01')))
 
 
 class PagoHistorialSerializer(serializers.ModelSerializer):

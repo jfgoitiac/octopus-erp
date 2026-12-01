@@ -280,7 +280,9 @@ class PortalDashboardView(APIView):
         # dia_limite_pago del alumno en cuotas antiguas sin fecha congelada.
         mensualidades_pendientes = list(Mensualidad.objects.filter(
             alumno__in=alumnos, pagado=False
-        ).select_related('alumno').prefetch_related('lineas_recargo').order_by('anio', 'mes'))
+        ).select_related('alumno').prefetch_related(
+            'lineas_recargo', 'lineas_descuento'
+        ).order_by('anio', 'mes'))
         for m in mensualidades_pendientes:
             pendientes_por_alumno[m.alumno_id].append(m)
 
@@ -307,7 +309,7 @@ class PortalDashboardView(APIView):
         )
 
         # Calcular resumen financiero consolidado de todos los alumnos
-        total_deuda_usd = 0
+        total_deuda_usd = Decimal('0.00')
         mensualidades_vencidas = []
         proximos_vencimientos = []
         otros_conceptos_pendientes = []
@@ -344,11 +346,11 @@ class PortalDashboardView(APIView):
             for item in vencidas_data:
                 item['alumno_nombre'] = alumno_nombre
                 item['alumno_id'] = alumno.id
-                # monto_total ya incluye el recargo prospectivo (ver
-                # MensualidadSerializer.get_monto_total) — se usa en vez de
-                # monto_usd para que el resumen financiero del portal
-                # coincida con lo que realmente se cobraría en caja.
-                total_deuda_usd += float(item['monto_total'])
+                # monto_total parte del saldo real (monto_usd - monto_pagado)
+                # e incluye el recargo/descuento prospectivo (ver
+                # MensualidadSerializer.get_monto_total), para que el resumen
+                # financiero del portal coincida con lo que se cobraría en caja.
+                total_deuda_usd += Decimal(str(item['monto_total']))
             for item in futuras_data:
                 item['alumno_nombre'] = alumno_nombre
                 item['alumno_id'] = alumno.id
@@ -359,7 +361,8 @@ class PortalDashboardView(APIView):
             # Cuota de inscripción: no tiene fecha límite propia, se considera
             # vencida desde que se genera (mismo criterio que cobranza/mora.py).
             for c in inscripcion_por_alumno.get(alumno.id, []):
-                total_deuda_usd += float(c.saldo)
+                saldo_inscripcion = max(Decimal('0.00'), c.saldo)
+                total_deuda_usd += saldo_inscripcion
                 otros_conceptos_pendientes.append({
                     'id': c.id,
                     'tipo': 'inscripcion',
@@ -367,15 +370,15 @@ class PortalDashboardView(APIView):
                     'periodo_escolar': c.periodo_escolar,
                     # Saldo pendiente (no el monto bruto): tras un abono
                     # parcial el representante debe ver lo que aún falta.
-                    'monto_usd': str(c.saldo),
+                    'monto_usd': str(saldo_inscripcion),
                     'alumno_nombre': alumno_nombre,
                     'alumno_id': alumno.id,
                 })
 
             # Cuota de solvencia: tampoco tiene fecha límite propia.
             for c in solvencia_por_alumno.get(alumno.id, []):
-                saldo = c.monto_usd - c.monto_pagado
-                total_deuda_usd += float(saldo)
+                saldo = max(Decimal('0.00'), c.monto_usd - c.monto_pagado)
+                total_deuda_usd += saldo
                 otros_conceptos_pendientes.append({
                     'id': c.id,
                     'tipo': 'solvencia',
@@ -389,7 +392,7 @@ class PortalDashboardView(APIView):
             deuda_por_alumno.append({
                 'alumno_id': alumno.id,
                 'alumno_nombre': alumno_nombre,
-                'deuda_usd': round(total_deuda_usd - deuda_alumno_antes, 2),
+                'deuda_usd': float((total_deuda_usd - deuda_alumno_antes).quantize(Decimal('0.01'))),
             })
 
         # El proyecto de inversión se cobra una sola vez por representante,
@@ -397,8 +400,8 @@ class PortalDashboardView(APIView):
         # Se suma el saldo (no el monto bruto), igual que inscripción y que el
         # cobro por WhatsApp: tras un abono parcial solo se debe lo que falta.
         for p in proyectos_inversion:
-            saldo = p.monto_usd - p.monto_pagado
-            total_deuda_usd += float(saldo)
+            saldo = max(Decimal('0.00'), p.monto_usd - p.monto_pagado)
+            total_deuda_usd += saldo
             otros_conceptos_pendientes.append({
                 'id': p.id,
                 'tipo': 'proyecto_inversion',
@@ -414,12 +417,14 @@ class PortalDashboardView(APIView):
             representante_ids=[representante.id], hoy=hoy,
         )
         total_penalidades = sum((p['monto_usd'] for p in penalidades), Decimal('0.00'))
-        total_deuda_usd += float(total_penalidades)
+        total_deuda_usd += total_penalidades
         for detalle in deuda_por_alumno:
             importe = sum((p['monto_usd'] for p in penalidades
                            if p['alumno_id'] == detalle['alumno_id']), Decimal('0.00'))
             detalle['penalidades_convenio_usd'] = str(importe)
-            detalle['deuda_usd'] = round(detalle['deuda_usd'] + float(importe), 2)
+            detalle['deuda_usd'] = float(
+                (Decimal(str(detalle['deuda_usd'])) + importe).quantize(Decimal('0.01'))
+            )
 
         ids_detallados = {d['alumno_id'] for d in deuda_por_alumno}
         for alumno_id in {p['alumno_id'] for p in penalidades} - ids_detallados:
@@ -427,7 +432,8 @@ class PortalDashboardView(APIView):
             importe = sum((p['monto_usd'] for p in cargos), Decimal('0.00'))
             deuda_por_alumno.append({
                 'alumno_id': alumno_id, 'alumno_nombre': cargos[0]['alumno_nombre'],
-                'deuda_usd': float(importe), 'penalidades_convenio_usd': str(importe),
+                'deuda_usd': float(importe.quantize(Decimal('0.01'))),
+                'penalidades_convenio_usd': str(importe),
             })
 
         # Tasa BCV vigente (la misma que usa caja al cobrar): el portal muestra
@@ -439,13 +445,14 @@ class PortalDashboardView(APIView):
             'fecha': tasa.fecha.isoformat(),
         } if tasa else None
 
-        # Últimos 3 pagos de todos los alumnos del representante
+        # Últimos 3 pagos confirmados de todos los alumnos del representante
         ultimos_pagos = Pago.objects.filter(
             alumno__representante=representante,
             alumno__activo=True,
+            estatus='completado',
         ).order_by('-fecha_pago')[:3]
 
-        return Response({
+        response = Response({
             'representante': {
                 'nombre': representante.nombre,
                 'apellido': representante.apellido,
@@ -455,7 +462,7 @@ class PortalDashboardView(APIView):
             },
             'alumnos': AlumnoDashboardSerializer(alumnos, many=True).data,
             'resumen_financiero': {
-                'total_deuda_usd': round(total_deuda_usd, 2),
+                'total_deuda_usd': float(total_deuda_usd.quantize(Decimal('0.01'))),
                 'total_penalidades_convenio_usd': str(total_penalidades),
                 'penalidades_convenio': penalidades,
                 'deuda_por_alumno': deuda_por_alumno,
@@ -466,6 +473,8 @@ class PortalDashboardView(APIView):
             },
             'ultimos_pagos': PagoHistorialSerializer(ultimos_pagos, many=True).data,
         })
+        response['Cache-Control'] = 'no-store'
+        return response
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -778,9 +787,11 @@ class PortalComprobantePagoView(APIView):
                 Q(mensualidad__alumno_id=alumno_id) | Q(mensualidades__alumno_id=alumno_id)
             ).distinct()
 
-        return Response(
+        response = Response(
             ComprobantePagoSerializer(comprobantes_qs, many=True).data
         )
+        response['Cache-Control'] = 'no-store'
+        return response
 
 # ──────────────────────────────────────────────────────────────────────────────
 # CANTINA — SALDO, HISTORIAL DE CONSUMO Y RECARGA DE TARJETA PREPAGO
