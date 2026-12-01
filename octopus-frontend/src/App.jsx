@@ -89,6 +89,7 @@ const Materias                 = lazy(() => import('./pages/Materias'));
 const Docentes                 = lazy(() => import('./pages/Docentes'));
 const Incidentes               = lazy(() => import('./pages/Incidentes'));
 const Rendimiento              = lazy(() => import('./pages/Rendimiento'));
+const ConsejoEvaluacion        = lazy(() => import('./pages/ConsejoEvaluacion'));
 
 // ── Módulo Comunicación ────────────────────────────────────────────────────────
 const Comunicacion             = lazy(() => import('./pages/Comunicacion'));
@@ -101,6 +102,7 @@ const DocenteMensajes          = lazy(() => import('./portal-docente/pages/Docen
 const DocenteIncidentes        = lazy(() => import('./portal-docente/pages/DocenteIncidentes'));
 const DocenteCambiarContrasena = lazy(() => import('./portal-docente/pages/DocenteCambiarContrasena'));
 const DocentePerfil            = lazy(() => import('./portal-docente/pages/DocentePerfil'));
+const DocenteConsejoEvaluacion = lazy(() => import('./portal-docente/pages/DocenteConsejoEvaluacion'));
 
 // ── Módulo Cantina (login unificado con el resto del staff — ver /login) ──────
 const CantinaPOS               = lazy(() => import('./cantina/pages/CantinaPOS'));
@@ -184,6 +186,7 @@ function App() {
               <Route path="incidentes" element={<DocenteIncidentes />} />
               <Route path="cambiar-contrasena" element={<DocenteCambiarContrasena />} />
               <Route path="perfil" element={<DocentePerfil />} />
+              <Route path="consejo-evaluacion" element={<DocenteConsejoEvaluacion />} />
             </Route>
 
             {/* ── Cantina (login unificado — ver /login) ── */}
@@ -518,6 +521,11 @@ function App() {
               <Route path="rendimiento" element={
                 <ProtectedRoute allowedRoles={ROLE_GROUPS.ACADEMICO_ANALITICA}>
                   <Rendimiento />
+                </ProtectedRoute>
+              } />
+              <Route path="consejo-evaluacion" element={
+                <ProtectedRoute allowedRoles={ROLE_GROUPS.ACADEMICO_GESTION}>
+                  <ConsejoEvaluacion />
                 </ProtectedRoute>
               } />
 

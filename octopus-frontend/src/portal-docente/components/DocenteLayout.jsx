@@ -1,6 +1,6 @@
 import { useContext, useEffect } from 'react';
 import { Outlet, useNavigate, useLocation, NavLink, Link } from 'react-router-dom';
-import { LogOut, GraduationCap, LayoutDashboard, Home, ArrowLeft, BookOpen, MessageCircle, AlertTriangle, UserCircle } from 'lucide-react';
+import { LogOut, GraduationCap, LayoutDashboard, Home, ArrowLeft, BookOpen, MessageCircle, UserCircle, ClipboardCheck } from 'lucide-react';
 import { AuthContext } from '../../context/AuthContext';
 import { useConfigColegio } from '../hooks/useConfigColegio';
 import BotonNotificacionesPush from '../../components/BotonNotificacionesPush';
@@ -10,8 +10,8 @@ import { enviarPendientes } from '../utils/colaAsistencia';
 const NAV_ITEMS = [
   { to: '/portal-docente', end: true, icon: LayoutDashboard, label: 'Inicio' },
   { to: '/portal-docente/materias', icon: BookOpen, label: 'Materias' },
+  { to: '/portal-docente/consejo-evaluacion', icon: ClipboardCheck, label: 'Consejo' },
   { to: '/portal-docente/mensajes', icon: MessageCircle, label: 'Mensajes' },
-  { to: '/portal-docente/incidentes', icon: AlertTriangle, label: 'Incidentes' },
   { to: '/portal-docente/perfil', icon: UserCircle, label: 'Perfil' },
 ];
 
@@ -30,13 +30,15 @@ const DocenteLayout = () => {
     return () => window.removeEventListener('online', enviarPendientes);
   }, []);
 
-  const handleLogout = () => {
-    logout();
-    navigate('/login', { replace: true });
+  const handleLogout = async () => {
+    const cerrado = await logout();
+    if (cerrado !== false) {
+      navigate('/login', { replace: true });
+    }
   };
 
   return (
-    <div className="min-h-dvh bg-[var(--docente-bg)]">
+    <div className="min-h-dvh w-full overflow-x-hidden bg-[var(--docente-bg)]">
       <DesktopRail />
 
       {/* Header */}
@@ -91,7 +93,7 @@ const DocenteLayout = () => {
       </header>
 
       {/* Contenido principal — pb-28 para que la bottom nav no tape contenido */}
-      <main className="max-w-[480px] sm:max-w-2xl md:max-w-7xl mx-auto px-4 md:px-6 py-5 pb-28 md:pb-10 md:pl-20">
+      <main className="max-w-[480px] sm:max-w-2xl md:max-w-7xl mx-auto px-4 md:px-6 py-5 pb-28 md:pb-10 md:pl-20 overflow-x-hidden">
         <Outlet />
       </main>
 

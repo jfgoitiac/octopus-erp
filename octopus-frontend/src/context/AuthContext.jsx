@@ -5,6 +5,10 @@ import axiosInstance from '../api/apiClient';
 import { tokenStore } from '../api/tokenStore';
 import { AuthContext } from './AuthContextValue';
 import { purgarDatosAsistenciaLocal } from '../portal-docente/utils/asistenciaLocal';
+import {
+    contarPendientesOfflineUsuario,
+    purgarDatosUsuarioOffline,
+} from '../utils/consejoOfflineStore';
 export { AuthContext } from './AuthContextValue';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? 'http://127.0.0.1:8000';
@@ -79,7 +83,10 @@ export const AuthProvider = ({ children }) => {
     }, []);
 
     useEffect(() => {
-        const limpiarDatosAcademicos = () => purgarDatosAsistenciaLocal();
+        const limpiarDatosAcademicos = () => {
+            purgarDatosAsistenciaLocal();
+            purgarDatosUsuarioOffline();
+        };
         window.addEventListener('octopus:session-cleared', limpiarDatosAcademicos);
         return () => window.removeEventListener('octopus:session-cleared', limpiarDatosAcademicos);
     }, []);
@@ -96,11 +103,21 @@ export const AuthProvider = ({ children }) => {
         return userData;
     };
 
-    const logout = () => {
+    const logout = async () => {
+        // SIGN-04: advertir antes de purgar si existen operaciones offline pendientes en outbox
+        const pendientes = await contarPendientesOfflineUsuario(user?.username);
+        if (pendientes > 0 && typeof window !== 'undefined' && typeof window.confirm === 'function') {
+            const confirmar = window.confirm(
+                `Tienes ${pendientes} operación(es) del Consejo de Evaluación pendientes de sincronizar en este dispositivo. `
+                + 'Si cierras sesión ahora se eliminarán permanentemente. ¿Deseas cerrar sesión de todos modos?',
+            );
+            if (!confirmar) return false;
+        }
         purgarDatosAsistenciaLocal();
+        await purgarDatosUsuarioOffline(user?.username);
         tokenStore.clear();
         setUser(null);
-        // Opcional: llamar al backend para invalidar el refresh token si se implementa blacklisting
+        return true;
     };
 
     return (

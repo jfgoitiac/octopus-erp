@@ -47,6 +47,7 @@ const PAGE_TITLES = {
   '/docentes':           'Docentes',
   '/incidentes':         'Incidentes',
   '/rendimiento':        'Rendimiento Académico',
+  '/consejo-evaluacion': 'Consejo de Evaluación Digital',
   '/comunicacion':       'Comunicación',
   '/multisede':          'Multi-sede',
   '/multisede/sedes':    'Sedes',
@@ -86,7 +87,11 @@ const MainLayout = () => {
     };
   }, [profileOpen]);
 
-  const handleLogout = () => { logout(); navigate('/login'); };
+  const handleLogout = async () => {
+    const cerrado = await logout();
+    if (cerrado === false) return;
+    navigate('/login');
+  };
 
   const { tasa, loading: loadingTasa, error: tasaError, ultimaActualizacion, refetch } = useTasaBCV();
   const [syncing, setSyncing] = useState(false);
