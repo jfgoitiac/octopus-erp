@@ -91,3 +91,159 @@ class CicloPeriodoEscolarApiTest(TestCase):
 
         self.assertEqual(response.status_code, 400)
         self.assertIn('sede', response.data)
+
+
+class SincronizacionPeriodoDesdeConfiguracionTest(TestCase):
+    def setUp(self):
+        self.sede = Sede.objects.create(nombre='Sede Principal')
+        self.user = get_user_model().objects.create_user(username='director-sync', password='segura')
+        self.user.perfil.rol = 'director'
+        self.user.perfil.save(update_fields=['rol'])
+        PermisoSede.objects.create(user=self.user, sede=self.sede, rol='director', activo=True)
+        self.client = APIClient()
+        self.client.force_authenticate(self.user)
+
+    def test_guardar_configuracion_crea_periodo_activo_si_no_hay_ninguno(self):
+        response = self.client.post(
+            '/api/secretaria/configuracion/',
+            {
+                'periodo_escolar_activo': '2026-2027',
+                'fecha_inicio_ano_escolar': '2026-09-01',
+                'fecha_fin_ano_escolar': '2027-08-01',
+                'fecha_inicio_inscripciones': '2026-07-06',
+                'fecha_fin_inscripciones': '2026-11-06',
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['periodo_escolar_sync']['accion'], 'creado_activo')
+        periodo = PeriodoEscolar.objects.get(sede=self.sede, nombre='2026-2027')
+        self.assertEqual(periodo.estado, 'activo')
+        self.assertEqual(periodo.fecha_inicio, date(2026, 9, 1))
+        self.assertEqual(periodo.fecha_fin, date(2027, 8, 1))
+
+    def test_guardar_configuracion_actualiza_fechas_del_mismo_periodo(self):
+        PeriodoEscolar.objects.create(
+            sede=self.sede,
+            nombre='2026-2027',
+            fecha_inicio=date(2026, 9, 1),
+            fecha_fin=date(2027, 7, 31),
+            estado='activo',
+        )
+
+        response = self.client.post(
+            '/api/secretaria/configuracion/',
+            {
+                'periodo_escolar_activo': '2026-2027',
+                'fecha_inicio_ano_escolar': '2026-09-15',
+                'fecha_fin_ano_escolar': '2027-08-01',
+                'fecha_inicio_inscripciones': '2026-07-06',
+                'fecha_fin_inscripciones': '2026-11-06',
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['periodo_escolar_sync']['accion'], 'actualizado')
+        periodo = PeriodoEscolar.objects.get(sede=self.sede, nombre='2026-2027')
+        self.assertEqual(periodo.fecha_inicio, date(2026, 9, 15))
+        self.assertEqual(periodo.fecha_fin, date(2027, 8, 1))
+
+    def test_nuevo_periodo_con_otro_activo_se_crea_como_planificado(self):
+        anterior = PeriodoEscolar.objects.create(
+            sede=self.sede,
+            nombre='2026-2027',
+            fecha_inicio=date(2026, 9, 1),
+            fecha_fin=date(2027, 7, 31),
+            estado='activo',
+        )
+
+        response = self.client.post(
+            '/api/secretaria/configuracion/',
+            {
+                'periodo_escolar_activo': '2027-2028',
+                'fecha_inicio_ano_escolar': '2027-09-01',
+                'fecha_fin_ano_escolar': '2028-07-31',
+                'fecha_inicio_inscripciones': '2027-06-01',
+                'fecha_fin_inscripciones': '2027-08-31',
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 200)
+        sync = response.data['periodo_escolar_sync']
+        self.assertEqual(sync['accion'], 'creado_planificado')
+        self.assertEqual(sync['periodo_activo_actual'], '2026-2027')
+        anterior.refresh_from_db()
+        self.assertEqual(anterior.estado, 'activo')
+        nuevo = PeriodoEscolar.objects.get(sede=self.sede, nombre='2027-2028')
+        self.assertEqual(nuevo.estado, 'planificado')
+
+    def test_fechas_solapadas_reporta_conflicto_sin_romper_guardado(self):
+        PeriodoEscolar.objects.create(
+            sede=self.sede,
+            nombre='2026-2027',
+            fecha_inicio=date(2026, 9, 1),
+            fecha_fin=date(2027, 8, 1),
+            estado='activo',
+        )
+
+        response = self.client.post(
+            '/api/secretaria/configuracion/',
+            {
+                'periodo_escolar_activo': '2027-2028',
+                'fecha_inicio_ano_escolar': '2027-07-15',
+                'fecha_fin_ano_escolar': '2028-07-31',
+                'fecha_inicio_inscripciones': '2027-06-01',
+                'fecha_fin_inscripciones': '2027-08-31',
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['periodo_escolar_sync']['accion'], 'conflicto_fechas')
+        self.assertFalse(PeriodoEscolar.objects.filter(sede=self.sede, nombre='2027-2028').exists())
+
+    def test_activar_periodo_sincroniza_fechas_en_configuracion(self):
+        ConfiguracionSistema.objects.create(
+            periodo_escolar_activo='2026-2027',
+            fecha_inicio_ano_escolar=date(2026, 9, 1),
+            fecha_fin_ano_escolar=date(2027, 7, 31),
+            fecha_inicio_inscripciones=date(2026, 6, 1),
+            fecha_fin_inscripciones=date(2026, 8, 31),
+        )
+        periodo = PeriodoEscolar.objects.create(
+            sede=self.sede,
+            nombre='2027-2028',
+            fecha_inicio=date(2027, 9, 10),
+            fecha_fin=date(2028, 7, 25),
+            estado='planificado',
+        )
+
+        response = self.client.post(f'/api/academico/periodos-escolares/{periodo.id}/activar/')
+
+        self.assertEqual(response.status_code, 200)
+        cfg = ConfiguracionSistema.objects.first()
+        self.assertEqual(cfg.periodo_escolar_activo, '2027-2028')
+        self.assertEqual(cfg.fecha_inicio_ano_escolar, date(2027, 9, 10))
+        self.assertEqual(cfg.fecha_fin_ano_escolar, date(2028, 7, 25))
+
+    def test_migracion_de_datos_crea_periodo_faltante_e_idempotente(self):
+        from importlib import import_module
+        from django.apps import apps
+
+        ConfiguracionSistema.objects.create(
+            periodo_escolar_activo='2026-2027',
+            fecha_inicio_ano_escolar=date(2026, 9, 1),
+            fecha_fin_ano_escolar=date(2027, 8, 1),
+            fecha_inicio_inscripciones=date(2026, 7, 6),
+            fecha_fin_inscripciones=date(2026, 11, 6),
+        )
+        migracion = import_module('academico.migrations.0028_sincronizar_periodo_desde_configuracion')
+        migracion.sincronizar_periodos_existentes(apps, None)
+        migracion.sincronizar_periodos_existentes(apps, None)
+
+        periodos = PeriodoEscolar.objects.filter(sede=self.sede, nombre='2026-2027')
+        self.assertEqual(periodos.count(), 1)
+        self.assertEqual(periodos.first().estado, 'activo')

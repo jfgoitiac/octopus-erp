@@ -248,6 +248,15 @@ class ConfiguracionSistemaView(APIView):
             CuotaProyectoInversion.objects.bulk_create(proyectos_nuevos, ignore_conflicts=True)
             proyectos_generados = len(proyectos_nuevos)
 
+        # Sincronizar automáticamente el Año Escolar configurado con PeriodoEscolar
+        # en el módulo académico para evitar duplicar la carga manualmente.
+        from common.periodo import sincronizar_periodo_desde_configuracion
+        periodo_sync = sincronizar_periodo_desde_configuracion(
+            config,
+            sede_id=request.data.get('sede_id'),
+            usuario=request.user,
+        )
+
         LogAuditoria.objects.create(
             usuario=request.user,
             accion="ACTUALIZACION_CONFIGURACION",
@@ -260,6 +269,7 @@ class ConfiguracionSistemaView(APIView):
                 "cuotas_inscripcion_generadas": cuotas_generadas,
                 "proyectos_inversion_generados": proyectos_generados,
                 "alumnos_dia_limite_actualizados": alumnos_actualizados,
+                "periodo_escolar_sync":        periodo_sync,
             }
         )
 
@@ -270,6 +280,8 @@ class ConfiguracionSistemaView(APIView):
             response_data['proyectos_inversion_generados'] = proyectos_generados
         if alumnos_actualizados > 0:
             response_data['alumnos_dia_limite_actualizados'] = alumnos_actualizados
+        if periodo_sync is not None:
+            response_data['periodo_escolar_sync'] = periodo_sync
         return Response(response_data)
 
 

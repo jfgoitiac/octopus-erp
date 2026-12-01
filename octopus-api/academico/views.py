@@ -389,7 +389,11 @@ class ActivarPeriodoEscolarView(APIView):
 
             periodo.estado = 'activo'
             periodo.save(update_fields=['estado'])
-            ConfiguracionSistema.objects.all().update(periodo_escolar_activo=periodo.nombre)
+            ConfiguracionSistema.objects.all().update(
+                periodo_escolar_activo=periodo.nombre,
+                fecha_inicio_ano_escolar=periodo.fecha_inicio,
+                fecha_fin_ano_escolar=periodo.fecha_fin,
+            )
             crear_log(
                 usuario=request.user, accion='Activación de período escolar',
                 modulo='academico', detalles={'periodo_id': periodo.id, 'sede_id': periodo.sede_id},
