@@ -94,6 +94,7 @@ INSTALLED_APPS = [
     'finanzas.apps.FinanzasConfig',
     'egresos.apps.EgresosConfig',
     'cuentas_pagar.apps.CuentasPagarConfig',
+    'consejo_evaluacion.apps.ConsejoEvaluacionConfig',
 
 ]
 

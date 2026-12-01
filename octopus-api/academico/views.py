@@ -1764,12 +1764,51 @@ class BoletinView(APIView):
                 alumno=alumno, lapso=lapso, materia__in=materias,
             )
         }
+        # AUD-03 / SIGN-02: Integrar ajustes publicados de un Consejo de Evaluación cerrado sin silenciar errores
+        ajustes_consejo_map = {}
+        consejo_cerrado = None
+        try:
+            from consejo_evaluacion.models import EvaluationCouncil, GradeAdjustment
+        except ImportError:
+            EvaluationCouncil = None
+            GradeAdjustment = None
+
+        if EvaluationCouncil is not None and GradeAdjustment is not None:
+            consejo_cerrado = (
+                EvaluationCouncil.objects.filter(
+                    estado='cerrado',
+                    sede_id=alumno.sede_id,
+                    lapso=lapso,
+                    grado__nombre__iexact=alumno.grado_seccion,
+                )
+                .order_by('-cerrado_en', '-id')
+                .first()
+            )
+            if consejo_cerrado:
+                ajustes_consejo_map = {
+                    aj.snapshot.materia_id: aj
+                    for aj in GradeAdjustment.objects.filter(
+                        council_student__council=consejo_cerrado,
+                        council_student__alumno=alumno,
+                        publicado=True,
+                    ).select_related('snapshot')
+                }
+
         definitivas_promedio = []
         for materia in materias:
             nota = notas_map.get(materia.id)
             canonico = calcular_calificacion(alumno, materia, lapso)
-            if canonico['definitiva'] is not None and canonico['cuenta_para_promedio']:
-                definitivas_promedio.append(Decimal(str(canonico['definitiva'])))
+            ajuste_consejo = ajustes_consejo_map.get(materia.id)
+            definitiva_efectiva = (
+                ajuste_consejo.nota_ajustada if ajuste_consejo is not None else canonico['definitiva']
+            )
+            aprobado_efectivo = (
+                (ajuste_consejo.nota_ajustada >= Decimal(str(consejo_cerrado.configuracion_efectiva['umbral_aprobatorio'])))
+                if ajuste_consejo is not None
+                else canonico['aprobado']
+            )
+            if definitiva_efectiva is not None and canonico['cuenta_para_promedio']:
+                definitivas_promedio.append(Decimal(str(definitiva_efectiva)))
             materias_notas.append({
                 'materia_id': materia.id,
                 'materia_nombre': materia.nombre,
@@ -1777,9 +1816,11 @@ class BoletinView(APIView):
                 'evaluacion_2': nota.evaluacion_2 if nota else None,
                 'evaluacion_3': nota.evaluacion_3 if nota else None,
                 'evaluacion_4': nota.evaluacion_4 if nota else None,
-                'definitiva': canonico['definitiva'],
+                'nota_original': str(ajuste_consejo.nota_original) if ajuste_consejo is not None else None,
+                'diferencia_consejo': str(ajuste_consejo.diferencia) if ajuste_consejo is not None else None,
+                'definitiva': definitiva_efectiva,
                 'definitiva_letra': canonico['definitiva_literal'],
-                'aprobado': canonico['aprobado'],
+                'aprobado': aprobado_efectivo,
                 'cuenta_para_promedio': canonico['cuenta_para_promedio'],
                 'resultado': canonico,
             })

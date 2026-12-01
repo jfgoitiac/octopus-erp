@@ -24,6 +24,7 @@ urlpatterns = [
     path('api/portal/', include('portal.urls')),
     path('api/portal/comunicacion/', include('comunicacion.urls_portal')),
     path('api/academico/', include('academico.urls')),
+    path('api/consejo-evaluacion/', include('consejo_evaluacion.urls')),
     path('api/portal/academico/', include('academico.urls_portal')),
     path('api/portal-docente/', include('academico.urls_portal_docente')),
     path('api/comunicacion/', include('comunicacion.urls')),

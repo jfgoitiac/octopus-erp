@@ -123,6 +123,31 @@ def construir_snapshot_cierre(lapso):
         }
         for resultado in resultados:
             alumno = alumnos[resultado['alumno_id']]
+            # AUD-03 / SIGN-02: incorporar ajuste publicado de consejo cerrado sin silenciar errores
+            definitiva_snap = resultado['definitiva']
+            aprobado_snap = resultado['aprobado']
+            try:
+                from consejo_evaluacion.models import GradeAdjustment
+            except ImportError:
+                GradeAdjustment = None
+
+            if GradeAdjustment is not None:
+                aj = (
+                    GradeAdjustment.objects.filter(
+                        publicado=True,
+                        council_student__council__estado='cerrado',
+                        council_student__council__lapso=lapso,
+                        council_student__alumno=alumno,
+                        snapshot__materia=materia,
+                    )
+                    .select_related('council_student__council')
+                    .order_by('-publicado_en', '-id')
+                    .first()
+                )
+                if aj is not None:
+                    definitiva_snap = aj.nota_ajustada
+                    umbral_c = Decimal(str(aj.council_student.council.configuracion_efectiva['umbral_aprobatorio']))
+                    aprobado_snap = aj.nota_ajustada >= umbral_c
             entrada = boletines.setdefault(str(alumno.id), {
                 'alumno': {
                     'id': alumno.id, 'nombre': alumno.nombre, 'apellido': alumno.apellido,
@@ -144,9 +169,9 @@ def construir_snapshot_cierre(lapso):
                 'evaluacion_2': legacy.evaluacion_2 if legacy else None,
                 'evaluacion_3': legacy.evaluacion_3 if legacy else None,
                 'evaluacion_4': legacy.evaluacion_4 if legacy else None,
-                'definitiva': resultado['definitiva'],
+                'definitiva': definitiva_snap,
                 'definitiva_letra': resultado['definitiva_literal'],
-                'aprobado': resultado['aprobado'],
+                'aprobado': aprobado_snap,
                 'cuenta_para_promedio': resultado['cuenta_para_promedio'],
                 'resultado': resultado,
             })
