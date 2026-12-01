@@ -4238,3 +4238,69 @@ class HistorialCobranzaInteligenteView(ConfiguracionCobranzaInteligenteView):
             for l in logs if l.detalles.get('sede') == cfg.sede_id
         ][:20]
         return Response({'results': filas})
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# MÉTRICAS DEL DASHBOARD: RECARGOS Y MOROSIDAD TEMPORAL
+# ──────────────────────────────────────────────────────────────────────────────
+
+ROLES_DASHBOARD_FINANCIERO = ('director', 'administrador', 'cobranza', 'sistemas')
+
+
+def _sin_permiso_dashboard_financiero(request):
+    rol = getattr(getattr(request.user, 'perfil', None), 'rol', '')
+    return not request.user.is_superuser and rol not in ROLES_DASHBOARD_FINANCIERO
+
+
+class DashboardRecargosView(APIView):
+    """GET /api/cobranza/dashboard/recargos/?periodo=mes|anio_escolar|hoy"""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        if _sin_permiso_dashboard_financiero(request):
+            return Response({'error': 'Sin permiso.'}, status=status.HTTP_403_FORBIDDEN)
+        from .metricas_dashboard import calcular_metricas_recargos
+
+        periodo = request.query_params.get('periodo', 'mes')
+        data = calcular_metricas_recargos(request.user, periodo=periodo)
+        return Response(data)
+
+
+class DashboardMorosidadView(APIView):
+    """GET /api/cobranza/dashboard/morosidad/?granularidad=mes|semana|dia&dias=30&semanas=12&mes=&anio="""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        if _sin_permiso_dashboard_financiero(request):
+            return Response({'error': 'Sin permiso.'}, status=status.HTTP_403_FORBIDDEN)
+        from .metricas_dashboard import calcular_indice_morosidad
+
+        granularidad = request.query_params.get('granularidad', 'mes')
+
+        def _parse_int(param):
+            raw = request.query_params.get(param)
+            if not raw:
+                return None
+            try:
+                return int(raw)
+            except (TypeError, ValueError):
+                return None
+
+        dias = _parse_int('dias') or 30
+        semanas = _parse_int('semanas') or 12
+        mes = _parse_int('mes')
+        anio = _parse_int('anio')
+        if mes is not None and not (1 <= mes <= 12):
+            mes = None
+        if anio is not None and not (2000 <= anio <= 2100):
+            anio = None
+
+        data = calcular_indice_morosidad(
+            request.user,
+            granularidad=granularidad,
+            dias=dias,
+            semanas=semanas,
+            mes=mes,
+            anio=anio,
+        )
+        return Response(data)

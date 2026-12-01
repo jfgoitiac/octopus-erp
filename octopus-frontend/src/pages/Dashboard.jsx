@@ -14,6 +14,8 @@ import DonutChart from '../components/dashboard/DonutChart';
 import DashboardSkeleton from '../components/dashboard/DashboardSkeleton';
 import InscripcionesBlock from '../components/dashboard/InscripcionesBlock';
 import SolvenciaGradoBlock from '../components/dashboard/SolvenciaGradoBlock';
+import RecargosBlock from '../components/dashboard/RecargosBlock';
+import MorosidadChartBlock from '../components/dashboard/MorosidadChartBlock';
 import { fmt } from '../utils/format';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Card } from '../components/ui/Card';
@@ -209,6 +211,12 @@ const Dashboard = () => {
                  autoabastecido, visible solo para
                  director/administrador/cobranza/sistemas. ── */}
             <SolvenciaGradoBlock />
+
+            {/* ── Cobro de recargos (solo visible si hay regla de recargo activa) ── */}
+            <RecargosBlock />
+
+            {/* ── Evolución e índice de morosidad (por día, semana o mes) ── */}
+            <MorosidadChartBlock />
 
             {/* ── Row 3: gráficas + cobranza ── */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
