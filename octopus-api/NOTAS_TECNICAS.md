@@ -17,6 +17,13 @@ No existe una función central `get_periodo_activo()`. Cada módulo referencia p
 `ConfiguracionSistema.periodo_escolar_activo` o el campo `periodo_escolar` de la instancia de `Inscripcion`/`CuotaInscripcion`/`CuotaSolvencia`
 correspondiente. El comando `generar_solvencias` requiere pasar `--periodo` manualmente en vez de leerlo de una fuente única.
 
+El módulo académico ya normaliza períodos por sede mediante `PeriodoEscolar` y garantiza un único estado `activo`
+por sede. Sin embargo, al activar uno todavía sincroniza el campo heredado y global
+`ConfiguracionSistema.periodo_escolar_activo`, porque varios flujos de Secretaría y Cobranza continúan leyéndolo.
+En una instalación multi-sede, ese campo no puede representar simultáneamente el período activo de cada sede.
+La corrección futura debe migrar esos consumidores al contexto `PeriodoEscolar(sede, estado='activo')`; no se hizo
+como parte de la pantalla de administración para evitar cambiar los flujos financieros existentes.
+
 ## `CuotaInscripcion` no tiene CRUD administrativo (a diferencia de `CuotaSolvencia`)
 
 `CuotaInscripcion` no está registrada en Django admin ni tiene endpoint propio para editar `monto_usd` fuera del

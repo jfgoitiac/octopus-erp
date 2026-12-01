@@ -51,6 +51,9 @@ from .views import (
     PlanEvaluacionNotasView,
     PeriodosEscolaresView,
     PeriodoEscolarDetailView,
+    PeriodoEscolarResumenCierreView,
+    ActivarPeriodoEscolarView,
+    CerrarPeriodoEscolarView,
     GradosSeccionesView,
     IncidenciasMigracionAcademicaView,
 )
@@ -58,6 +61,9 @@ from .views import (
 urlpatterns = [
     path('periodos-escolares/', PeriodosEscolaresView.as_view()),
     path('periodos-escolares/<int:pk>/', PeriodoEscolarDetailView.as_view()),
+    path('periodos-escolares/<int:pk>/resumen-cierre/', PeriodoEscolarResumenCierreView.as_view()),
+    path('periodos-escolares/<int:pk>/activar/', ActivarPeriodoEscolarView.as_view()),
+    path('periodos-escolares/<int:pk>/cerrar/', CerrarPeriodoEscolarView.as_view()),
     path('secciones/', GradosSeccionesView.as_view()),
     path('migracion-academica/incidencias/', IncidenciasMigracionAcademicaView.as_view()),
     path('materias/',              MateriasView.as_view()),
