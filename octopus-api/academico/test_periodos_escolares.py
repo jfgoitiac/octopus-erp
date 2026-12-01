@@ -317,3 +317,56 @@ class SincronizacionPeriodoDesdeConfiguracionTest(TestCase):
 
         self.assertEqual(response.status_code, 201)
         self.assertEqual(PeriodoEscolar.objects.filter(nombre='2026-2027').count(), 1)
+
+    def test_secciones_lapsos_y_materias_legacy_se_resuelven_para_el_periodo(self):
+        from importlib import import_module
+        from django.apps import apps
+        from secretaria.models import ConfiguracionGrado
+        from .models import GradoSeccion, Materia
+
+        ConfiguracionGrado.objects.create(grado_seccion='1er Grado A', cupos_maximos=30)
+        lapso_legacy = Lapso.objects.create(
+            nombre='1er Lapso',
+            periodo_escolar='2026-2027',
+            fecha_inicio=date(2026, 9, 1),
+            fecha_fin=date(2026, 12, 15),
+            activo=True,
+        )
+        materia_legacy = Materia.objects.create(
+            nombre='Matemática',
+            codigo='MAT-1A',
+            grado_seccion='1er Grado A',
+        )
+        periodo = PeriodoEscolar.objects.create(
+            sede=self.sede,
+            nombre='2026-2027',
+            fecha_inicio=date(2026, 9, 1),
+            fecha_fin=date(2027, 8, 1),
+            estado='activo',
+        )
+
+        # 1. Antes de migrar, los endpoints ya resuelven grados, lapsos y materias legacy
+        secciones_res = self.client.get(f'/api/academico/secciones/?periodo_id={periodo.id}&activo=true')
+        self.assertEqual(secciones_res.status_code, 200)
+        seccion_creada = next((s for s in secciones_res.data if s['nombre'] == '1er Grado A'), None)
+        self.assertIsNotNone(seccion_creada)
+        seccion_id = seccion_creada['id']
+
+        lapsos_res = self.client.get(f'/api/academico/lapsos/?periodo_id={periodo.id}')
+        self.assertEqual(lapsos_res.status_code, 200)
+        self.assertEqual([l['id'] for l in lapsos_res.data], [lapso_legacy.id])
+
+        materias_res = self.client.get(f'/api/academico/materias/?periodo_id={periodo.id}&seccion_id={seccion_id}')
+        self.assertEqual(materias_res.status_code, 200)
+        self.assertEqual([m['id'] for m in materias_res.data], [materia_legacy.id])
+
+        # 2. Y la migración 0030 reconcilia de forma idempotente en BD
+        lapso_legacy.refresh_from_db()
+        materia_legacy.refresh_from_db()
+        migracion = import_module('academico.migrations.0030_reconciliar_grados_lapsos_materias_periodo')
+        migracion.reconciliar_grados_lapsos_materias(apps, None)
+        lapso_legacy.refresh_from_db()
+        materia_legacy.refresh_from_db()
+        self.assertEqual(lapso_legacy.periodo_id, periodo.id)
+        self.assertEqual(materia_legacy.periodo_id, periodo.id)
+        self.assertEqual(materia_legacy.grado_id, GradoSeccion.objects.get(periodo=periodo, nombre='1er Grado A').id)

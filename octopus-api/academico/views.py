@@ -310,8 +310,10 @@ class PeriodosEscolaresView(APIView):
             return Response({'error': 'Sede no autorizada.'}, status=403)
         serializer = PeriodoEscolarSerializer(data=data)
         serializer.is_valid(raise_exception=True)
-        serializer.save()
-        return Response(serializer.data, status=201)
+        periodo = serializer.save()
+        from common.periodo import poblar_contexto_periodo
+        poblar_contexto_periodo(periodo)
+        return Response(PeriodoEscolarSerializer(periodo).data, status=201)
 
 
 class PeriodoEscolarDetailView(APIView):
@@ -452,6 +454,9 @@ class GradosSeccionesView(APIView):
             periodo_obj = PeriodoEscolar.objects.filter(pk=periodo_id).first()
             if not periodo_obj or not sede_permitida(request.user, periodo_obj.sede_id):
                 return Response({'error': 'Período no encontrado o no autorizado.'}, status=404)
+            if not GradoSeccion.objects.filter(periodo_id=periodo_id).exists():
+                from common.periodo import poblar_contexto_periodo
+                poblar_contexto_periodo(periodo_obj)
             qs = qs.filter(periodo_id=periodo_id)
         if sede:
             if not _sede_id_autorizada(request.user, sede):
@@ -506,12 +511,15 @@ class MateriasView(APIView):
                 grado = seccion.nombre
         if seccion_id and not periodo_id:
             periodo_id = seccion.periodo_id
-        if grado:
-            qs = qs.filter(grado_seccion=grado)
+        if grado and not seccion_id:
+            qs = qs.filter(grado_seccion__iexact=grado)
         if seccion_id:
-            qs = qs.filter(grado_id=seccion_id)
+            qs = qs.filter(
+                Q(grado_id=seccion_id)
+                | Q(grado__isnull=True, grado_seccion__iexact=seccion.nombre)
+            )
         if periodo_id:
-            qs = qs.filter(periodo_id=periodo_id)
+            qs = qs.filter(Q(periodo_id=periodo_id) | Q(periodo__isnull=True))
         serializer = MateriaSerializer(qs, many=True)
         return Response(serializer.data)
 
@@ -524,6 +532,18 @@ class MateriasView(APIView):
             )
 
         datos = request.data.copy()
+        if not datos.get('periodo_id') and not datos.get('grado_id') and not datos.get('seccion_id'):
+            periodo_activo_obj = PeriodoEscolar.objects.filter(estado='activo').first()
+            if periodo_activo_obj:
+                datos['periodo_id'] = periodo_activo_obj.id
+                if not datos.get('sede'):
+                    datos['sede'] = periodo_activo_obj.sede_id
+                grado_txt = (datos.get('grado_seccion') or '').strip()
+                if grado_txt:
+                    from common.periodo import _asegurar_grado_seccion
+                    grado_obj = _asegurar_grado_seccion(periodo_activo_obj, grado_txt)
+                    if grado_obj:
+                        datos['grado_id'] = grado_obj.id
         _, _, error = _contexto_normalizado_autorizado(request.user, datos)
         if error:
             return error
@@ -833,11 +853,14 @@ class LapsosView(APIView):
             periodo_obj = PeriodoEscolar.objects.filter(pk=periodo_id).first()
             if not periodo_obj or not sede_permitida(request.user, periodo_obj.sede_id):
                 return Response({'error': 'Período no encontrado o no autorizado.'}, status=404)
-            qs = qs.filter(periodo_id=periodo_id)
+            qs = qs.filter(
+                Q(periodo_id=periodo_id)
+                | Q(periodo__isnull=True, periodo_escolar=periodo_obj.nombre)
+            )
         if sede:
             if not _sede_id_autorizada(request.user, sede):
                 return Response({'error': 'Sede no autorizada.'}, status=403)
-            qs = qs.filter(periodo__sede_id=sede)
+            qs = qs.filter(Q(periodo__sede_id=sede) | Q(periodo__isnull=True))
         if activo is not None:
             qs = qs.filter(activo=(activo.lower() == 'true'))
         return Response(LapsoSerializer(qs, many=True).data)
@@ -850,10 +873,20 @@ class LapsosView(APIView):
                 {'error': 'Solo el director o sistemas pueden crear lapsos.'},
                 status=status.HTTP_403_FORBIDDEN
             )
-        _, _, error = _contexto_normalizado_autorizado(request.user, request.data)
+        datos = request.data.copy()
+        if not datos.get('periodo_id'):
+            nombre_periodo = (datos.get('periodo_escolar') or '').strip()
+            periodo_match = (
+                PeriodoEscolar.objects.filter(nombre=nombre_periodo).first()
+                if nombre_periodo
+                else None
+            ) or PeriodoEscolar.objects.filter(estado='activo').first()
+            if periodo_match:
+                datos['periodo_id'] = periodo_match.id
+        _, _, error = _contexto_normalizado_autorizado(request.user, datos)
         if error:
             return error
-        serializer = LapsoSerializer(data=request.data)
+        serializer = LapsoSerializer(data=datos)
         if serializer.is_valid():
             serializer.save()
             return Response(serializer.data, status=status.HTTP_201_CREATED)

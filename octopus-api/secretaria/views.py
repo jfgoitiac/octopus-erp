@@ -1311,6 +1311,13 @@ class ConfiguracionGradoViewSet(viewsets.ModelViewSet):
     serializer_class   = ConfiguracionGradoSerializer
     permission_classes = [permissions.IsAuthenticated]
 
+    def perform_create(self, serializer):
+        instance = serializer.save()
+        from academico.models import PeriodoEscolar
+        from common.periodo import _asegurar_grado_seccion
+        for periodo in PeriodoEscolar.objects.filter(estado='activo'):
+            _asegurar_grado_seccion(periodo, instance.grado_seccion)
+
     def perform_update(self, serializer):
         instance = serializer.save()
         LogAuditoria.objects.create(
