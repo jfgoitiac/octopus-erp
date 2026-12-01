@@ -3,18 +3,17 @@ import { Loader2 } from 'lucide-react';
 import { Modal } from '../ui/Modal';
 
 const PERIODO_VACIO = {
-  nombre: '', fecha_inicio: '', fecha_fin: '', estado: 'planificado', sede: '',
+  nombre: '', fecha_inicio: '', fecha_fin: '', estado: 'planificado',
 };
 
-export function ModalPeriodoEscolar({ open, periodo, sedeId, saving, onClose, onSave }) {
+export function ModalPeriodoEscolar({ open, periodo, saving, onClose, onSave }) {
   if (!open) return null;
   const inicial = periodo ? {
     nombre: periodo.nombre,
     fecha_inicio: periodo.fecha_inicio,
     fecha_fin: periodo.fecha_fin,
     estado: periodo.estado,
-    sede: periodo.sede,
-  } : { ...PERIODO_VACIO, sede: sedeId };
+  } : { ...PERIODO_VACIO };
 
   return <FormularioPeriodo key={periodo?.id || 'nuevo'} {...{
     inicial, periodo, saving, onClose, onSave,

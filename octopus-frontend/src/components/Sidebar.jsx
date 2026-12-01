@@ -3,10 +3,8 @@ import { Link, useLocation } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { AuthContext } from '../context/AuthContext';
 import { ROLE_GROUPS } from '../constants/roles';
-import { useSede } from '../context/SedeContext';
 import { useConfiguracion } from '../hooks/useConfiguracion';
 import { useSidebarPrefs } from '../hooks/useSidebarPrefs';
-import SedeSwitcher from './SedeSwitcher';
 import logoColegioFallback from '../assets/logo-colegio.png';
 import useResumenAlertas from '../cantina/auditoria/useResumenAlertas';
 import ContadorAlertas from '../cantina/auditoria/components/ContadorAlertas';
@@ -15,7 +13,7 @@ import {
   LayoutDashboard, UserPlus, Users, Calculator,
   BarChart3, Wrench, ShieldCheck,
   Loader2, Banknote, CreditCard, Monitor, Contact, AlertTriangle, GraduationCap, ReceiptText, GitCompareArrows, FileText,
-  BookOpen, CalendarCheck, Clock, Building2, Bell, X, BadgeCheck, FileSearch, ShieldAlert, Megaphone,
+  BookOpen, CalendarCheck, Clock, Bell, X, BadgeCheck, FileSearch, ShieldAlert, Megaphone,
   Pin, PinOff, ChevronDown, LayoutTemplate, FileOutput, History, FileSignature, MessageCircle, Receipt, Sparkles,
   Gauge, ClipboardCheck, ScrollText, CalendarRange
 } from 'lucide-react';
@@ -99,13 +97,6 @@ const navSections = [
     ],
   },
   {
-    label: 'Multi-Sede',
-    items: [
-      { name: 'Dashboard Sedes', path: '/multisede',       icon: Building2, roles: ['directivo_red','director'] },
-      { name: 'Gestión de Sedes', path: '/multisede/sedes', icon: Building2, roles: ['directivo_red'] },
-    ],
-  },
-  {
     label: 'Sistema',
     items: [
       { name: 'Configuración', path: '/configuracion', icon: Wrench,    roles: ['director','sistemas'] },
@@ -177,7 +168,6 @@ const SidebarNavItem = ({ item, isActive, animationDelay, isFavorito, onToggleFa
 
 const Sidebar = ({ open = false, onClose = () => {} }) => {
   const { user, loading } = useContext(AuthContext);
-  const { sedes, sedeActiva, cambiarSede } = useSede();
   const { config } = useConfiguracion();
   const location = useLocation();
   const { favoritos, gruposColapsados, toggleFavorito, toggleGrupo, esFavorito } = useSidebarPrefs(user?.username);
@@ -251,7 +241,7 @@ const Sidebar = ({ open = false, onClose = () => {} }) => {
         />
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold leading-tight break-words" style={{ color: 'var(--jet)' }}>
-            {config.nombre_colegio || sedeActiva?.nombre || 'ERP v2'}
+            {config.nombre_colegio || 'ERP v2'}
           </p>
         </div>
         {/* Botón cerrar — solo móvil */}
@@ -264,13 +254,6 @@ const Sidebar = ({ open = false, onClose = () => {} }) => {
           <X size={16} />
         </button>
       </div>
-
-      {/* Selector de sede (solo si hay más de 1) */}
-      {sedes.length > 1 && (
-        <div className="flex-shrink-0">
-          <SedeSwitcher sedes={sedes} sedeActiva={sedeActiva} onCambiar={cambiarSede} />
-        </div>
-      )}
 
       {/* Navegación — única zona que scrollea */}
       <nav className="flex-1 min-h-0 overflow-y-auto px-2.5 pb-2 custom-scrollbar">

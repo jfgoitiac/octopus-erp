@@ -12,7 +12,7 @@ import {
 const mensajeError = (error, fallback) =>
   error.response?.data?.error || error.response?.data?.detail || fallback;
 
-export function usePeriodosEscolares(sedeId) {
+export function usePeriodosEscolares() {
   const [periodos, setPeriodos] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -28,7 +28,7 @@ export function usePeriodosEscolares(sedeId) {
     setLoading(true);
     setLoadError(false);
     try {
-      const { data } = await getPeriodosEscolares(sedeId ? { sede: sedeId } : {}, controller.signal);
+      const { data } = await getPeriodosEscolares({}, controller.signal);
       if (!controller.signal.aborted) setPeriodos(data?.results || data || []);
     } catch (error) {
       if (error.code !== 'ERR_CANCELED' && !controller.signal.aborted) {
@@ -38,7 +38,7 @@ export function usePeriodosEscolares(sedeId) {
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
-  }, [sedeId]);
+  }, []);
 
   useEffect(() => {
     Promise.resolve().then(cargar);
@@ -48,7 +48,8 @@ export function usePeriodosEscolares(sedeId) {
   const guardar = useCallback(async (form, periodoId) => {
     setSaving(true);
     try {
-      const payload = { ...form, sede: Number(form.sede || sedeId), estado: form.estado || 'planificado' };
+      const payload = { ...form, estado: form.estado || 'planificado' };
+      if (!payload.sede) delete payload.sede;
       if (periodoId) await updatePeriodoEscolar(periodoId, payload);
       else await createPeriodoEscolar(payload);
       toast.success(periodoId ? 'Período actualizado.' : 'Período creado como planificado.');
@@ -60,7 +61,7 @@ export function usePeriodosEscolares(sedeId) {
     } finally {
       setSaving(false);
     }
-  }, [cargar, sedeId]);
+  }, [cargar]);
 
   const activar = useCallback(async (id) => {
     setChangingId(id);

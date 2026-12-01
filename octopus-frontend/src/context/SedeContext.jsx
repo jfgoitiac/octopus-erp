@@ -19,11 +19,15 @@ export const SedeProvider = ({ children }) => {
         : (res.data?.results || []);
       setSedes(lista);
 
-      // Restaurar sede activa guardada
+      // Restaurar sede activa guardada, o autoseleccionar la única sede disponible
       const savedId = localStorage.getItem('sede_activa_id');
-      if (savedId) {
-        const encontrada = lista.find(s => String(s.id) === String(savedId));
-        if (encontrada) setSedeActiva(encontrada);
+      const encontrada = savedId
+        ? lista.find(s => String(s.id) === String(savedId))
+        : null;
+      if (encontrada) {
+        setSedeActiva(encontrada);
+      } else if (lista.length === 1) {
+        setSedeActiva(lista[0]);
       }
     } catch {
       // 403/401 = usuario sin sedes multi, no es error crítico

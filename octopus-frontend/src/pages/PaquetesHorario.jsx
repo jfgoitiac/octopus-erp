@@ -172,7 +172,7 @@ const PaquetesHorario = () => {
     <div className="animate-fadeIn">
       <PageHeader
         titulo="Paquetes de Horario"
-        descripcion="Jornadas horarias por sede y periodo — agrupan grados, bloques y clases"
+        descripcion="Jornadas horarias por período — agrupan grados, bloques y clases"
         acciones={
           <button
             onClick={() => setModalNuevo(true)}

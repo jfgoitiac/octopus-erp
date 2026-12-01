@@ -50,8 +50,6 @@ const PAGE_TITLES = {
   '/rendimiento':        'Rendimiento Académico',
   '/consejo-evaluacion': 'Consejo de Evaluación Digital',
   '/comunicacion':       'Comunicación',
-  '/multisede':          'Multi-sede',
-  '/multisede/sedes':    'Sedes',
   '/constancias/plantillas': 'Plantillas de Constancias',
   '/constancias/emitir':     'Emitir Constancia',
   '/constancias/historico':  'Histórico de Constancias',

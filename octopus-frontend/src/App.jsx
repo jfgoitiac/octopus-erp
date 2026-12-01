@@ -120,11 +120,6 @@ const AuditoriaCierreDetalle   = lazy(() => import('./cantina/auditoria/pages/Au
 const AuditoriaReportes        = lazy(() => import('./cantina/auditoria/pages/AuditoriaReportes'));
 const AuditoriaBitacora        = lazy(() => import('./cantina/auditoria/pages/AuditoriaBitacora'));
 
-// ── Módulo Multi-Sede ─────────────────────────────────────────────────────────
-const MultiSedeDashboard       = lazy(() => import('./pages/MultiSedeDashboard'));
-const SedeDetalle              = lazy(() => import('./pages/SedeDetalle'));
-const GestionSedes             = lazy(() => import('./pages/GestionSedes'));
-
 // ── 404 ───────────────────────────────────────────────────────────────────────
 const NotFound                 = lazy(() => import('./pages/NotFound'));
 
@@ -541,23 +536,6 @@ function App() {
                   <Comunicacion />
                 </ProtectedRoute>
               } />
-              {/* Módulo Multi-Sede */}
-              <Route path="multisede" element={
-                <ProtectedRoute allowedRoles={[ROLES.DIRECTIVO_RED, ROLES.DIRECTOR]}>
-                  <MultiSedeDashboard />
-                </ProtectedRoute>
-              } />
-              <Route path="multisede/sedes" element={
-                <ProtectedRoute allowedRoles={[ROLES.DIRECTIVO_RED]}>
-                  <GestionSedes />
-                </ProtectedRoute>
-              } />
-              <Route path="multisede/:sedeId" element={
-                <ProtectedRoute allowedRoles={[ROLES.DIRECTIVO_RED, ROLES.DIRECTOR]}>
-                  <SedeDetalle />
-                </ProtectedRoute>
-              } />
-
               {/* 404 dentro del panel */}
               <Route path="*" element={<NotFound />} />
             </Route>
