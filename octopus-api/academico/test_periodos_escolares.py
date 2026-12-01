@@ -247,3 +247,73 @@ class SincronizacionPeriodoDesdeConfiguracionTest(TestCase):
         periodos = PeriodoEscolar.objects.filter(sede=self.sede, nombre='2026-2027')
         self.assertEqual(periodos.count(), 1)
         self.assertEqual(periodos.first().estado, 'activo')
+
+    def test_guardar_configuracion_sin_sedes_crea_sede_principal_y_periodo(self):
+        PermisoSede.objects.all().delete()
+        Sede.objects.all().delete()
+
+        response = self.client.post(
+            '/api/secretaria/configuracion/',
+            {
+                'nombre_colegio': 'U.E. Colegio Prueba',
+                'periodo_escolar_activo': '2026-2027',
+                'fecha_inicio_ano_escolar': '2026-09-01',
+                'fecha_fin_ano_escolar': '2027-08-01',
+                'fecha_inicio_inscripciones': '2026-07-06',
+                'fecha_fin_inscripciones': '2026-11-06',
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['periodo_escolar_sync']['accion'], 'creado_activo')
+        sede = Sede.objects.get(nombre='U.E. Colegio Prueba')
+        periodo = PeriodoEscolar.objects.get(sede=sede, nombre='2026-2027')
+        self.assertEqual(periodo.estado, 'activo')
+
+        # Y el endpoint de sedes devuelve esa única sede aunque el usuario no tenga PermisoSede
+        sedes_res = self.client.get('/api/multisede/sedes/')
+        self.assertEqual(sedes_res.status_code, 200)
+        self.assertEqual(len(sedes_res.data), 1)
+        self.assertEqual(sedes_res.data[0]['id'], sede.id)
+
+    def test_migracion_0029_crea_sede_y_periodo_cuando_no_hay_sedes(self):
+        from importlib import import_module
+        from django.apps import apps
+
+        PermisoSede.objects.all().delete()
+        Sede.objects.all().delete()
+        ConfiguracionSistema.objects.create(
+            nombre_colegio='Colegio Migracion',
+            periodo_escolar_activo='2026-2027',
+            fecha_inicio_ano_escolar=date(2026, 9, 1),
+            fecha_fin_ano_escolar=date(2027, 8, 1),
+            fecha_inicio_inscripciones=date(2026, 7, 6),
+            fecha_fin_inscripciones=date(2026, 11, 6),
+        )
+
+        migracion = import_module('academico.migrations.0029_asegurar_sede_y_periodo_principal')
+        migracion.asegurar_sede_y_periodo_principal(apps, None)
+        migracion.asegurar_sede_y_periodo_principal(apps, None)
+
+        sede = Sede.objects.get(nombre='Colegio Migracion')
+        periodos = PeriodoEscolar.objects.filter(sede=sede, nombre='2026-2027')
+        self.assertEqual(periodos.count(), 1)
+        self.assertEqual(periodos.first().estado, 'activo')
+
+    def test_crear_periodo_sin_enviar_sede_usa_sede_principal(self):
+        PermisoSede.objects.all().delete()
+        Sede.objects.all().delete()
+
+        response = self.client.post(
+            '/api/academico/periodos-escolares/',
+            {
+                'nombre': '2026-2027',
+                'fecha_inicio': '2026-09-01',
+                'fecha_fin': '2027-08-01',
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(PeriodoEscolar.objects.filter(nombre='2026-2027').count(), 1)

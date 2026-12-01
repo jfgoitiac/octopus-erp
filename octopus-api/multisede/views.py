@@ -88,6 +88,9 @@ def _verificar_acceso_sede(user, sede_id):
 
 def _sedes_accesibles(user):
     """Retorna queryset de sedes accesibles para el usuario."""
+    if getattr(user, 'is_superuser', False):
+        return Sede.objects.filter(activa=True)
+
     try:
         if user.perfil.rol == 'directivo_red':
             return Sede.objects.all()
@@ -98,7 +101,11 @@ def _sedes_accesibles(user):
         return Sede.objects.all()
 
     sede_ids = PermisoSede.objects.filter(user=user, activo=True).values_list('sede_id', flat=True)
-    return Sede.objects.filter(pk__in=sede_ids)
+    qs = Sede.objects.filter(pk__in=sede_ids)
+    if not qs.exists() and Sede.objects.filter(activa=True).count() == 1:
+        # Compatibilidad single-sede: coincide con academico.permissions.sedes_academicas_ids
+        return Sede.objects.filter(activa=True)
+    return qs
 
 
 # ─────────────────────────────────────────────

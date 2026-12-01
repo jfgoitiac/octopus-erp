@@ -40,6 +40,37 @@ def periodo_escolar_activo():
     return '2025-2026'
 
 
+def asegurar_sede_principal(config=None):
+    """Retorna la sede principal activa, creándola a partir de ConfiguracionSistema
+    si la instalación aún no tiene ninguna sede registrada."""
+    from multisede.models import Sede
+    from secretaria.models import ConfiguracionSistema
+
+    sede = Sede.objects.filter(activa=True).order_by('id').first()
+    if sede:
+        return sede
+
+    cfg = config or ConfiguracionSistema.objects.first()
+    nombre_sede = (getattr(cfg, 'nombre_colegio', '') or '').strip() or 'Sede Principal'
+    sede_principal, _ = Sede.objects.get_or_create(
+        nombre=nombre_sede,
+        defaults={
+            'rif': (getattr(cfg, 'rif', '') or '').strip()[:20],
+            'direccion': getattr(cfg, 'direccion_colegio', '') or '',
+            'telefono': (getattr(cfg, 'telefono_colegio', '') or '').strip()[:20],
+            'correo': getattr(cfg, 'correo_colegio', '') or '',
+            'municipio': (getattr(cfg, 'municipio', '') or '').strip()[:100],
+            'estado': (getattr(cfg, 'estado_colegio', '') or '').strip()[:100],
+            'activa': True,
+            'configuracion': cfg,
+        },
+    )
+    if not sede_principal.activa:
+        sede_principal.activa = True
+        sede_principal.save(update_fields=['activa'])
+    return sede_principal
+
+
 def sincronizar_periodo_desde_configuracion(config, sede_id=None, usuario=None):
     """Asegura que el Año Escolar definido en `ConfiguracionSistema` exista como
     `PeriodoEscolar` en las sedes correspondientes.
@@ -69,6 +100,8 @@ def sincronizar_periodo_desde_configuracion(config, sede_id=None, usuario=None):
         sedes = list(Sede.objects.filter(configuracion_id=config.pk, activa=True).order_by('id'))
         if not sedes:
             sedes = list(Sede.objects.filter(activa=True).order_by('id'))
+        if not sedes:
+            sedes = [asegurar_sede_principal(config)]
 
     if not sedes:
         return None

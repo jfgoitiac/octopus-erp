@@ -302,9 +302,13 @@ class PeriodosEscolaresView(APIView):
     def post(self, request):
         if not IsAdminOrAbove().has_permission(request, self):
             return Response({'error': 'Sin permiso para crear períodos.'}, status=403)
-        if not _sede_id_autorizada(request.user, request.data.get('sede')):
+        data = request.data.copy()
+        if not data.get('sede'):
+            from common.periodo import asegurar_sede_principal
+            data['sede'] = asegurar_sede_principal().id
+        if not _sede_id_autorizada(request.user, data.get('sede')):
             return Response({'error': 'Sede no autorizada.'}, status=403)
-        serializer = PeriodoEscolarSerializer(data=request.data)
+        serializer = PeriodoEscolarSerializer(data=data)
         serializer.is_valid(raise_exception=True)
         serializer.save()
         return Response(serializer.data, status=201)
