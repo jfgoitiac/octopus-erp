@@ -339,6 +339,95 @@ class PeriodoEscolarDetailView(APIView):
         return Response(serializer.data)
 
 
+class PeriodoEscolarResumenCierreView(APIView):
+    permission_classes = [IsAdminOrAbove]
+
+    def get(self, request, pk):
+        periodo = filtrar_sedes_academicas(
+            request.user, PeriodoEscolar.objects.select_related('sede'), 'sede'
+        ).filter(pk=pk).first()
+        if not periodo:
+            return Response({'error': 'Período no encontrado.'}, status=404)
+
+        lapsos = Lapso.objects.filter(periodo=periodo)
+        return Response({
+            'periodo': PeriodoEscolarSerializer(periodo).data,
+            'resumen': {
+                'grados': GradoSeccion.objects.filter(periodo=periodo).count(),
+                'materias': Materia.objects.filter(periodo=periodo).count(),
+                'lapsos': lapsos.count(),
+                'lapsos_abiertos': lapsos.filter(activo=True).count(),
+                'notas': Nota.objects.filter(lapso__periodo=periodo).count(),
+            },
+            'puede_cerrar': not lapsos.filter(activo=True).exists(),
+        })
+
+
+class ActivarPeriodoEscolarView(APIView):
+    permission_classes = [IsAdminOrAbove]
+
+    def post(self, request, pk):
+        with transaction.atomic():
+            periodo = filtrar_sedes_academicas(
+                request.user,
+                PeriodoEscolar.objects.select_for_update().select_related('sede'),
+                'sede',
+            ).filter(pk=pk).first()
+            if not periodo:
+                return Response({'error': 'Período no encontrado.'}, status=404)
+            if periodo.estado == 'cerrado':
+                return Response({'error': 'Un período cerrado no puede volver a activarse.'}, status=409)
+
+            activo = PeriodoEscolar.objects.select_for_update().filter(
+                sede=periodo.sede, estado='activo'
+            ).exclude(pk=periodo.pk).first()
+            if activo:
+                return Response({
+                    'error': f'Cierra primero el período activo {activo.nombre}.',
+                    'periodo_activo': PeriodoEscolarSerializer(activo).data,
+                }, status=409)
+
+            periodo.estado = 'activo'
+            periodo.save(update_fields=['estado'])
+            ConfiguracionSistema.objects.all().update(periodo_escolar_activo=periodo.nombre)
+            crear_log(
+                usuario=request.user, accion='Activación de período escolar',
+                modulo='academico', detalles={'periodo_id': periodo.id, 'sede_id': periodo.sede_id},
+            )
+        return Response(PeriodoEscolarSerializer(periodo).data)
+
+
+class CerrarPeriodoEscolarView(APIView):
+    permission_classes = [IsAdminOrAbove]
+
+    def post(self, request, pk):
+        with transaction.atomic():
+            periodo = filtrar_sedes_academicas(
+                request.user,
+                PeriodoEscolar.objects.select_for_update().select_related('sede'),
+                'sede',
+            ).filter(pk=pk).first()
+            if not periodo:
+                return Response({'error': 'Período no encontrado.'}, status=404)
+            if periodo.estado == 'cerrado':
+                return Response(PeriodoEscolarSerializer(periodo).data)
+
+            lapsos_abiertos = Lapso.objects.filter(periodo=periodo, activo=True).count()
+            if lapsos_abiertos:
+                return Response({
+                    'error': 'Cierra todos los lapsos antes de cerrar el período escolar.',
+                    'lapsos_abiertos': lapsos_abiertos,
+                }, status=409)
+
+            periodo.estado = 'cerrado'
+            periodo.save(update_fields=['estado'])
+            crear_log(
+                usuario=request.user, accion='Cierre de período escolar',
+                modulo='academico', detalles={'periodo_id': periodo.id, 'sede_id': periodo.sede_id},
+            )
+        return Response(PeriodoEscolarSerializer(periodo).data)
+
+
 class GradosSeccionesView(APIView):
     permission_classes = [IsAcademicoRead]
 

@@ -17,7 +17,7 @@ import {
   Loader2, Banknote, CreditCard, Monitor, Contact, AlertTriangle, GraduationCap, ReceiptText, GitCompareArrows, FileText,
   BookOpen, CalendarCheck, Clock, Building2, Bell, X, BadgeCheck, FileSearch, ShieldAlert, Megaphone,
   Pin, PinOff, ChevronDown, LayoutTemplate, FileOutput, History, FileSignature, MessageCircle, Receipt, Sparkles,
-  Gauge, ClipboardCheck, ScrollText
+  Gauge, ClipboardCheck, ScrollText, CalendarRange
 } from 'lucide-react';
 
 const TODOS_LOS_ROLES = ['director', 'sistemas', 'administrador', 'cobranza', 'cajero', 'secretaria', 'directivo_red', 'docente', 'coordinador'];
@@ -89,6 +89,7 @@ const navSections = [
       { name: 'Docentes',   path: '/docentes',   icon: BadgeCheck,    roles: ROLE_GROUPS.ACADEMICO_LECTURA },
       { name: 'Rendimiento', path: '/rendimiento', icon: BarChart3,   roles: ROLE_GROUPS.ACADEMICO_ANALITICA },
       { name: 'Consejo de Evaluación', path: '/consejo-evaluacion', icon: ClipboardCheck, roles: ROLE_GROUPS.ACADEMICO_GESTION },
+      { name: 'Períodos escolares', path: '/configuracion/periodos-escolares', icon: CalendarRange, roles: ROLE_GROUPS.ACADEMICO_GESTION },
     ],
   },
   {

@@ -13,6 +13,11 @@ import {
   getGradosSecciones,
   getMaterias,
   getPeriodosEscolares,
+  createPeriodoEscolar,
+  updatePeriodoEscolar,
+  activarPeriodoEscolar,
+  cerrarPeriodoEscolar,
+  getResumenCierrePeriodo,
   saveAsistencia,
   asignarMateriasDocente,
   modificarMateriasDocente,
@@ -36,6 +41,21 @@ describe('contrato académico normalizado', () => {
       'academico/secciones/?sede=3&periodo_id=8&activo=true',
       undefined,
     );
+  });
+
+  it('expone el ciclo de vida explícito de períodos escolares', () => {
+    const datos = { sede: 3, nombre: '2027-2028', estado: 'planificado' };
+    createPeriodoEscolar(datos);
+    updatePeriodoEscolar(9, datos);
+    getResumenCierrePeriodo(9);
+    activarPeriodoEscolar(9);
+    cerrarPeriodoEscolar(9);
+
+    expect(post).toHaveBeenNthCalledWith(1, 'academico/periodos-escolares/', datos);
+    expect(put).toHaveBeenCalledWith('academico/periodos-escolares/9/', datos);
+    expect(get).toHaveBeenCalledWith('academico/periodos-escolares/9/resumen-cierre/', undefined);
+    expect(post).toHaveBeenNthCalledWith(2, 'academico/periodos-escolares/9/activar/');
+    expect(post).toHaveBeenNthCalledWith(3, 'academico/periodos-escolares/9/cerrar/');
   });
 
   it('prioriza seccion_id sin perder el filtro legacy de materias', () => {

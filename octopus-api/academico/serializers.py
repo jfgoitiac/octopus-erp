@@ -20,7 +20,37 @@ class PeriodoEscolarSerializer(serializers.ModelSerializer):
             'id', 'sede', 'sede_nombre', 'nombre', 'fecha_inicio', 'fecha_fin',
             'estado', 'creado_en',
         ]
-        read_only_fields = ['creado_en']
+        # El ciclo de vida solo cambia mediante los endpoints auditados
+        # /activar/ y /cerrar/. Aceptarlo en el CRUD permitiría saltarse sus
+        # validaciones y la bitácora.
+        read_only_fields = ['estado', 'creado_en']
+
+    def validate(self, attrs):
+        sede = attrs.get('sede', getattr(self.instance, 'sede', None))
+        fecha_inicio = attrs.get('fecha_inicio', getattr(self.instance, 'fecha_inicio', None))
+        fecha_fin = attrs.get('fecha_fin', getattr(self.instance, 'fecha_fin', None))
+
+        if self.instance and sede and sede.pk != self.instance.sede_id:
+            raise serializers.ValidationError({
+                'sede': 'La sede de un período existente no se puede cambiar.',
+            })
+        if fecha_inicio and fecha_fin and fecha_fin < fecha_inicio:
+            raise serializers.ValidationError({
+                'fecha_fin': 'La fecha de fin no puede preceder al inicio.',
+            })
+        if sede and fecha_inicio and fecha_fin:
+            solapado = PeriodoEscolar.objects.filter(
+                sede=sede,
+                fecha_inicio__lte=fecha_fin,
+                fecha_fin__gte=fecha_inicio,
+            )
+            if self.instance:
+                solapado = solapado.exclude(pk=self.instance.pk)
+            if solapado.exists():
+                raise serializers.ValidationError({
+                    'fecha_inicio': 'Las fechas se solapan con otro período de esta sede.',
+                })
+        return attrs
 
 
 class GradoSeccionSerializer(serializers.ModelSerializer):
