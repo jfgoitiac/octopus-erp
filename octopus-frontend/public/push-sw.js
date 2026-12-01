@@ -12,6 +12,20 @@
 
 const ICONO = '/icons/icon-192.png';
 const URL_POR_DEFECTO = '/portal';
+const MENSAJE_REFRESH_FINANZAS = 'PORTAL_REFRESH_FINANZAS';
+
+async function avisarVentanasRefresh(url) {
+  const ventanas = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  ventanas.forEach((cliente) => {
+    try {
+      if (new URL(cliente.url).origin === self.location.origin) {
+        cliente.postMessage({ type: MENSAJE_REFRESH_FINANZAS, url });
+      }
+    } catch {
+      // Ignorar URLs no parseables o clientes desconectados.
+    }
+  });
+}
 
 self.addEventListener('push', (event) => {
   let datos = {};
@@ -24,6 +38,7 @@ self.addEventListener('push', (event) => {
   }
 
   const titulo = datos.title || 'Octopus';
+  const urlDestino = datos.url || URL_POR_DEFECTO;
   const opciones = {
     body: datos.body || '',
     icon: datos.icon || ICONO,
@@ -31,12 +46,16 @@ self.addEventListener('push', (event) => {
     // el ícono del colegio sobre fondo blanco saldría como un cuadrado lleno,
     // así que se mantiene el genérico.
     badge: ICONO,
-    data: { url: datos.url || URL_POR_DEFECTO },
+    data: { url: urlDestino },
   };
 
   // userVisibleOnly: true obliga a mostrar siempre una notificación por cada
-  // push recibido; si no, el navegador revoca el permiso.
-  event.waitUntil(self.registration.showNotification(titulo, opciones));
+  // push recibido; si no, el navegador revoca el permiso. En paralelo avisa a
+  // cualquier pestaña abierta del portal para que refresque saldos al instante.
+  event.waitUntil(Promise.all([
+    self.registration.showNotification(titulo, opciones),
+    avisarVentanasRefresh(urlDestino),
+  ]));
 });
 
 self.addEventListener('notificationclick', (event) => {
@@ -50,10 +69,11 @@ self.addEventListener('notificationclick', (event) => {
   event.waitUntil((async () => {
     const ventanas = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     // Si el portal ya está abierto en alguna pestaña, se reutiliza en vez de
-    // abrir una nueva.
+    // abrir una nueva y se le indica que refresque sus datos financieros.
     const abierta = ventanas.find((c) => new URL(c.url).origin === self.location.origin);
     if (abierta) {
       await abierta.focus();
+      abierta.postMessage({ type: MENSAJE_REFRESH_FINANZAS, url: destino });
       if ('navigate' in abierta && abierta.url !== destino) {
         try {
           await abierta.navigate(destino);

@@ -1,6 +1,7 @@
 import SkeletonCard from '../SkeletonCard';
 import MontoRef from '../MontoRef';
 import { fmtFecha } from '../../utils/fechas';
+import { fmtMonto } from '../../utils/montos';
 
 // Mensualidades que aún no vencen (hasta 2 por hijo). Son informativas: el
 // portal solo permite reportar pagos de cuotas ya vencidas.
@@ -33,6 +34,11 @@ const WidgetProximosVencimientos = ({ resumen, loading, variosAlumnos = false, a
                 )}
                 {m.fecha_vencimiento && (
                   <p className="text-xs text-[var(--portal-muted)]">Vence el {fmtFecha(m.fecha_vencimiento, "d 'de' MMMM")}</p>
+                )}
+                {Number(m.monto_pagado) > 0 && (
+                  <p className="text-xs font-medium text-[var(--green)]">
+                    Abonado: REF. {fmtMonto(m.monto_pagado)} de REF. {fmtMonto(m.monto_usd)}
+                  </p>
                 )}
               </div>
               <div className="flex flex-col items-end gap-1 flex-shrink-0">

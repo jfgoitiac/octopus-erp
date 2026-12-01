@@ -17,6 +17,8 @@ import { NAV_PORTAL, iniciales } from './navPortal';
 
 const NAV_PRINCIPAL = NAV_PORTAL.filter(item => item.principal);
 const NAV_SECUNDARIA = NAV_PORTAL.filter(item => !item.principal);
+const POLLING_SALDO_MS = 90 * 1000;
+const COOLDOWN_REVALIDACION_MS = 15 * 1000;
 
 const PortalLayout = () => {
   const { user, logout } = usePortalAuth();
@@ -35,29 +37,111 @@ const PortalLayout = () => {
   const [resumen, setResumen] = useState(null);
   const [dashboardData, setDashboardData] = useState(null);
   const [loadingResumen, setLoadingResumen] = useState(true);
+  const [refrescandoResumen, setRefrescandoResumen] = useState(false);
+  const [actualizadoEn, setActualizadoEn] = useState(null);
   const [errorResumen, setErrorResumen] = useState(false);
+  const abortResumenRef = useRef(null);
+  const ultimaCargaResumenRef = useRef(0);
+  const rutaAnteriorRef = useRef(location.pathname);
 
-  // Estado de cuenta para la tarjeta de saldo del riel. Se expone en el
-  // contexto del Outlet para que las páginas puedan refrescarlo tras un pago.
-  const cargarResumen = useCallback((signal) => getDashboard(signal)
-    .then((res) => {
-      setDashboardData(res.data ?? null);
-      setResumen(res.data?.resumen_financiero ?? null);
-      setErrorResumen(false);
-      return res.data ?? null;
-    })
-    .catch((err) => {
-      if (err.name === 'CanceledError' || err.code === 'ERR_CANCELED') return;
-      setErrorResumen(true);
-      toast.error('No se pudo cargar tu saldo. Intenta más tarde.', { toastId: 'portal-saldo' });
-    })
-    .finally(() => { if (!signal?.aborted) setLoadingResumen(false); }), []);
+  // Estado de cuenta para la tarjeta de saldo del riel y el dashboard.
+  // Se expone en el contexto del Outlet para refrescar tras un pago o a demanda.
+  // Las revalidaciones silenciosas (foco/polling) no muestran toast de error
+  // para no interrumpir al usuario si hay microcortes de señal móvil.
+  const cargarResumen = useCallback((signal, { silencioso = false } = {}) => {
+    let controller = null;
+    if (!signal) {
+      abortResumenRef.current?.abort();
+      controller = new AbortController();
+      abortResumenRef.current = controller;
+    }
+    const effectiveSignal = signal || controller.signal;
+    if (!silencioso) setRefrescandoResumen(true);
+    return getDashboard(effectiveSignal)
+      .then((res) => {
+        if (effectiveSignal?.aborted) return null;
+        const data = res.data ?? null;
+        setDashboardData(data);
+        setResumen(data?.resumen_financiero ?? null);
+        setErrorResumen(false);
+        const ahora = Date.now();
+        ultimaCargaResumenRef.current = ahora;
+        setActualizadoEn(new Date(ahora));
+        return data;
+      })
+      .catch((err) => {
+        if (err.name === 'CanceledError' || err.code === 'ERR_CANCELED') return null;
+        if (!silencioso) {
+          setErrorResumen(true);
+          toast.error('No se pudo cargar tu saldo. Intenta más tarde.', { toastId: 'portal-saldo' });
+        }
+        return null;
+      })
+      .finally(() => {
+        if (!effectiveSignal?.aborted) {
+          setLoadingResumen(false);
+          setRefrescandoResumen(false);
+        }
+      });
+  }, []);
+
+  const revalidarResumen = useCallback(({ forzar = false, silencioso = true } = {}) => {
+    const ahora = Date.now();
+    if (!forzar && ahora - ultimaCargaResumenRef.current < COOLDOWN_REVALIDACION_MS) return;
+    cargarResumen(undefined, { silencioso });
+  }, [cargarResumen]);
 
   useEffect(() => {
     const controller = new AbortController();
-    cargarResumen(controller.signal);
-    return () => controller.abort();
+    cargarResumen(controller.signal, { silencioso: false });
+    return () => {
+      controller.abort();
+      abortResumenRef.current?.abort();
+    };
   }, [cargarResumen]);
+
+  // Sincronización automática: al volver a la pestaña/PWA, recuperar señal,
+  // recibir un push/aviso nuevo o periódicamente mientras esté visible.
+  useEffect(() => {
+    const alCambiarVisibilidad = () => {
+      if (document.visibilityState === 'visible') revalidarResumen({ forzar: false });
+    };
+    const alEnfocar = () => revalidarResumen({ forzar: false });
+    const alReconectar = () => revalidarResumen({ forzar: true });
+    const alRefrescarEvento = () => revalidarResumen({ forzar: true });
+    const alMensajeSw = (event) => {
+      if (event.data?.type === 'PORTAL_REFRESH_FINANZAS') {
+        revalidarResumen({ forzar: true });
+      }
+    };
+    const intervalo = setInterval(() => {
+      if (document.visibilityState === 'visible') revalidarResumen({ forzar: false });
+    }, POLLING_SALDO_MS);
+
+    document.addEventListener('visibilitychange', alCambiarVisibilidad);
+    window.addEventListener('focus', alEnfocar);
+    window.addEventListener('online', alReconectar);
+    window.addEventListener('portal:refresh-finanzas', alRefrescarEvento);
+    navigator.serviceWorker?.addEventListener?.('message', alMensajeSw);
+    return () => {
+      clearInterval(intervalo);
+      document.removeEventListener('visibilitychange', alCambiarVisibilidad);
+      window.removeEventListener('focus', alEnfocar);
+      window.removeEventListener('online', alReconectar);
+      window.removeEventListener('portal:refresh-finanzas', alRefrescarEvento);
+      navigator.serviceWorker?.removeEventListener?.('message', alMensajeSw);
+    };
+  }, [revalidarResumen]);
+
+  // Al regresar al inicio (/portal) desde otra sección interna del portal,
+  // revalida si ya pasó el cooldown para no mostrar un saldo envejecido.
+  useEffect(() => {
+    const anterior = rutaAnteriorRef.current;
+    rutaAnteriorRef.current = location.pathname;
+    if (anterior !== location.pathname && (location.pathname === '/portal' || location.pathname === '/portal/')) {
+      revalidarResumen({ forzar: false });
+    }
+  }, [location.pathname, revalidarResumen]);
 
   // El menú "Más" se cierra con Escape o tocando fuera de él (sin overlay).
   useEffect(() => {
@@ -132,6 +216,8 @@ const PortalLayout = () => {
               logoColegio: logoUrl,
               dashboardData,
               loadingDashboard: loadingResumen,
+              refrescandoDashboard: refrescandoResumen,
+              actualizadoEn,
               resumenFinanciero: resumen,
               recargarResumen: cargarResumen,
             }} />

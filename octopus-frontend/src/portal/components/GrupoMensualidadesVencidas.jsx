@@ -63,6 +63,11 @@ const GrupoMensualidadesVencidas = ({
                     {variosAlumnos && mensualidad.alumno_nombre ? mensualidad.alumno_nombre : `${mensualidad.mes_nombre} ${mensualidad.anio}`}
                   </span>
                   <span className="block text-xs font-medium text-[var(--red)]">{textoVencimiento(mensualidad)}</span>
+                  {Number(mensualidad.monto_pagado) > 0 && (
+                    <span className="block text-xs font-medium text-[var(--green)]">
+                      Abonado: REF. {fmtMonto(mensualidad.monto_pagado)} de REF. {fmtMonto(mensualidad.monto_usd)}
+                    </span>
+                  )}
                   {rechazo && (
                     <span className="mt-1 block whitespace-pre-line break-words text-xs text-[var(--red)]">
                       Comprobante anterior rechazado: {rechazo}

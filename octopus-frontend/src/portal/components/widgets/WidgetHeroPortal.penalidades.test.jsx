@@ -15,3 +15,7 @@ it('el filtro cuenta la penalidad como un concepto vencido del alumno', () => {
     alumnoId={null} onChange={() => {}} />);
   expect(screen.getByRole('button', { name: /Ana Pérez/ }).textContent).toContain('1 concepto vencido');
 });
+it('distingue el monto en revisión del saldo pendiente por reportar', () => {
+  render(<WidgetHeroPortal resumen={{ total_deuda_usd: 35 }} montoEnRevision={20} onPagar={() => {}} />);
+  expect(screen.getByText(/En revisión: REF\. 20,00 · Por reportar: REF\. 15,00/)).toBeTruthy();
+});
