@@ -769,6 +769,26 @@ class RegistrarPagoView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
+        # Bolsa real disponible para aplicar a deudas estructuradas. El monto
+        # seleccionado en pantalla puede ser mayor que lo efectivamente
+        # recibido (p. ej. deuda de 35 USD = 30 de mensualidad + 5 de recargo,
+        # pero el representante transfirió 30). Nunca se debe aplicar más
+        # deuda que el dinero neto recibido ni rechazar el abono por no cubrir
+        # el total. El excedente declarado se reserva y no entra en esta bolsa.
+        total_recibido_usd = sum((p.monto_usd for p in pagos_creados), Decimal('0.00'))
+        vuelto_en_usd_aplicar = max(
+            vuelto_usd,
+            (vuelto_ves / tasa_valor).quantize(Decimal('0.01')) if tasa_valor else Decimal('0.00'),
+        )
+        excedente_en_usd_aplicar = max(
+            excedente_usd,
+            (excedente_ves / tasa_valor).quantize(Decimal('0.01')) if tasa_valor else Decimal('0.00'),
+        )
+        disponible_deuda_usd = max(
+            total_recibido_usd - vuelto_en_usd_aplicar - excedente_en_usd_aplicar,
+            Decimal('0.00'),
+        )
+
         # Mensualidades del mes en curso/atrasadas y adelantos de meses futuros
         # comparten el mismo tratamiento: ambas son filas de Mensualidad que hay
         # que marcar como pagadas. Se procesa alumno por alumno (cada hermano
@@ -821,9 +841,20 @@ class RegistrarPagoView(APIView):
                     LineaRecargoPago.objects.select_for_update().filter(mensualidad_id=m.id)
                 )
                 resultado = resolver_recargo(m, fecha_cobro, lineas_cobradas=lineas_recargo_previas)
-                if resultado:
-                    recargos_por_mensualidad[m.id] = resultado
-                    deuda_cobrada_usd += resultado['monto_usd']
+                recargo_aplicado = Decimal('0.00')
+                if resultado and disponible_deuda_usd > 0:
+                    # Los recargos ya devengados se atienden antes del capital.
+                    # Solo se crea snapshot por lo realmente cobrado; la parte
+                    # no cubierta continúa pendiente en resolver_recargo() y,
+                    # si la regla es recurrente, se suma al próximo período.
+                    recargo_aplicado = min(resultado['monto_usd'], disponible_deuda_usd)
+                    if recargo_aplicado > 0:
+                        recargos_por_mensualidad[m.id] = {
+                            **resultado,
+                            'monto_usd': recargo_aplicado,
+                        }
+                        deuda_cobrada_usd += recargo_aplicado
+                        disponible_deuda_usd -= recargo_aplicado
 
                 # Descuento por pago dentro de rango: mismo guard de "una vez
                 # por mensualidad" que el recargo. A diferencia del recargo
@@ -853,7 +884,7 @@ class RegistrarPagoView(APIView):
                 # importar lo que haya venido en el payload. Se conserva
                 # además el abono exacto de ESTA operación para el recibo y
                 # para una anulación posterior (AplicacionPago).
-                abono_aplicado = min(monto_a_abonar, saldo_actual)
+                abono_aplicado = min(monto_a_abonar, saldo_actual, disponible_deuda_usd)
                 ajuste_aplicado = min(credito_descuento, saldo_actual - abono_aplicado)
                 m.monto_pagado = min(m.monto_pagado + abono_aplicado + ajuste_aplicado, m.monto_usd)
                 if m.monto_usd <= 0 or m.monto_pagado >= m.monto_usd:
@@ -863,6 +894,7 @@ class RegistrarPagoView(APIView):
                     m.fecha_pago = fecha_cobro
                 m.save()
                 deuda_cobrada_usd += abono_aplicado
+                disponible_deuda_usd -= abono_aplicado
                 if abono_aplicado > 0 or ajuste_aplicado > 0:
                     registrar_aplicacion(pagos_creados[0], m, abono_aplicado, ajuste_aplicado)
 
@@ -957,10 +989,11 @@ class RegistrarPagoView(APIView):
             ):
                 saldo = cuota.saldo
                 abono = Decimal(str(montos_cuota_inscripcion.get(str(cuota.id), saldo)))
-                abono_aplicado = min(max(Decimal('0.00'), abono), saldo)
+                abono_aplicado = min(max(Decimal('0.00'), abono), saldo, disponible_deuda_usd)
                 cuota.monto_pagado = min(cuota.monto_pagado + abono_aplicado, cuota.monto_usd)
                 cuota.save()
                 deuda_cobrada_usd += abono_aplicado
+                disponible_deuda_usd -= abono_aplicado
                 if abono_aplicado > 0:
                     registrar_aplicacion(pagos_creados[0], cuota, abono_aplicado)
             todas_cuotas_inscripcion_qs |= CuotaInscripcion.objects.filter(
@@ -990,10 +1023,11 @@ class RegistrarPagoView(APIView):
                 # cualquier monto que exceda el saldo pendiente.
                 saldo = cuota.monto_usd - cuota.monto_pagado
                 abono = Decimal(str(montos_cuota_solvencia.get(str(cuota.id), saldo)))
-                abono_aplicado = min(max(Decimal('0.00'), abono), saldo)
+                abono_aplicado = min(max(Decimal('0.00'), abono), saldo, disponible_deuda_usd)
                 cuota.monto_pagado = min(cuota.monto_pagado + abono_aplicado, cuota.monto_usd)
                 cuota.save()
                 deuda_cobrada_usd += abono_aplicado
+                disponible_deuda_usd -= abono_aplicado
                 if abono_aplicado > 0:
                     registrar_aplicacion(pagos_creados[0], cuota, abono_aplicado)
             todas_cuotas_solvencia_qs |= CuotaSolvencia.objects.filter(
@@ -1017,11 +1051,12 @@ class RegistrarPagoView(APIView):
             for cuota in cuotas_proyecto:
                 saldo = cuota.monto_usd - cuota.monto_pagado
                 abono = Decimal(str(montos_proyecto_inversion.get(str(cuota.id), saldo)))
-                abono_aplicado = min(max(Decimal('0.00'), abono), saldo)
+                abono_aplicado = min(max(Decimal('0.00'), abono), saldo, disponible_deuda_usd)
                 cuota.monto_pagado = min(cuota.monto_pagado + abono_aplicado, cuota.monto_usd)
                 # pagado/fecha_pago se derivan solos en CuotaProyectoInversion.save().
                 cuota.save()
                 deuda_cobrada_usd += abono_aplicado
+                disponible_deuda_usd -= abono_aplicado
                 if abono_aplicado > 0:
                     registrar_aplicacion(pagos_creados[0], cuota, abono_aplicado)
 
@@ -1051,28 +1086,57 @@ class RegistrarPagoView(APIView):
             if solvencia:
                 numero_solvencia = solvencia.numero
 
-        # --- Excedente: no puede superar lo pagado de más ---
-        # pagado − deuda cobrada (abonos + recargos), con tolerancia de
-        # redondeo por línea (cada conversión Bs.→USD redondea a 0,01).
-        # excedente_usd y excedente_ves son el mismo monto en dos monedas
-        # (como el vuelto): se valida el mayor de los dos, en USD. Si falla,
-        # la excepción revierte todo el atomic (pagos, abonos y comprobante).
-        # El excedente NO se resta de ningún total: es dinero que entró.
-        if excedente_usd > 0 or excedente_ves > 0:
+        # --- Conciliación obligatoria de la operación ---
+        # Pago (dinero/recibo) y AplicacionPago (deuda realmente abonada) son
+        # libros distintos. Antes no se conciliaban: podía emitirse un recibo
+        # por 35 USD aunque solo 20 USD hubieran quedado aplicados a la cuota,
+        # que por eso seguía apareciendo pendiente. También era posible el
+        # descuadre inverso. Para toda operación con deudas estructuradas se
+        # exige ahora la identidad:
+        #
+        #   recibido - vuelto = deuda aplicada (incluye recargos) + excedente
+        #
+        # Si falla, la excepción revierte TODO el atomic antes del on_commit
+        # de recibos/notificaciones/comprobante del portal.
+        hay_deudas_estructuradas = bool(
+            todas_mensualidades_qs.exists()
+            or todas_cuotas_inscripcion_qs.exists()
+            or todas_cuotas_solvencia_qs.exists()
+            or proyecto_inversion_ids
+        )
+        if hay_deudas_estructuradas:
+            from rest_framework.exceptions import ValidationError as DRFValidationError
+
             pagado_usd = sum((p.monto_usd for p in pagos_creados), Decimal('0.00'))
-            pagado_de_mas_usd = pagado_usd - deuda_cobrada_usd
-            tolerancia = Decimal('0.01') + Decimal('0.005') * len(pagos_creados)
+            vuelto_en_usd = max(
+                vuelto_usd,
+                (vuelto_ves / tasa_valor).quantize(Decimal('0.01')) if tasa_valor else Decimal('0.00'),
+            )
             excedente_en_usd = max(
                 excedente_usd,
                 (excedente_ves / tasa_valor).quantize(Decimal('0.01')) if tasa_valor else Decimal('0.00'),
             )
-            if excedente_en_usd > pagado_de_mas_usd + tolerancia:
-                from rest_framework.exceptions import ValidationError as DRFValidationError
+            neto_recibido_usd = pagado_usd - vuelto_en_usd
+            destino_usd = deuda_cobrada_usd + excedente_en_usd
+            diferencia_usd = neto_recibido_usd - destino_usd
+            tolerancia = Decimal('0.01') + Decimal('0.005') * len(pagos_creados)
+
+            if abs(diferencia_usd) > tolerancia:
                 raise DRFValidationError({
-                    'excedente_usd': (
-                        f"El excedente ({excedente_en_usd:.2f} USD) supera lo pagado de más "
-                        f"({max(pagado_de_mas_usd, Decimal('0.00')):.2f} USD)."
+                    'pagos': (
+                        "El pago no cuadra con las deudas seleccionadas: "
+                        f"se recibieron {neto_recibido_usd:.2f} USD netos, pero "
+                        f"se aplicaron {deuda_cobrada_usd:.2f} USD y se declaró "
+                        f"un excedente de {excedente_en_usd:.2f} USD "
+                        f"(diferencia: {diferencia_usd:+.2f} USD). "
+                        "Actualice la cotización y revise los montos antes de confirmar."
                     ),
+                    'conciliacion': {
+                        'recibido_neto_usd': str(neto_recibido_usd),
+                        'aplicado_deuda_usd': str(deuda_cobrada_usd),
+                        'excedente_usd': str(excedente_en_usd),
+                        'diferencia_usd': str(diferencia_usd),
+                    },
                 })
 
         if comprobante_portal is not None:

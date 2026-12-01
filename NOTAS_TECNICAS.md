@@ -4653,3 +4653,59 @@ tasa). Deuda nueva (solo anotada):
   `react-hooks/set-state-in-effect`, Fast Refresh e imports sin uso). Los archivos
   modificados por esta fase pasan ESLint de forma aislada; no se corrigió deuda
   fuera de alcance.
+
+## Cantina CxC — fuente de tasa en prueba heredada (2026-11-22)
+
+- **Baja — expectativa desalineada:**
+  `AbonoEnBolivaresTasaBcvTests.test_abono_en_bolivares_convierte_con_la_tasa_bcv`
+  crea una `TasaCantina` manual de 99, pero espera que el abono use la tasa BCV
+  de 40. La implementación vigente de `tasa_cantina_activa` prioriza esa tasa
+  manual. No se cambió la precedencia ni el test porque el pago CxC con tarjeta
+  prepago debe quedar aislado y no alterar los demás métodos; conviene decidir
+  explícitamente cuál fuente debe dominar y alinear contrato, código y prueba.
+
+## Cobranza — trazabilidad histórica de aplicaciones (2026-11-23)
+
+- **Alta — pagos anteriores a `AplicacionPago`:** algunas operaciones antiguas
+  solo conservan el `Pago` y relaciones M2M con las deudas. El M2M demuestra
+  participación, pero no cuánto dinero correspondía a cada mensualidad o cuota;
+  por seguridad `sincronizar_aplicaciones_pagos` las reporta como `REVISAR` y no
+  inventa una distribución. La regularización requiere evidencia bancaria y
+  revisión humana, especialmente si una operación cubrió varias deudas.
+- **Media — notificaciones sin FK contable:** `NotificacionLog` no conserva de
+  forma uniforme `pago_id`, `operacion_uuid` o `factura_id`. Un WhatsApp enviado
+  sirve como evidencia adicional, pero no permite enlazar inequívocamente el
+  mensaje con la distribución del pago. Una migración futura debería agregar
+  esa referencia para auditoría punta a punta.
+
+## Fase 7 de Control de Estudios — QA integral (2026-11-24)
+
+- **Media — migraciones académicas sin ensayo representativo en PostgreSQL:**
+  la cadena completa y las pruebas unitarias migran correctamente una base de
+  prueba vacía, pero todavía falta restaurar un respaldo anonimizado en una
+  instancia temporal de PostgreSQL, ejecutar `0021`–`0027`, auditar incidencias,
+  comprobar checksums/conteos y ensayar rollback/reaplicación. SQLite no valida
+  de forma equivalente constraints ni concurrencia.
+- **Media — costo N+1 en cierres y reportes canónicos:** el checklist y el
+  snapshot ya aíslan el período correcto, pero calculan materia/alumno mediante
+  consultas repetidas. Falta fijar un presupuesto con `assertNumQueries` para
+  matrículas representativas antes de cierres masivos.
+- **Media — lint global no está en verde:** ESLint reporta 82 errores con la
+  regla `react-hooks/set-state-in-effect`, incluidos flujos académicos y de los
+  portales, además de módulos ajenos. El build y las pruebas focales pasan; la
+  corrección requiere un refactor deliberado de carga/estado y no debe hacerse
+  desactivando la regla.
+- **Media — falta contrato integrado panel/portal/PDF:** existen pruebas del
+  motor canónico, del panel y de la tabla del PDF, pero no un escenario único
+  que persista la misma captura y compare definitiva/aprobación entre panel,
+  portal de representante, boletín PDF y reportes.
+- **Baja — escala legacy protegida principalmente en API:** `Nota` valida 0–20
+  en serializers/servicios, pero no tiene un `CheckConstraint` equivalente en
+  base de datos; importadores o escrituras internas podrían eludir el rango.
+
+# PLANES DE EVALUACIÓN — DEUDA TÉCNICA DETECTADA (2026-11-23)
+
+- El lint focalizado sigue reportando `react-hooks/set-state-in-effect` en
+  `PlanEvaluacionPanel.jsx` y `DocenteMateriaDetalle.jsx`. Son sincronizaciones
+  de estado preexistentes y no bloquean el build ni el guardado de planes, pero
+  conviene refactorizarlas en una tarea separada para evitar renders en cascada.
