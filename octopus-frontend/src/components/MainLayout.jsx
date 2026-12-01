@@ -24,6 +24,7 @@ const PAGE_TITLES = {
   '/sistemas':           'Configuración del sistema',
   '/configuracion':      'Configuración',
   '/configuracion/notificaciones': 'Configuración de Notificaciones',
+  '/configuracion/periodos-escolares': 'Períodos escolares',
   '/cobranza/inteligente': 'Cobranza Inteligente',
   '/cobranza/inteligente/gestion': 'Gestión de cobranza',
   '/nomina':             'Nómina',

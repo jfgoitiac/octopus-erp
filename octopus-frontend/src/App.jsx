@@ -89,6 +89,7 @@ const Materias                 = lazy(() => import('./pages/Materias'));
 const Docentes                 = lazy(() => import('./pages/Docentes'));
 const Incidentes               = lazy(() => import('./pages/Incidentes'));
 const Rendimiento              = lazy(() => import('./pages/Rendimiento'));
+const PeriodosEscolares        = lazy(() => import('./pages/PeriodosEscolares'));
 
 // ── Módulo Comunicación ────────────────────────────────────────────────────────
 const Comunicacion             = lazy(() => import('./pages/Comunicacion'));
@@ -475,6 +476,11 @@ function App() {
               } />
 
               {/* Módulo Académico */}
+              <Route path="configuracion/periodos-escolares" element={
+                <ProtectedRoute allowedRoles={ROLE_GROUPS.ACADEMICO_GESTION}>
+                  <PeriodosEscolares />
+                </ProtectedRoute>
+              } />
               <Route path="notas" element={
                 <ProtectedRoute allowedRoles={ROLE_GROUPS.ACADEMICO_LECTURA}>
                   <Notas />

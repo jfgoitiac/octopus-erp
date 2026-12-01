@@ -14,6 +14,21 @@ const conQuery = (ruta, filtros = {}) => {
 export const getPeriodosEscolares = (filtros, signal) =>
   apiClient.get(conQuery('academico/periodos-escolares/', filtros), signal ? { signal } : undefined);
 
+export const createPeriodoEscolar = data =>
+  apiClient.post('academico/periodos-escolares/', data);
+
+export const updatePeriodoEscolar = (id, data) =>
+  apiClient.put(`academico/periodos-escolares/${id}/`, data);
+
+export const getResumenCierrePeriodo = (id, signal) =>
+  apiClient.get(`academico/periodos-escolares/${id}/resumen-cierre/`, signal ? { signal } : undefined);
+
+export const activarPeriodoEscolar = id =>
+  apiClient.post(`academico/periodos-escolares/${id}/activar/`);
+
+export const cerrarPeriodoEscolar = id =>
+  apiClient.post(`academico/periodos-escolares/${id}/cerrar/`);
+
 export const getGradosSecciones = (filtros, signal) =>
   apiClient.get(conQuery('academico/secciones/', filtros), signal ? { signal } : undefined);
 

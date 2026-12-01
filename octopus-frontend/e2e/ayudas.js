@@ -48,6 +48,12 @@ export async function simularApi(page, rol, extra = () => undefined, roster = RO
         : route.fulfill({ json: roster });
     }
     const respuesta = extra(ruta, req);
+    if (respuesta?.__respuestaHttp) {
+      return route.fulfill({
+        status: respuesta.status,
+        json: respuesta.body,
+      });
+    }
     return route.fulfill({ json: respuesta === undefined ? [] : respuesta });
   });
   return errores;
