@@ -68,6 +68,20 @@ export function useConfiguracion() {
             if (actualizados > 0) {
                 toast.info(`Día límite de pago aplicado a ${actualizados} alumno${actualizados === 1 ? '' : 's'}.`);
             }
+            const sync = res?.data?.periodo_escolar_sync;
+            if (sync?.accion === 'creado_activo') {
+                toast.success(`Período escolar ${sync.nombre} creado y activado automáticamente.`);
+            } else if (sync?.accion === 'creado_planificado') {
+                toast.info(
+                    `Período escolar ${sync.nombre} creado como planificado. Cierra ${sync.periodo_activo_actual || 'el período actual'} en Períodos escolares para activarlo.`
+                );
+            } else if (sync?.accion === 'actualizado') {
+                toast.info(`Fechas del período escolar ${sync.nombre} sincronizadas.`);
+            } else if (sync?.accion === 'conflicto_fechas') {
+                toast.warning(
+                    `No se pudo sincronizar el período ${sync.nombre} porque sus fechas se solapan con otro período existente.`
+                );
+            }
             fetchConfig();
         } catch (err) {
             const msg = err.response?.data?.error || err.response?.data?.detail || "No se pudo guardar la configuración.";

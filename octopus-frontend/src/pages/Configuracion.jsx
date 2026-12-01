@@ -1,4 +1,5 @@
 import { useEffect, useContext, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
     Settings, Calendar, Wallet, AlertTriangle, Save,
     RefreshCcw, CheckCircle, X, Loader2, BarChart3, Clock,
@@ -615,6 +616,12 @@ const Configuracion = () => {
                                         style={{ border: '0.5px solid var(--border-md)', background: '#fff', color: 'var(--jet)', fontSize: '16px' }} />
                                 </div>
                             </div>
+                            <p className="text-xs leading-5" style={{ color: 'var(--ash)' }}>
+                                Al guardar, el período escolar se crea o actualiza automáticamente.{' '}
+                                <Link to="/configuracion/periodos-escolares" className="font-medium underline" style={{ color: 'var(--pb)' }}>
+                                    Ver períodos escolares
+                                </Link>
+                            </p>
                         </div>
                     </div>
 
