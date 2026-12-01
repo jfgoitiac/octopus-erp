@@ -1150,17 +1150,17 @@ class PortalRecargarTarjetaView(APIView):
 
 class ActivarPortalRepresentanteView(APIView):
     """
-    Permite a un administrador activar el acceso al portal
-    de un Representante existente.
-    Solo roles: director, sistemas, administrador.
-    POST body: { representante_id, password (opcional, default=cedula) }
+    Permite activar o desactivar el acceso al portal de un Representante existente.
+    Solo roles: director, sistemas, administrador, cobranza.
+    POST body: { representante_id, password (opcional, default=aleatoria) }
     DELETE /activar-representante/<id>/ — desactiva el acceso.
     """
     permission_classes = [permissions.IsAuthenticated]
+    ROLES_PERMITIDOS = ('director', 'sistemas', 'administrador', 'cobranza')
 
     def post(self, request):
         rol = getattr(getattr(request.user, 'perfil', None), 'rol', '')
-        if rol not in ('director', 'sistemas', 'administrador'):
+        if rol not in self.ROLES_PERMITIDOS:
             return Response({'error': 'Sin permiso.'}, status=403)
 
         rep_id = request.data.get('representante_id')
@@ -1227,7 +1227,7 @@ class ActivarPortalRepresentanteView(APIView):
     def delete(self, request, representante_id):
         """Desactiva el acceso al portal de un representante."""
         rol = getattr(getattr(request.user, 'perfil', None), 'rol', '')
-        if rol not in ('director', 'sistemas', 'administrador'):
+        if rol not in self.ROLES_PERMITIDOS:
             return Response({'error': 'Sin permiso.'}, status=403)
         try:
             from secretaria.models import Representante

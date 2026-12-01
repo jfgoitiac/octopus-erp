@@ -103,11 +103,7 @@ npm run dev
 ## Activar portal para representantes
 
 ```bash
-# Activar todos los representantes existentes de una vez:
-# POST http://localhost:8000/api/authentication/activar-portal-masivo/
-# (requiere token de director o sistemas)
-
-# O activar uno por uno:
+# Activar uno por uno (roles: director, sistemas, administrador, cobranza):
 # POST http://localhost:8000/api/portal/activar-representante/
 # Body: { "representante_id": 1 }
 ```

@@ -32,11 +32,13 @@ const Representantes = () => {
     const { user } = useContext(AuthContext);
     const rol = (user?.rol || '').toLowerCase().trim();
     // canEditar: crear/editar datos de contacto (incluye secretaria).
-    // canAdminCuenta: acciones financieras/de acceso (Proyecto de Inversión, portal, Excel),
-    // que siguen siendo solo de director/administrador/sistemas.
-    const canEditar      = ROLE_GROUPS.REPRESENTANTES_CRUD.includes(rol);
-    const canAdminCuenta = ROLE_GROUPS.REPRESENTANTES_EDITAR.includes(rol);
-    const canEliminar = ROLE_GROUPS.REPRESENTANTES_ELIMINAR.includes(rol);
+    // canAdminCuenta: acciones financieras/exportación (Proyecto de Inversión, Excel),
+    // reservadas a director/administrador/sistemas.
+    // canGestionarPortal: activar/desactivar/restablecer acceso al portal (incluye cobranza).
+    const canEditar          = ROLE_GROUPS.REPRESENTANTES_CRUD.includes(rol);
+    const canAdminCuenta     = ROLE_GROUPS.REPRESENTANTES_EDITAR.includes(rol);
+    const canGestionarPortal = ROLE_GROUPS.PORTAL_REPRESENTANTES.includes(rol);
+    const canEliminar        = ROLE_GROUPS.REPRESENTANTES_ELIMINAR.includes(rol);
 
     const rep = useRepresentantes();
 
@@ -168,6 +170,7 @@ const Representantes = () => {
                     fichaLoading={rep.fichaLoading}
                     canEditar={canEditar}
                     canAdminCuenta={canAdminCuenta}
+                    canGestionarPortal={canGestionarPortal}
                     canEliminar={canEliminar}
                     onClose={rep.closeFicha}
                     onEditar={rep.openEditar}

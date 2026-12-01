@@ -121,6 +121,10 @@ export const ROLE_GROUPS = {
   // siendo solo REPRESENTANTES_EDITAR (es financiera).
   REPRESENTANTES_CRUD: [ROLES.DIRECTOR, ROLES.ADMINISTRADOR, ROLES.SISTEMAS, ROLES.SECRETARIA],
 
+  // Activar, desactivar y restablecer acceso al Portal de Representantes —
+  // debe coincidir exactamente con portal/views.py::ActivarPortalRepresentanteView.
+  PORTAL_REPRESENTANTES: [ROLES.DIRECTOR, ROLES.ADMINISTRADOR, ROLES.SISTEMAS, ROLES.COBRANZA],
+
   // Morosos y Cobros WhatsApp: personal que cobra. La secretaria no cobra, así
   // que no ve montos adeudados (coincide con authentication/views.py::EsPersonalCobranza).
   MORA: [ROLES.DIRECTOR, ROLES.ADMINISTRADOR, ROLES.CAJERO, ROLES.COBRANZA],

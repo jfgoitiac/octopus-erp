@@ -1201,3 +1201,75 @@ class PortalSinIncidentesDisciplinariosTests(PortalTestBase):
                 cuerpo = resp.content.decode('utf-8').lower()
                 self.assertNotIn('texto interno del incidente', cuerpo)
                 self.assertNotIn('incidente', cuerpo)
+
+
+class ActivarPortalRepresentantePermisosTests(TestCase):
+    """Control de roles para activar/desactivar acceso al portal de representantes
+    y verificación de que la activación masiva fue retirada."""
+
+    def setUp(self):
+        cache.clear()
+        self.client = APIClient()
+        self.rep = Representante.objects.create(
+            cedula='V22222222',
+            nombre='Carlos',
+            apellido='Perez',
+            telefono='04141112233',
+            correo='carlos@example.com',
+            direccion='Calle 1',
+        )
+
+    def _auth_como(self, rol):
+        user = User.objects.create_user(username=f'user_{rol}', password='clave-segura-123')
+        asignar_rol(user, rol)
+        self.client.force_authenticate(user=user)
+        return user
+
+    def test_roles_permitidos_pueden_activar_y_desactivar(self):
+        for idx, rol in enumerate(('director', 'sistemas', 'administrador', 'cobranza'), start=1):
+            with self.subTest(rol=rol):
+                rep = Representante.objects.create(
+                    cedula=f'V3000000{idx}',
+                    nombre='Rep',
+                    apellido=rol,
+                    telefono='04140000000',
+                    correo=f'rep_{rol}@example.com',
+                    direccion='Av. 1',
+                )
+                self._auth_como(rol)
+
+                resp_activar = self.client.post(
+                    '/api/portal/activar-representante/',
+                    {'representante_id': rep.id},
+                    format='json',
+                )
+                self.assertEqual(resp_activar.status_code, 201, resp_activar.content)
+                self.assertTrue(RepresentanteUser.objects.get(representante=rep).esta_activo)
+
+                resp_desactivar = self.client.delete(
+                    f'/api/portal/activar-representante/{rep.id}/',
+                )
+                self.assertEqual(resp_desactivar.status_code, 200, resp_desactivar.content)
+                self.assertFalse(RepresentanteUser.objects.get(representante=rep).esta_activo)
+
+    def test_roles_no_permitidos_reciben_403(self):
+        for rol in ('secretaria', 'cajero', 'docente', 'coordinador', 'directivo_red'):
+            with self.subTest(rol=rol):
+                self._auth_como(rol)
+
+                resp_activar = self.client.post(
+                    '/api/portal/activar-representante/',
+                    {'representante_id': self.rep.id},
+                    format='json',
+                )
+                self.assertEqual(resp_activar.status_code, 403, resp_activar.content)
+
+                resp_desactivar = self.client.delete(
+                    f'/api/portal/activar-representante/{self.rep.id}/',
+                )
+                self.assertEqual(resp_desactivar.status_code, 403, resp_desactivar.content)
+
+    def test_endpoint_activar_portal_masivo_eliminado(self):
+        self._auth_como('director')
+        resp = self.client.post('/api/authentication/activar-portal-masivo/')
+        self.assertEqual(resp.status_code, 404)

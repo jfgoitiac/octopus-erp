@@ -28,7 +28,7 @@ const EstadoCuentaSkeleton = () => (
 );
 
 const RepresentanteFicha = ({
-    rep, alumnos, fichaLoading, canEditar, canAdminCuenta, canEliminar, onClose, onEditar, onConfirmDelete, onConfirmDeleteDefinitivo,
+    rep, alumnos, fichaLoading, canEditar, canAdminCuenta, canGestionarPortal, canEliminar, onClose, onEditar, onConfirmDelete, onConfirmDeleteDefinitivo,
     portalLoading, onActivarPortal, onDesactivarPortal, onRestablecerContrasena,
     cargandoProyectoId, onCargarProyectoInversion,
 }) => {
@@ -141,7 +141,7 @@ const RepresentanteFicha = ({
         )}
 
         {/* Acceso al Portal */}
-        {canAdminCuenta && (
+        {canGestionarPortal && (
             <div className="px-4 py-3 flex flex-col gap-2" style={{ borderTop: '0.5px solid var(--border)' }}>
                 <div className="flex items-center justify-between">
                     <p className="text-[11px] uppercase tracking-widest font-medium flex items-center gap-1.5" style={{ color: 'var(--ash)' }}>

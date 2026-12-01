@@ -1,4 +1,3 @@
-import secrets
 from django.conf import settings
 from django.http import FileResponse
 from django.contrib.auth import get_user_model
@@ -365,61 +364,3 @@ class UserManagementViewSet(viewsets.ModelViewSet):
             {"error": "El campo 'accion' debe ser 'reactivar' o 'cambiar_rol'."},
             status=status.HTTP_400_BAD_REQUEST
         )
-
-
-class ActivarPortalMasivoView(APIView):
-    """
-    Activa el portal para todos los representantes que aún no tienen acceso.
-    Solo roles: director, sistemas.
-    POST /api/authentication/activar-portal-masivo/
-    """
-    permission_classes = [permissions.IsAuthenticated]
-
-    def post(self, request):
-        rol = getattr(getattr(request.user, 'perfil', None), 'rol', '')
-        if rol not in ('director', 'sistemas'):
-            return Response({'error': 'Sin permiso.'}, status=403)
-
-        from secretaria.models import Representante
-        from portal.models import RepresentanteUser
-        from django.contrib.auth import get_user_model
-        User = get_user_model()
-
-        creados, errores, credenciales = 0, [], []
-        for rep in Representante.objects.all():
-            if RepresentanteUser.objects.filter(representante=rep).exists():
-                continue
-            try:
-                user, created = User.objects.get_or_create(
-                    username=rep.cedula,
-                    defaults={
-                        'email': rep.correo,
-                        'first_name': rep.nombre,
-                        'last_name': rep.apellido,
-                    }
-                )
-                if created:
-                    # SEGURIDAD: la cédula es información cuasi-pública (aparece en
-                    # facturas/recibos), así que NO se usa como contraseña por
-                    # defecto — se genera una contraseña aleatoria de un solo uso
-                    # que el director debe comunicar al representante.
-                    pwd = secrets.token_urlsafe(9)
-                    user.set_password(pwd)
-                    user.save()
-                    credenciales.append({'cedula': rep.cedula, 'contrasena_inicial': pwd})
-                RepresentanteUser.objects.create(
-                    representante=rep, user=user, debe_cambiar_password=created
-                )
-                # El usuario del portal no debe conservar el rol 'cajero' por defecto
-                from portal.models import asignar_rol_portal
-                asignar_rol_portal(user)
-                creados += 1
-            except Exception as e:
-                errores.append(f'{rep.cedula}: {str(e)}')
-
-        return Response({
-            'creados': creados,
-            'errores': errores,
-            'credenciales': credenciales,
-            'nota': 'Comunique a cada representante su contraseña inicial y pídale que la cambie al primer ingreso.',
-        })
