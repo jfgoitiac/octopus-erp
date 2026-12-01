@@ -1038,6 +1038,14 @@ class Docente(models.Model):
         verbose_name = 'Docente'
         verbose_name_plural = 'Docentes'
 
+    def save(self, *args, **kwargs):
+        if self.sede_id is None and kwargs.get('update_fields') is None:
+            from multisede.models import Sede
+            sedes = list(Sede.objects.filter(activa=True).values_list('id', flat=True)[:2])
+            if len(sedes) == 1:
+                self.sede_id = sedes[0]
+        super().save(*args, **kwargs)
+
     def __str__(self):
         nombre_completo = f"{self.user.first_name} {self.user.last_name}".strip()
         return nombre_completo or self.user.username

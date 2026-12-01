@@ -370,3 +370,107 @@ class SincronizacionPeriodoDesdeConfiguracionTest(TestCase):
         self.assertEqual(lapso_legacy.periodo_id, periodo.id)
         self.assertEqual(materia_legacy.periodo_id, periodo.id)
         self.assertEqual(materia_legacy.grado_id, GradoSeccion.objects.get(periodo=periodo, nombre='1er Grado A').id)
+
+    def test_docente_puede_pasar_asistencia_y_migracion_0031_reconcilia_alumnos_y_docentes(self):
+        from importlib import import_module
+        from django.apps import apps
+        from django.utils import timezone
+        from secretaria.models import Alumno, Representante
+        from .models import Docente, GradoSeccion, Materia
+
+        rep = Representante.objects.create(
+            cedula='V-10000001', nombre='Ana', apellido='Perez',
+            telefono='04141234567', correo='ana@example.com', direccion='Dir',
+        )
+        # Crear alumno y docente y forzar sede_id=None simulando datos legacy en producción
+        alumno = Alumno.objects.create(
+            representante=rep,
+            nombre='Carlos', apellido='Perez',
+            cedula_escolar='CE-10000001',
+            fecha_nacimiento=date(2015, 5, 1),
+            genero='masculino',
+            grado_seccion='1er Grado A',
+        )
+        Alumno.todos.filter(pk=alumno.pk).update(sede=None)
+        alumno.refresh_from_db()
+        self.assertIsNone(alumno.sede_id)
+
+        user_doc = get_user_model().objects.create_user(username='docente-lista', password='segura')
+        user_doc.perfil.rol = 'docente'
+        user_doc.perfil.save(update_fields=['rol'])
+        docente = Docente.objects.create(user=user_doc)
+        Docente.objects.filter(pk=docente.pk).update(sede=None)
+        docente.refresh_from_db()
+        self.assertIsNone(docente.sede_id)
+
+        periodo = PeriodoEscolar.objects.create(
+            sede=self.sede,
+            nombre='2026-2027',
+            fecha_inicio=date(2026, 9, 1),
+            fecha_fin=date(2027, 8, 1),
+            estado='activo',
+        )
+        grado = GradoSeccion.objects.create(
+            periodo=periodo, nombre='1er Grado A', codigo='1ER_GRADO_A', activo=True,
+        )
+        materia = Materia.objects.create(
+            nombre='Lenguaje', codigo='LEN-1A', grado_seccion='1er Grado A',
+            docente=user_doc, sede=self.sede, periodo=periodo, grado=grado,
+        )
+
+        # Escoger una fecha lectiva válida dentro del período y <= hoy
+        hoy = timezone.localdate()
+        fecha_clase = min(hoy, date(2026, 12, 1))
+        while fecha_clase.weekday() >= 5:
+            fecha_clase = date.fromordinal(fecha_clase.toordinal() - 1)
+
+        doc_client = APIClient()
+        doc_client.force_authenticate(user_doc)
+
+        # 1. Incluso antes de 0031, el docente puede listar y guardar asistencia en modo single-sede
+        res_get = doc_client.get(
+            f'/api/academico/asistencia/?grado_seccion=1er+Grado+A&fecha={fecha_clase.isoformat()}&seccion_id={grado.id}&periodo_id={periodo.id}'
+        )
+        self.assertEqual(res_get.status_code, 200)
+        self.assertEqual([r['alumno_id'] for r in res_get.data], [alumno.id])
+
+        res_post = doc_client.post(
+            '/api/academico/asistencia/',
+            {
+                'grado_seccion': '1er Grado A',
+                'seccion_id': grado.id,
+                'periodo_id': periodo.id,
+                'fecha': fecha_clase.isoformat(),
+                'version': 0,
+                'registros': [{'alumno_id': alumno.id, 'estado': 'P', 'observacion': ''}],
+            },
+            format='json',
+        )
+        self.assertEqual(res_post.status_code, 200)
+
+        # 2. Migración 0031 asigna sede principal a Alumno y Docente legacy
+        migracion = import_module('academico.migrations.0031_reconciliar_sede_alumnos_docentes')
+        migracion.reconciliar_sede_alumnos_docentes(apps, None)
+        alumno.refresh_from_db()
+        docente.refresh_from_db()
+        self.assertEqual(alumno.sede_id, self.sede.id)
+        self.assertEqual(docente.sede_id, self.sede.id)
+
+        # 3. Notas y asignación de materias funcionan sin errores de sede
+        res_asig = self.client.put(
+            f'/api/academico/docentes/{docente.id}/asignar-materias/',
+            {'materias': [materia.id]},
+            format='json',
+        )
+        self.assertEqual(res_asig.status_code, 200)
+
+        # 4. Nuevos alumnos y docentes heredan automáticamente la sede única al crearse
+        nuevo_alumno = Alumno.objects.create(
+            representante=rep,
+            nombre='Maria', apellido='Perez',
+            cedula_escolar='CE-10000002',
+            fecha_nacimiento=date(2016, 5, 1),
+            genero='femenino',
+            grado_seccion='1er Grado A',
+        )
+        self.assertEqual(nuevo_alumno.sede_id, self.sede.id)

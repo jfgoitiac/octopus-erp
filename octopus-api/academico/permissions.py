@@ -91,11 +91,19 @@ def materia_queryset_para(user, queryset):
 def alumno_queryset_para(user, queryset, *, permitir_docente=True):
     qs = filtrar_sedes_academicas(user, queryset, 'sede')
     if permitir_docente and rol_usuario(user) == 'docente' and not user.is_superuser:
+        es_single_sede = Sede.objects.filter(activa=True).count() <= 1
         materias = user.materias.filter(activa=True)
         alcance = Q(pk__in=[])
         for sede_id, grado in materias.values_list('sede_id', 'grado_seccion').distinct():
             par = Q(grado_seccion__iexact=grado)
-            par &= Q(sede_id=sede_id) if sede_id is not None else Q(sede_id__isnull=True)
+            if sede_id is not None:
+                par &= (
+                    (Q(sede_id=sede_id) | Q(sede_id__isnull=True))
+                    if es_single_sede
+                    else Q(sede_id=sede_id)
+                )
+            else:
+                par &= Q(sede_id__isnull=True)
             alcance |= par
         qs = qs.filter(alcance)
     return qs

@@ -1350,7 +1350,13 @@ class AsistenciaView(APIView):
                 .values_list('sede_id', flat=True)
             )
             if sedes_docente:
-                alumnos_scope = alumnos_scope.filter(sede_id__in=sedes_docente)
+                from multisede.models import Sede
+                if Sede.objects.filter(activa=True).count() <= 1:
+                    alumnos_scope = alumnos_scope.filter(
+                        Q(sede_id__in=sedes_docente) | Q(sede_id__isnull=True)
+                    )
+                else:
+                    alumnos_scope = alumnos_scope.filter(sede_id__in=sedes_docente)
         alumnos_map = {
             a.id: a for a in alumnos_scope.filter(pk__in=alumno_ids)
         }

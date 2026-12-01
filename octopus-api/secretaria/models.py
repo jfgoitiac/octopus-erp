@@ -228,6 +228,14 @@ class Alumno(models.Model):
     objects = AlumnoManager()       # Por defecto: solo activos
     todos   = AlumnoManagerCompleto()  # Todos: activos + retirados
 
+    def save(self, *args, **kwargs):
+        if self.sede_id is None and kwargs.get('update_fields') is None:
+            from multisede.models import Sede
+            sedes = list(Sede.objects.filter(activa=True).values_list('id', flat=True)[:2])
+            if len(sedes) == 1:
+                self.sede_id = sedes[0]
+        super().save(*args, **kwargs)
+
     @transaction.atomic
     def retirar(self, motivo=''):
         """Soft delete — preserva historial de pagos y libera cupo de forma atómica."""
