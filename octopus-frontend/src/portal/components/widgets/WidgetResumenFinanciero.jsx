@@ -26,7 +26,7 @@ const AccionMensualidad = ({ mensualidad, comprobante, onPagar }) => {
 // El backend entrega la deuda familiar y el desglose por alumno. Este widget
 // muestra el consolidado o filtra el detalle cuando el representante elige
 // uno de sus hijos.
-const WidgetResumenFinanciero = ({ resumen, tieneDeuda, loading, onPagar, variosAlumnos = false, alumnoId = null, comprobantePorMensualidad = {} }) => {
+const WidgetResumenFinanciero = ({ resumen, tieneDeuda, tieneDeudaFamiliar = false, loading, onPagar, variosAlumnos = false, alumnoId = null, comprobantePorMensualidad = {} }) => {
   if (loading) {
     return <SkeletonCard lines={3} />;
   }
@@ -79,15 +79,25 @@ const WidgetResumenFinanciero = ({ resumen, tieneDeuda, loading, onPagar, varios
   return (
     <section className="portal-card p-5 sm:p-6 h-full" aria-labelledby="resumen-financiero">
       <div className="flex items-center gap-2 mb-3">
-        {tieneDeuda ? (
+        {tieneDeuda || (alumnoId !== null && tieneDeudaFamiliar) ? (
           <AlertTriangle size={18} className="text-[var(--red)] flex-shrink-0" aria-hidden="true" />
         ) : (
           <CheckCircle size={18} className="text-[var(--green)] flex-shrink-0" aria-hidden="true" />
         )}
-        <h3 id="resumen-financiero" className={`portal-section-title text-lg sm:text-xl ${tieneDeuda ? '!text-[var(--red)]' : '!text-[var(--green)]'}`}>
-          {tieneDeuda ? 'Pendiente de pago' : 'Solvente: al día con los pagos'}
+        <h3 id="resumen-financiero" className={`portal-section-title text-lg sm:text-xl ${tieneDeuda || (alumnoId !== null && tieneDeudaFamiliar) ? '!text-[var(--red)]' : '!text-[var(--green)]'}`}>
+          {tieneDeuda
+            ? 'Pendiente de pago'
+            : alumnoId !== null && tieneDeudaFamiliar
+              ? 'Sin cuotas propias vencidas'
+              : 'Solvente: al día con los pagos'}
         </h3>
       </div>
+
+      {!tieneDeuda && alumnoId !== null && tieneDeudaFamiliar && (
+        <p className="mb-4 text-sm text-[var(--portal-muted)]">
+          Este estudiante no tiene cuotas individuales vencidas, pero existe un cargo familiar pendiente. Selecciona «Todos» arriba para verlo.
+        </p>
+      )}
 
       {/* El total ya está en el saludo de arriba: aquí solo el detalle. */}
       {tieneDeuda && (

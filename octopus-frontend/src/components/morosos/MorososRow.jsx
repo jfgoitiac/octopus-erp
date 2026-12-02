@@ -15,12 +15,13 @@ const MorososRow = ({ alu, animDelay, ultimoAviso = null, mostrarEtapa = false }
     const [modalWhatsAppAbierto, setModalWhatsAppAbierto] = useState(false);
 
     const handleCobrar = () =>
-        navigate(`/cobranza?cedula=${alu.representante?.cedula ?? ''}`);
+        navigate(`/cobranza?cedula=${alu.representante?.cedula || alu.cedula_escolar || ''}`);
 
     const tieneTelefono = Boolean(alu.representante?.telefono?.trim());
 
     const deuda        = parseFloat(alu.monto_adeudado || 0);
     const solvencia    = parseFloat(alu.monto_solvencia_adeudado || 0);
+    const cargosEsp    = parseFloat(alu.monto_proyecto_inversion_adeudado || 0);
     const diasAtraso   = alu.dias_atraso || 0;
     const mesesLabel   = alu.meses_adeudados === 1
         ? '1 mes'
@@ -115,6 +116,17 @@ const MorososRow = ({ alu, animDelay, ultimoAviso = null, mostrarEtapa = false }
                 {solvencia > 0 ? (
                     <span className="text-xs font-semibold tabular-nums" style={{ color: '#be123c' }}>
                         ${fmt(solvencia, 2)}
+                    </span>
+                ) : (
+                    <span className="text-xs" style={{ color: 'var(--ash)' }}>—</span>
+                )}
+            </td>
+
+            {/* Cargos especiales bloqueantes del representante (Proyecto de Inversión u otros) */}
+            <td className="px-4 py-3">
+                {cargosEsp > 0 ? (
+                    <span className="text-xs font-semibold tabular-nums" style={{ color: '#b45309' }}>
+                        ${fmt(cargosEsp, 2)}
                     </span>
                 ) : (
                     <span className="text-xs" style={{ color: 'var(--ash)' }}>—</span>

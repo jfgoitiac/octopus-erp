@@ -49,6 +49,9 @@ const PortalDashboard = () => {
     ? Number(resumen?.total_deuda_usd || 0)
     : Number(resumen?.deuda_por_alumno?.find((item) => String(item.alumno_id) === String(alumnoFiltroId))?.deuda_usd || 0);
   const tieneDeuda = deudaVisible > 0;
+  const tieneDeudaFamiliar = (resumen?.otros_conceptos_pendientes || []).some(
+    (c) => c.alumno_id === null || c.alumno_id === undefined,
+  );
 
   // El inicio conserva el total familiar, pero el bloque financiero permite
   // consultar el detalle de un hijo sin afectar comprobantes ni pagos.
@@ -140,6 +143,7 @@ const PortalDashboard = () => {
           <WidgetResumenFinanciero
             resumen={resumen}
             tieneDeuda={tieneDeuda}
+            tieneDeudaFamiliar={tieneDeudaFamiliar}
             loading={loading}
             onPagar={abrirPago}
             variosAlumnos={variosAlumnos}

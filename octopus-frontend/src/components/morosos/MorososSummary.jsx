@@ -1,7 +1,7 @@
 import { AlertTriangle } from 'lucide-react';
 import { fmt } from '../../utils/format';
 
-const CARDS = (count, totalUSD, totalVES, tasaDisponible, totalSolvenciaUSD) => [
+const CARDS = (count, totalUSD, totalVES, tasaDisponible, totalSolvenciaUSD, totalProyectoInversionUSD) => [
     {
         label: 'Alumnos en mora',
         value: count,
@@ -30,6 +30,13 @@ const CARDS = (count, totalUSD, totalVES, tasaDisponible, totalSolvenciaUSD) => 
         bg: '#fff1f2',
         Icon: null,
     },
+    ...(totalProyectoInversionUSD > 0 ? [{
+        label: 'Cargos especiales (USD)',
+        value: `$${fmt(totalProyectoInversionUSD, 2)}`,
+        color: '#b45309',
+        bg: '#fffbeb',
+        Icon: null,
+    }] : []),
 ];
 
 const SummaryCard = ({ label, value, color, bg, Icon, loading }) => (
@@ -64,12 +71,13 @@ const SummaryCard = ({ label, value, color, bg, Icon, loading }) => (
     </div>
 );
 
-const MorososSummary = ({ count, totalDeudaUSD, totalSolvenciaUSD, tasa, loading }) => {
+const MorososSummary = ({ count, totalDeudaUSD, totalSolvenciaUSD, totalProyectoInversionUSD = 0, tasa, loading }) => {
     const totalVES = totalDeudaUSD * tasa;
-    const cards = CARDS(count, totalDeudaUSD, totalVES, tasa > 0, totalSolvenciaUSD);
+    const cards = CARDS(count, totalDeudaUSD, totalVES, tasa > 0, totalSolvenciaUSD, totalProyectoInversionUSD);
+    const gridCols = cards.length > 4 ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-5' : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4';
 
     return (
-        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+        <div className={`grid ${gridCols} gap-3`}>
             {cards.map(card => (
                 <SummaryCard key={card.label} {...card} loading={loading} />
             ))}

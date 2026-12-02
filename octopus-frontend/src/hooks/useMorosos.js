@@ -6,7 +6,7 @@ import { exportarMorososExcel } from '../api/cobranza.service';
 
 const PAGE_SIZE = 20;
 
-export function useMorosos(busqueda) {
+export function useMorosos(busqueda, ordenDiasAtraso = null) {
     const [alumnos, setAlumnos] = useState([]);
     const [loading, setLoading] = useState(true);
     const [exportingExcel, setExportingExcel] = useState(false);
@@ -14,6 +14,7 @@ export function useMorosos(busqueda) {
     const [total, setTotal] = useState(0);
     const [totalDeudaBackendUSD, setTotalDeudaBackendUSD] = useState(0);
     const [totalSolvenciaBackendUSD, setTotalSolvenciaBackendUSD] = useState(0);
+    const [totalProyectoInversionBackendUSD, setTotalProyectoInversionBackendUSD] = useState(0);
     // Cobranza Inteligente encendida en alguna sede: habilita la columna de etapa.
     const [cobranzaInteligente, setCobranzaInteligente] = useState(false);
 
@@ -22,11 +23,14 @@ export function useMorosos(busqueda) {
         try {
             const params = { page, page_size: PAGE_SIZE };
             if (busqueda?.trim()) params.buscar = busqueda.trim();
+            if (ordenDiasAtraso === 'desc') params.orden = '-dias_atraso';
+            else if (ordenDiasAtraso === 'asc') params.orden = 'dias_atraso';
             const res = await apiClient.get('cobranza/morosos/', { params, signal });
             setAlumnos(res.data?.results ?? res.data ?? []);
             setTotal(res.data?.count ?? 0);
             setTotalDeudaBackendUSD(parseFloat(res.data?.total_deuda_usd || 0));
             setTotalSolvenciaBackendUSD(parseFloat(res.data?.total_solvencia_usd || 0));
+            setTotalProyectoInversionBackendUSD(parseFloat(res.data?.total_proyecto_inversion_usd || 0));
             setCobranzaInteligente(Boolean(res.data?.cobranza_inteligente));
         } catch (err) {
             if (err.name === 'CanceledError' || err.code === 'ERR_CANCELED') return;
@@ -36,10 +40,10 @@ export function useMorosos(busqueda) {
         } finally {
             setLoading(false);
         }
-    }, [busqueda, page]);
+    }, [busqueda, ordenDiasAtraso, page]);
 
-    // Cambiar la búsqueda reinicia siempre a la página 1
-    useEffect(() => { setPage(1); }, [busqueda]);
+    // Cambiar la búsqueda o el orden reinicia siempre a la página 1
+    useEffect(() => { setPage(1); }, [busqueda, ordenDiasAtraso]);
 
     useEffect(() => {
         const controller = new AbortController();
@@ -79,6 +83,7 @@ export function useMorosos(busqueda) {
     // página actual), para que las tarjetas de resumen no queden truncadas.
     const totalDeudaUSD = totalDeudaBackendUSD;
     const totalSolvenciaUSD = totalSolvenciaBackendUSD;
+    const totalProyectoInversionUSD = totalProyectoInversionBackendUSD;
 
     return {
         alumnos,
@@ -86,6 +91,7 @@ export function useMorosos(busqueda) {
         exportingExcel,
         totalDeudaUSD,
         totalSolvenciaUSD,
+        totalProyectoInversionUSD,
         cobranzaInteligente,
         refetch,
         handleExportExcel,

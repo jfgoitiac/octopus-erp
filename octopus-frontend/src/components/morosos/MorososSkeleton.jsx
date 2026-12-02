@@ -35,6 +35,8 @@ const SkeletonRow = ({ conEtapa }) => (
         <td className="px-4 py-3"><Bone className="h-2.5 w-14" /></td>
         {/* Solvencia */}
         <td className="px-4 py-3"><Bone className="h-2.5 w-14" /></td>
+        {/* Cargos especiales */}
+        <td className="px-4 py-3"><Bone className="h-2.5 w-14" /></td>
         {/* Etapa de Cobranza Inteligente (solo con el módulo encendido) */}
         {conEtapa && <td className="px-4 py-3"><Bone className="h-5 w-20 rounded-full" /></td>}
         {/* Días de atraso */}

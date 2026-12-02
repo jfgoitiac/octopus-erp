@@ -9,9 +9,10 @@ import { ESTATUS_STYLE } from '../../constants/reportes';
 import { useEstadoCuentaRepresentante } from '../../hooks/useEstadoCuentaRepresentante';
 
 const ESTADO_ITEM_BADGE = {
-    pagado:    { bg: '#dcfce7', color: '#16a34a', label: 'Pagado' },
-    parcial:   { bg: '#fef3c7', color: '#d97706', label: 'Parcial' },
-    pendiente: { bg: 'var(--red-light, #fee2e2)', color: 'var(--red, #dc2626)', label: 'Pendiente' },
+    pagado:     { bg: '#dcfce7', color: '#16a34a', label: 'Pagado' },
+    parcial:    { bg: '#fef3c7', color: '#d97706', label: 'Parcial' },
+    pendiente:  { bg: 'var(--red-light, #fee2e2)', color: 'var(--red, #dc2626)', label: 'Pendiente' },
+    por_vencer: { bg: '#e0f2fe', color: '#0369a1', label: 'Por vencer' },
 };
 
 const EstadoItemBadge = ({ estado }) => {
@@ -65,6 +66,7 @@ const EstadoCuentaModal = ({ open, onClose, representanteId }) => {
 
     const alumnosTexto = (alumnos || []).map(a => a.nombre).join(', ') || 'Sin alumnos';
     const deudaTotal = Number(totales?.deuda_total_usd ?? 0);
+    const porVencerTotal = Number(totales?.por_vencer_usd ?? 0);
 
     return (
         <Modal
@@ -82,7 +84,10 @@ const EstadoCuentaModal = ({ open, onClose, representanteId }) => {
                         <span className="truncate max-w-[220px]">{alumnosTexto}</span>
                     </div>
                     <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs font-semibold mt-0.5">
-                        <span style={{ color: deudaTotal > 0 ? '#fecaca' : '#fff' }}>Deuda: ${fmt(deudaTotal, 2)}</span>
+                        <span style={{ color: deudaTotal > 0 ? '#fecaca' : '#fff' }}>Deuda vencida: ${fmt(deudaTotal, 2)}</span>
+                        {porVencerTotal > 0 && (
+                            <span className="opacity-90 font-normal">Por vencer: ${fmt(porVencerTotal, 2)}</span>
+                        )}
                         <span className="opacity-90 font-normal">Pagado: ${fmt(totales?.pagado_total_usd, 2)}</span>
                     </div>
                 </div>
@@ -114,7 +119,7 @@ const EstadoCuentaModal = ({ open, onClose, representanteId }) => {
                         <div className="flex flex-col gap-3">
                             {cargos.map(grupo => {
                                 const abierto = !colapsados.has(grupo.concepto);
-                                const nivel = grupo.items?.[0]?.nivel;
+                                const nivel = grupo.nivel;
                                 return (
                                     <div key={grupo.concepto} className="rounded-lg overflow-hidden" style={{ border: '0.5px solid var(--border-md)' }}>
                                         <button
@@ -153,16 +158,26 @@ const EstadoCuentaModal = ({ open, onClose, representanteId }) => {
                                                     <tbody>
                                                         {(grupo.items || []).map((item, idx) => {
                                                             const saldo = Number(item.saldo_usd || 0);
+                                                            const recargo = Number(item.monto_recargo_usd || 0);
+                                                            const esPorVencer = item.vencida === false && saldo > 0 && item.estado === 'pendiente';
+                                                            const estadoBadge = esPorVencer ? 'por_vencer' : item.estado;
                                                             return (
                                                                 <tr key={idx} style={{ borderBottom: '0.5px solid var(--border)' }}>
-                                                                    <td className="px-3 py-2 text-xs" style={{ color: 'var(--jet)' }}>{item.descripcion}</td>
+                                                                    <td className="px-3 py-2 text-xs" style={{ color: 'var(--jet)' }}>
+                                                                        <div>{item.descripcion}</div>
+                                                                        {recargo > 0 && (
+                                                                            <div className="text-[10px] font-medium" style={{ color: 'var(--red)' }}>
+                                                                                +${fmt(recargo, 2)} {item.nombre_recargo || 'recargo'}
+                                                                            </div>
+                                                                        )}
+                                                                    </td>
                                                                     {nivel === 'alumno' && (
                                                                         <td className="px-3 py-2 text-xs truncate max-w-[140px]" style={{ color: 'var(--ash)' }}>{item.alumno || '—'}</td>
                                                                     )}
                                                                     <td className="px-3 py-2 text-right text-xs tabular-nums" style={{ color: 'var(--ash)' }}>${fmt(item.monto_usd, 2)}</td>
                                                                     <td className="px-3 py-2 text-right text-xs tabular-nums" style={{ color: 'var(--ash)' }}>${fmt(item.monto_pagado_usd, 2)}</td>
-                                                                    <td className="px-3 py-2 text-right text-xs tabular-nums font-semibold" style={{ color: saldo > 0 ? 'var(--red)' : 'var(--jet)' }}>${fmt(item.saldo_usd, 2)}</td>
-                                                                    <td className="px-3 py-2 text-center"><EstadoItemBadge estado={item.estado} /></td>
+                                                                    <td className="px-3 py-2 text-right text-xs tabular-nums font-semibold" style={{ color: saldo > 0 && !esPorVencer ? 'var(--red)' : 'var(--jet)' }}>${fmt(saldo + recargo, 2)}</td>
+                                                                    <td className="px-3 py-2 text-center"><EstadoItemBadge estado={estadoBadge} /></td>
                                                                 </tr>
                                                             );
                                                         })}

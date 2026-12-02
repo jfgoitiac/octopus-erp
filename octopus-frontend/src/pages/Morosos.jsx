@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowDown, ArrowUp, ArrowUpDown, Search, AlertTriangle, Loader2, RefreshCcw, Download } from 'lucide-react';
 import { useTasaBCV } from '../hooks/useTasaBCV';
 import { useMorosos } from '../hooks/useMorosos';
@@ -22,6 +22,7 @@ const Morosos = () => {
         exportingExcel,
         totalDeudaUSD,
         totalSolvenciaUSD,
+        totalProyectoInversionUSD,
         cobranzaInteligente,
         refetch,
         handleExportExcel,
@@ -30,15 +31,7 @@ const Morosos = () => {
         total,
         totalPages,
         pageSize,
-    } = useMorosos(busqueda);
-
-    const alumnosOrdenados = useMemo(() => {
-        if (!ordenDiasAtraso) return alumnos;
-        const factor = ordenDiasAtraso === 'desc' ? -1 : 1;
-        return [...alumnos].sort(
-            (a, b) => factor * ((a.dias_atraso ?? 0) - (b.dias_atraso ?? 0))
-        );
-    }, [alumnos, ordenDiasAtraso]);
+    } = useMorosos(busqueda, ordenDiasAtraso);
 
     const toggleOrdenDiasAtraso = () =>
         setOrdenDiasAtraso(prev => (prev === 'desc' ? 'asc' : 'desc'));
@@ -69,6 +62,7 @@ const Morosos = () => {
         { key: 'telefono',    label: 'Teléfono' },
         { key: 'deuda',       label: 'Deuda (USD)' },
         { key: 'solvencia',   label: 'Solvencia (USD)' },
+        { key: 'cargos_esp',  label: 'Cargos esp. (USD)' },
         ...(cobranzaInteligente ? [{ key: 'etapa', label: 'Etapa' }] : []),
         {
             key: 'dias_atraso',
@@ -100,6 +94,7 @@ const Morosos = () => {
                 count={total}
                 totalDeudaUSD={totalDeudaUSD}
                 totalSolvenciaUSD={totalSolvenciaUSD}
+                totalProyectoInversionUSD={totalProyectoInversionUSD}
                 tasa={tasa}
                 loading={loading}
             />
@@ -164,7 +159,7 @@ const Morosos = () => {
                 <Tabla columnas={columnas} minWidth={700}>
                     {loading ? (
                         <MorososSkeleton rows={6} conEtapa={cobranzaInteligente} />
-                    ) : alumnosOrdenados.length === 0 ? (
+                    ) : alumnos.length === 0 ? (
                         <tr>
                             <td colSpan={columnas.length} className="px-4 py-12 text-center">
                                 <div className="flex flex-col items-center gap-2">
@@ -177,7 +172,7 @@ const Morosos = () => {
                                 </div>
                             </td>
                         </tr>
-                    ) : alumnosOrdenados.map((alu, idx) => (
+                    ) : alumnos.map((alu, idx) => (
                         <MorososRow
                             key={alu.id}
                             alu={alu}

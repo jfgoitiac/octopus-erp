@@ -111,10 +111,13 @@ const BloqueDeudaAlumno = ({
                                             </div>
                                         </div>
                                         <div className="text-right">
-                                            <span className="text-sm font-semibold" style={{ color: 'var(--jet)' }}>${c.monto_usd}</span>
-                                            <p className="text-[10px]" style={{ color: 'var(--ash)' }}>Bs. {fmt(parseFloat(c.monto_usd) * tasa)}</p>
                                             {abonada && (
-                                                <p className="text-[10px] font-semibold" style={{ color: '#b45309' }}>Saldo: ${saldo}</p>
+                                                <span className="text-[10px] line-through mr-1" style={{ color: 'var(--ash)' }}>${c.monto_usd}</span>
+                                            )}
+                                            <span className="text-sm font-semibold" style={{ color: 'var(--jet)' }}>${saldo}</span>
+                                            <p className="text-[10px]" style={{ color: 'var(--ash)' }}>Bs. {fmt(parseFloat(saldo) * tasa)}</p>
+                                            {abonada && (
+                                                <p className="text-[10px] font-semibold" style={{ color: '#b45309' }}>Ya abonado ${c.monto_pagado}</p>
                                             )}
                                         </div>
                                     </label>
@@ -206,10 +209,13 @@ const BloqueDeudaAlumno = ({
                                             </div>
                                         </div>
                                         <div className="text-right">
-                                            <span className="text-sm font-semibold" style={{ color: 'var(--jet)' }}>${c.monto_usd}</span>
-                                            <p className="text-[10px]" style={{ color: 'var(--ash)' }}>Bs. {fmt(parseFloat(c.monto_usd) * tasa)}</p>
                                             {abonada && (
-                                                <p className="text-[10px] font-semibold" style={{ color: '#b45309' }}>Saldo: ${saldo}</p>
+                                                <span className="text-[10px] line-through mr-1" style={{ color: 'var(--ash)' }}>${c.monto_usd}</span>
+                                            )}
+                                            <span className="text-sm font-semibold" style={{ color: 'var(--jet)' }}>${saldo}</span>
+                                            <p className="text-[10px]" style={{ color: 'var(--ash)' }}>Bs. {fmt(parseFloat(saldo) * tasa)}</p>
+                                            {abonada && (
+                                                <p className="text-[10px] font-semibold" style={{ color: '#b45309' }}>Ya abonado ${c.monto_pagado}</p>
                                             )}
                                         </div>
                                     </label>
@@ -334,7 +340,12 @@ const BloqueDeudaAlumno = ({
                                                     <p className="text-[10px] font-semibold" style={{ color: '#16a34a' }}>-${m.monto_descuento} {m.nombre_descuento}</p>
                                                 </>
                                             ) : (
-                                                <span className="text-sm font-semibold" style={{ color: 'var(--jet)' }}>${m.monto_usd}</span>
+                                                <>
+                                                    {abonada && (
+                                                        <span className="text-[10px] line-through mr-1" style={{ color: 'var(--ash)' }}>${m.monto_usd}</span>
+                                                    )}
+                                                    <span className="text-sm font-semibold" style={{ color: 'var(--jet)' }}>${saldoHoy}</span>
+                                                </>
                                             )}
                                             <p className="text-[10px]" style={{ color: 'var(--ash)' }}>Bs. {fmt(parseFloat(saldoHoy) * tasa)}</p>
                                             {abonada && (
@@ -582,17 +593,18 @@ const CobranzaStep1 = ({
                         )}
                     </div>
 
-                    {/* Proyecto de Inversión pendiente (del representante, compartido entre hermanos) */}
+                    {/* Cargos especiales pendientes (del representante, compartidos entre hermanos) */}
                     {alumnosSeleccionados.length > 0 && cuotasProyectoInversion.length > 0 && (
                         <div className="rounded-xl p-4" style={{ border: '1.5px solid #dc262644', background: '#fef2f2' }}>
                             <p className="text-[11px] uppercase tracking-widest mb-3 font-bold" style={{ color: '#b91c1c' }}>
-                                Proyecto de Inversión pendiente (representante)
+                                Cargos especiales pendientes (representante)
                             </p>
                             <div className="space-y-2">
                                 {cuotasProyectoInversion.map(c => {
                                     const isSel   = selectedProyectos.includes(c.id);
                                     const ov      = montosParcialesProyectos[c.id];
                                     const saldo   = c.saldo !== undefined ? c.saldo : c.monto_usd;
+                                    const nombreConcepto = c.nombre_concepto || 'Proyecto de Inversión';
                                     const abonado = parseFloat(c.monto_pagado) > 0;
                                     const parcial = isSel && ov !== undefined && ov !== '' && parseFloat(ov) < parseFloat(saldo) - 0.01;
                                     return (
@@ -611,11 +623,11 @@ const CobranzaStep1 = ({
                                                         checked={isSel}
                                                         onChange={() => toggleProyecto(c.id)}
                                                         style={{ accentColor: '#dc2626', width: 15, height: 15 }}
-                                                        aria-label={`Proyecto de Inversión ${c.periodo_escolar}`}
+                                                        aria-label={`${nombreConcepto} ${c.periodo_escolar}`}
                                                     />
                                                     <div>
                                                         <span className="text-sm font-medium" style={{ color: 'var(--jet)' }}>
-                                                            Proyecto de Inversión {c.periodo_escolar}
+                                                            {nombreConcepto} {c.periodo_escolar}
                                                         </span>
                                                         {parcial && <span className="text-[10px] font-bold ml-1.5 px-1.5 py-0.5 rounded" style={{ background: '#f97316', color: '#fff' }}>PARCIAL</span>}
                                                         {!isSel && abonado && <span className="text-[10px] font-bold ml-1.5 px-1.5 py-0.5 rounded" style={{ background: '#f97316', color: '#fff' }}>ABONADO</span>}
