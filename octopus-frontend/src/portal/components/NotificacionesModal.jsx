@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Bell, Megaphone, GraduationCap, Receipt, MessageCircle, X } from 'lucide-react';
 import { toast } from 'react-toastify';
 import useWebPush from '../hooks/useWebPush';
+import { usePortalAuth } from '../context/PortalAuthContext';
 
 const DISMISS_KEY = 'portal_push_prompt_dismissed_until';
 const APPEAR_DELAY_MS = 10_000;
@@ -26,16 +27,24 @@ const posponer = () => {
 /**
  * Prompt de activación de notificaciones push — no bloqueante (sin backdrop),
  * aparece 10s después del primer login exitoso. "Ahora no" lo pospone 7 días.
+ * No aparece mientras la contraseña temporal no se haya cambiado: el backend
+ * rechaza la suscripción (401 debe_cambiar_password) y, como el navegador ya
+ * habría concedido el permiso, el prompt no volvería a salir nunca.
  */
 const NotificacionesModal = () => {
   const { supported, permission, loading, subscribe } = useWebPush();
+  const { debeCambiarPassword } = usePortalAuth();
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
+    if (debeCambiarPassword) {
+      setVisible(false);
+      return;
+    }
     if (permission === 'granted' || permission === 'denied' || estaPospuesto()) return;
     const timer = setTimeout(() => setVisible(true), APPEAR_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [permission]);
+  }, [permission, debeCambiarPassword]);
 
   if (!visible) return null;
 

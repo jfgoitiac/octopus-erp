@@ -1,18 +1,52 @@
-import { createContext, useState, useEffect, useContext } from 'react';
+import { createContext, useState, useEffect, useContext, useCallback } from 'react';
 import axios from 'axios';
 import { jwtDecode } from 'jwt-decode';
-import portalClient from '../api/portalClient';
+import portalClient, { DEBE_CAMBIAR_PASSWORD_KEY, EVENTO_DEBE_CAMBIAR_PASSWORD } from '../api/portalClient';
 import { cancelarPushDelDispositivo } from '../hooks/useWebPush';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? 'http://127.0.0.1:8000';
 const AUTH_TIMEOUT_MS = 8000;
+
+// Contraseña temporal pendiente de cambio. Mientras esté marcada, el backend
+// (portal/authentication.py) responde 401 `debe_cambiar_password` a todo
+// salvo cambiar-contrasena/, así que la UI no debe ofrecer nada que llame a
+// la API (en particular, activar las notificaciones push). Se guarda en
+// localStorage para que sobreviva a una recarga de la página. Las constantes
+// viven en portalClient.js porque su interceptor también la marca.
+const leerDebeCambiarPassword = () => {
+  try {
+    return localStorage.getItem(DEBE_CAMBIAR_PASSWORD_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
+
+const guardarDebeCambiarPassword = (valor) => {
+  if (valor) localStorage.setItem(DEBE_CAMBIAR_PASSWORD_KEY, '1');
+  else localStorage.removeItem(DEBE_CAMBIAR_PASSWORD_KEY);
+};
 
 export const PortalAuthContext = createContext(null);
 
 export const PortalAuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [debeCambiarPassword, setDebeCambiarPassword] = useState(leerDebeCambiarPassword);
   const isAuthenticated = Boolean(user);
+
+  // portalClient avisa con este evento si el backend responde 401
+  // `debe_cambiar_password` (ej. la marca se perdió o el admin reseteó la
+  // clave con la sesión abierta).
+  useEffect(() => {
+    const marcar = () => setDebeCambiarPassword(true);
+    window.addEventListener(EVENTO_DEBE_CAMBIAR_PASSWORD, marcar);
+    return () => window.removeEventListener(EVENTO_DEBE_CAMBIAR_PASSWORD, marcar);
+  }, []);
+
+  const marcarContrasenaCambiada = useCallback(() => {
+    guardarDebeCambiarPassword(false);
+    setDebeCambiarPassword(false);
+  }, []);
 
   const extractUserData = (token) => {
     try {
@@ -96,6 +130,8 @@ export const PortalAuthProvider = ({ children }) => {
     localStorage.setItem('portal_token', access);
     const userData = extractUserData(access);
     if (!userData) throw new Error('Token inválido recibido del servidor');
+    guardarDebeCambiarPassword(Boolean(debe_cambiar_password));
+    setDebeCambiarPassword(Boolean(debe_cambiar_password));
     setUser(userData);
     return { debeCambiarPassword: Boolean(debe_cambiar_password) };
   };
@@ -109,6 +145,8 @@ export const PortalAuthProvider = ({ children }) => {
     // esta cuenta no deben seguir llegando a quien entre después.
     cancelarPushDelDispositivo(localStorage.getItem('portal_token')).catch(() => {});
     localStorage.removeItem('portal_token');
+    guardarDebeCambiarPassword(false);
+    setDebeCambiarPassword(false);
     // Las versiones anteriores guardaban respuestas privadas del portal en
     // Cache Storage. Se eliminan al salir para evitar datos cruzados en
     // dispositivos compartidos; las versiones nuevas solo cachean recursos
@@ -120,7 +158,9 @@ export const PortalAuthProvider = ({ children }) => {
   };
 
   return (
-    <PortalAuthContext.Provider value={{ user, login, logout, loading, isAuthenticated }}>
+    <PortalAuthContext.Provider
+      value={{ user, login, logout, loading, isAuthenticated, debeCambiarPassword, marcarContrasenaCambiada }}
+    >
       {children}
     </PortalAuthContext.Provider>
   );

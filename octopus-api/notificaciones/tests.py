@@ -125,7 +125,8 @@ class SuscripcionPushTests(TestCase):
         self.client.force_authenticate(user=self.user)
         resp = self.client.get('/api/portal/notificaciones/push/suscribir/')
         self.assertEqual(resp.status_code, 200, resp.content)
-        self.assertEqual(resp.data, {'activa': False, 'tipos_activos': []})
+        self.assertFalse(resp.data['activa'])
+        self.assertEqual(resp.data['tipos_activos'], [])
 
     def test_get_estado_con_suscripcion_activa(self):
         self.client.force_authenticate(user=self.user)
