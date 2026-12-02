@@ -245,14 +245,21 @@ class SuscripcionPushView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
+        from django.conf import settings
         from .models import SuscripcionPush
         rep_user = request.user.representante_portal
         suscripcion = SuscripcionPush.objects.filter(
             usuario_portal=rep_user, activa=True,
         ).order_by('-fecha_registro').first()
-        if not suscripcion:
-            return Response({'activa': False, 'tipos_activos': []})
-        return Response({'activa': True, 'tipos_activos': suscripcion.tipos_activos})
+        # La clave pública va también aquí (además de config-colegio/): esa
+        # respuesta pública la cachea el Service Worker (StaleWhileRevalidate)
+        # y tras rotar el par VAPID puede llegar vieja; esta es autenticada y
+        # nunca se cachea.
+        return Response({
+            'activa': bool(suscripcion),
+            'tipos_activos': suscripcion.tipos_activos if suscripcion else [],
+            'vapid_public_key': settings.VAPID_PUBLIC_KEY,
+        })
 
     def post(self, request):
         from .models import SuscripcionPush, _tipos_push_default

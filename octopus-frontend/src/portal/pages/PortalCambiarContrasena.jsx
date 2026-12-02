@@ -5,6 +5,7 @@ import { Lock, Eye, EyeOff, ArrowLeft, Bell, Megaphone, GraduationCap, Receipt, 
 import { cambiarContrasena } from '../api/portal.service';
 import { getEstadoPush, actualizarTiposPush } from '../api/notificaciones.service';
 import useWebPush from '../hooks/useWebPush';
+import { usePortalAuth } from '../context/PortalAuthContext';
 
 const TIPOS_PUSH = [
   { tipo: 'circular', icon: Megaphone, label: 'Circulares y comunicados' },
@@ -36,29 +37,33 @@ const PortalCambiarContrasena = () => {
   const [loading, setLoading] = useState(false);
 
   const { supported: pushSupported, subscribe } = useWebPush();
+  const { debeCambiarPassword, marcarContrasenaCambiada } = usePortalAuth();
   const [pushActiva, setPushActiva] = useState(false);
   const [tiposActivos, setTiposActivos] = useState([]);
   const [pushCargando, setPushCargando] = useState(false);
 
   useEffect(() => {
-    if (!pushSupported) return;
+    // Con contraseña temporal el backend responde 401 a todo menos al cambio.
+    if (!pushSupported || debeCambiarPassword) return;
     getEstadoPush()
       .then((res) => {
         setPushActiva(res.data.activa);
         setTiposActivos(res.data.tipos_activos);
       })
       .catch(() => {});
-  }, [pushSupported]);
+  }, [pushSupported, debeCambiarPassword]);
 
   const handleToggleTipo = useCallback(async (tipo, activar) => {
     setPushCargando(true);
     try {
       if (!pushActiva) {
-        // Sin suscripción activa todavía: activar equivale a suscribirse con
-        // ese tipo como único habilitado.
-        await subscribe(activar ? [tipo] : []);
+        // Sin suscripción activa todavía: apagar no hace nada (el backend
+        // trataría `tipos: []` como "todos"); activar equivale a suscribirse
+        // con ese tipo como único habilitado.
+        if (!activar) return;
+        await subscribe([tipo]);
         setPushActiva(true);
-        setTiposActivos(activar ? [tipo] : []);
+        setTiposActivos([tipo]);
         toast.success('Notificaciones activadas');
         return;
       }
@@ -87,6 +92,7 @@ const PortalCambiarContrasena = () => {
     setLoading(true);
     try {
       await cambiarContrasena(form);
+      marcarContrasenaCambiada();
       toast.success('¡Contraseña actualizada exitosamente!');
       navigate('/portal');
     } catch (err) {
@@ -127,6 +133,11 @@ const PortalCambiarContrasena = () => {
             <Bell size={18} className="text-[var(--portal-primary)]" />
             <h2 className="text-sm font-semibold text-[var(--jet)]">Notificaciones</h2>
           </div>
+          {debeCambiarPassword && (
+            <p className="text-xs text-[var(--ash)] mb-3">
+              Cambia tu contraseña temporal para poder activar las notificaciones.
+            </p>
+          )}
           <div className="space-y-3">
             {TIPOS_PUSH.map(({ tipo, icon: Icon, label }) => {
               const activo = pushActiva && tiposActivos.includes(tipo);
@@ -138,7 +149,7 @@ const PortalCambiarContrasena = () => {
                   </div>
                   <Switch
                     checked={activo}
-                    disabled={pushCargando}
+                    disabled={pushCargando || debeCambiarPassword}
                     onChange={(val) => handleToggleTipo(tipo, val)}
                     label={label}
                   />

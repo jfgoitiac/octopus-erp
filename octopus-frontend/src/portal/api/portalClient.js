@@ -16,6 +16,10 @@ import axios from 'axios';
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? 'http://127.0.0.1:8000';
 const AUTH_TIMEOUT_MS = 8000;
 
+// Marca de "contraseña temporal pendiente de cambio" (ver PortalAuthContext).
+export const DEBE_CAMBIAR_PASSWORD_KEY = 'portal_debe_cambiar_password';
+export const EVENTO_DEBE_CAMBIAR_PASSWORD = 'portal:debe-cambiar-password';
+
 const portalClient = axios.create({
   baseURL: `${API_BASE}/api/portal/`,
   headers: {
@@ -66,6 +70,10 @@ portalClient.interceptors.response.use(
     // backend bloquea el resto del portal hasta que el representante la
     // cambie. No tiene sentido refrescar el token ni cerrar sesión aquí.
     if (error.response.data?.code === 'debe_cambiar_password') {
+      // PortalAuthContext escucha el evento para ocultar lo que no se puede
+      // usar todavía (ej. activar notificaciones push).
+      localStorage.setItem(DEBE_CAMBIAR_PASSWORD_KEY, '1');
+      window.dispatchEvent(new Event(EVENTO_DEBE_CAMBIAR_PASSWORD));
       if (!window.location.pathname.includes('/portal/cambiar-contrasena')) {
         window.location.href = '/portal/cambiar-contrasena';
       }
