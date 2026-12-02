@@ -82,6 +82,27 @@ describe('useAsistenciaClase — mismo comportamiento que tenía DocenteMateriaD
     expect(result.current.dirtyAsistencia).toBe(false);
   });
 
+  it('consulta y corrige una asistencia de un día anterior', async () => {
+    const fechaAnterior = new Date(2026, 9, 6);
+    const { result } = renderHook(() => useAsistenciaClase('3A', fechaAnterior, true));
+    await waitFor(() => expect(result.current.registros).toHaveLength(3));
+
+    expect(getAsistencia).toHaveBeenCalledWith(
+      { grado_seccion: '3A' },
+      '2026-10-06',
+      expect.any(AbortSignal),
+    );
+
+    act(() => result.current.marcar(3, ESTADO.PRESENTE));
+    await act(async () => { await result.current.guardarAsistencia(); });
+
+    expect(saveAsistencia).toHaveBeenCalledWith(
+      { grado_seccion: '3A', jornada_id: null, version: 0 },
+      '2026-10-06',
+      expect.any(Array),
+    );
+  });
+
   it('tras guardar adopta la versión nueva de cada fila', async () => {
     saveAsistencia.mockResolvedValue({ data: { guardadas: [{ alumno_id: 3, actualizado_en: '2026-10-07T12:00:00Z' }] } });
     const { result } = await montar();

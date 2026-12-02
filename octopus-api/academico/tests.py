@@ -191,6 +191,67 @@ class AsistenciaDocenteScopingTests(TestCase):
         self.assertFalse(Asistencia.objects.exists())
 
 
+class AsistenciaEdicionRetroactivaRolesTests(TestCase):
+    """Los roles académicos que registran asistencia pueden corregir un día
+    lectivo anterior sin perder el scoping existente por sección y sede."""
+
+    URL = '/api/academico/asistencia/'
+    FECHA_ANTERIOR = '2026-07-27'
+
+    def setUp(self):
+        contexto = crear_contexto_asistencia('4to Grado A')
+        self.seccion = contexto['4to Grado A']
+        self.alumno = crear_alumno('E84000004', grado_seccion='4to Grado A')
+
+    @mock.patch('academico.views.timezone.localdate', return_value=date(2026, 7, 28))
+    def test_todos_los_roles_academicos_autorizados_editan_el_dia_anterior(self, _localdate):
+        roles = (
+            'director', 'directivo_red', 'sistemas', 'administrador',
+            'secretaria', 'coordinador', 'docente',
+        )
+
+        for indice, rol in enumerate(roles):
+            with self.subTest(rol=rol):
+                usuario = crear_usuario(f'retro_{rol}', rol)
+                if rol == 'docente':
+                    Materia.objects.create(
+                        nombre='Ciencias', grado_seccion=self.seccion.nombre,
+                        docente=usuario, activa=True,
+                    )
+
+                cliente = APIClient()
+                cliente.force_authenticate(user=usuario)
+                lectura = cliente.get(self.URL, {
+                    'grado_seccion': self.seccion.nombre,
+                    'seccion_id': self.seccion.pk,
+                    'periodo_id': self.seccion.periodo_id,
+                    'fecha': self.FECHA_ANTERIOR,
+                })
+                self.assertEqual(lectura.status_code, 200, lectura.content)
+                fila = lectura.json()[0]
+
+                estado = 'P' if indice % 2 == 0 else 'A'
+                respuesta = cliente.post(self.URL, {
+                    'fecha': self.FECHA_ANTERIOR,
+                    'grado_seccion': self.seccion.nombre,
+                    'seccion_id': self.seccion.pk,
+                    'periodo_id': self.seccion.periodo_id,
+                    'jornada_id': fila.get('jornada_id'),
+                    'version': fila.get('jornada_version', 0),
+                    'registros': [{
+                        'alumno_id': self.alumno.pk,
+                        'estado': estado,
+                        'actualizado_en': fila.get('actualizado_en'),
+                    }],
+                }, format='json')
+
+                self.assertEqual(respuesta.status_code, 200, respuesta.content)
+                self.assertEqual(
+                    Asistencia.objects.get(alumno=self.alumno, fecha=self.FECHA_ANTERIOR).estado,
+                    estado,
+                )
+
+
 class AsistenciaSincroniaPanelDocenteTests(TestCase):
     """Portal docente y panel escriben el mismo registro: un guardado hecho
     sobre datos viejos no debe pisar una corrección posterior."""
