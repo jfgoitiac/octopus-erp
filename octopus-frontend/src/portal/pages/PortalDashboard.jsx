@@ -1,6 +1,8 @@
 import { useState, useEffect, useContext, useMemo } from 'react';
 import { useOutletContext } from 'react-router-dom';
-import { Upload } from 'lucide-react';
+import { format } from 'date-fns';
+import { es } from 'date-fns/locale';
+import { RefreshCw, Upload } from 'lucide-react';
 import { PortalAuthContext } from '../context/PortalAuthContext';
 import { useAlumnoActivo } from '../context/AlumnoActivoContext';
 import { usePortalHeroExtra } from '../hooks/usePortalHeroExtra';
@@ -21,6 +23,8 @@ const PortalDashboard = () => {
     logoColegio,
     dashboardData,
     loadingDashboard: loading = true,
+    refrescandoDashboard = false,
+    actualizadoEn = null,
     recargarResumen,
   } = useOutletContext() || {};
   const { alumnoActivo, sincronizarConLista } = useAlumnoActivo();
@@ -69,6 +73,18 @@ const PortalDashboard = () => {
   ), [pagables, alumnoFiltroId]);
   const idsPagables = useMemo(() => new Set(pagables.map((m) => m.id)), [pagables]);
   const hayPorReportar = pagables.some((m) => ultimoPorMensualidad[m.id]?.estatus !== 'pendiente');
+  const montoEnRevision = useMemo(() => pagables.reduce((acc, m) => (
+    ultimoPorMensualidad[m.id]?.estatus === 'pendiente'
+      ? acc + Number(m.monto_total ?? m.saldo ?? m.monto_usd ?? 0)
+      : acc
+  ), 0), [pagables, ultimoPorMensualidad]);
+  const actualizarTodo = () => {
+    recargarResumen?.();
+    recargarComprobantes({ forzar: true });
+  };
+  const textoActualizado = actualizadoEn
+    ? `Actualizado a las ${format(actualizadoEn, 'h:mm a', { locale: es })}`
+    : null;
   // Rechazos vigentes: el último comprobante de una mensualidad que sigue sin pagar.
   const rechazados = useMemo(() => {
     const vistos = new Set();
@@ -100,6 +116,7 @@ const PortalDashboard = () => {
         logoColegio={logoColegio}
         variosAlumnos={variosAlumnos}
         loadingResumen={loading}
+        montoEnRevision={montoEnRevision}
         onPagar={hayPorReportar ? () => abrirPago() : null}
       />
 
@@ -125,11 +142,28 @@ const PortalDashboard = () => {
       </div>
 
       <section className="space-y-5" aria-labelledby="pagos-vencimientos">
-        <div>
-          <h2 id="pagos-vencimientos" className="portal-section-title text-xl sm:text-2xl">Pagos y vencimientos</h2>
-          {variosAlumnos && (
-            <p className="mt-1 text-sm text-[var(--portal-muted)]">Reúne a todos tus hijos. El detalle de cada uno está en Historial.</p>
-          )}
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+          <div>
+            <h2 id="pagos-vencimientos" className="portal-section-title text-xl sm:text-2xl">Pagos y vencimientos</h2>
+            {variosAlumnos && (
+              <p className="mt-1 text-sm text-[var(--portal-muted)]">Reúne a todos tus hijos. El detalle de cada uno está en Historial.</p>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+            {textoActualizado && (
+              <span className="text-xs text-[var(--portal-muted)]">{textoActualizado}</span>
+            )}
+            <button
+              type="button"
+              onClick={actualizarTodo}
+              disabled={loading || refrescandoDashboard}
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-[var(--portal-line)] bg-[var(--portal-surface)] px-3.5 text-sm font-medium text-[var(--portal-ink)] transition-colors hover:bg-[var(--portal-canvas)] disabled:opacity-60"
+              aria-label="Actualizar estado de cuenta"
+            >
+              <RefreshCw size={15} className={refrescandoDashboard ? 'animate-spin' : ''} aria-hidden="true" />
+              {refrescandoDashboard ? 'Actualizando…' : 'Actualizar'}
+            </button>
+          </div>
         </div>
 
         <FiltroDeudaEstudiante

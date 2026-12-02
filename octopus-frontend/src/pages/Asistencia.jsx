@@ -197,6 +197,9 @@ const Asistencia = () => {
               <ChevronRight size={16} />
             </button>
           </div>
+          <p className="mt-1.5 text-xs" style={{ color: 'var(--ash)' }}>
+            Puedes consultar y corregir cualquier día lectivo anterior del período.
+          </p>
         </div>
 
         <div>

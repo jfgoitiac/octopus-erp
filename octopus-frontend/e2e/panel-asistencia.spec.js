@@ -30,6 +30,20 @@ async function prepararPanel(page) {
 }
 
 test.describe('Panel administrativo — asistencia por tarjetas', () => {
+  test('permite abrir y corregir un día lectivo anterior', async ({ page }) => {
+    const errores = await prepararPanel(page);
+    const fecha = page.locator('#filtro-fecha');
+    const fechaInicial = await fecha.inputValue();
+
+    await page.getByRole('button', { name: 'Día anterior' }).click();
+
+    await expect(fecha).not.toHaveValue(fechaInicial);
+    await expect(page.getByRole('button', { name: 'Día siguiente' })).toBeEnabled();
+    await expect(page.getByText(/corregir cualquier día lectivo anterior/i)).toBeVisible();
+    await sinScrollHorizontal(page);
+    expect(errores).toEqual([]);
+  });
+
   test('el pase de lista por tarjetas queda al alcance sin scroll', async ({ page }, info) => {
     const errores = await prepararPanel(page);
     await page.getByRole('button', { name: 'Tarjetas', exact: true }).click();

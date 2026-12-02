@@ -1320,6 +1320,9 @@ class AsistenciaView(APIView):
                 )
             periodo = seccion.periodo
 
+        # Se permite crear y corregir asistencias de cualquier día anterior.
+        # El límite superior evita anticipar registros; el inferior lo marca
+        # el período escolar seleccionado y no el rol de la persona usuaria.
         if fecha > timezone.localdate():
             return Response(
                 {'error': 'No se puede registrar asistencia en una fecha futura.'},

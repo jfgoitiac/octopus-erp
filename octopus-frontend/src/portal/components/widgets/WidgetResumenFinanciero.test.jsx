@@ -18,4 +18,15 @@ describe('penalidades en el resumen financiero', () => {
     render(<WidgetResumenFinanciero resumen={{ penalidades_convenio: [penalidad] }} tieneDeuda={false} alumnoId={2} />);
     expect(screen.queryByText(penalidad.concepto)).toBeNull();
   });
+  it('muestra el desglose de abono parcial y el saldo restante', () => {
+    const mensualidadAbonada = {
+      id: 50, alumno_id: 1, alumno_nombre: 'Ana Pérez',
+      mes: 11, mes_nombre: 'Noviembre', anio: 2026,
+      monto_usd: '35.00', monto_pagado: '15.00', saldo: '20.00', monto_total: '20.00',
+      dias_mora: 3, fecha_vencimiento: '2026-11-05',
+    };
+    render(<WidgetResumenFinanciero resumen={{ mensualidades_vencidas: [mensualidadAbonada] }} tieneDeuda onPagar={vi.fn()} />);
+    expect(screen.getByText(/Abonado: REF\. 15,00 de REF\. 35,00/)).toBeTruthy();
+    expect(screen.getByText(/20,00/)).toBeTruthy();
+  });
 });

@@ -298,11 +298,11 @@ class PortalDashboardTests(PortalTestBase):
     def test_dashboard_actualiza_deuda_el_dia_que_comienza_el_recargo(self):
         """Una sesión nueva del portal cotiza con la fecha actual: el día 20
         muestra capital y desde el 21 incluye el recargo de la regla activa."""
+        self.mensualidad.monto_usd = Decimal('30.00')
         self.mensualidad.mes = 11
         self.mensualidad.anio = 2026
-        self.mensualidad.monto_usd = Decimal('30.00')
         self.mensualidad.fecha_vencimiento = date(2026, 11, 1)
-        self.mensualidad.save(update_fields=['mes', 'anio', 'monto_usd', 'fecha_vencimiento'])
+        self.mensualidad.save(update_fields=['monto_usd', 'mes', 'anio', 'fecha_vencimiento'])
         ReglaRecargoPago.objects.create(
             nombre='Recargo desde el 21', tipo='recargo',
             modo_calculo='monto_fijo_usd', valor=Decimal('5.00'),
@@ -405,6 +405,101 @@ class PortalDashboardTests(PortalTestBase):
         self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {token}')
         resp = self.client.get('/api/portal/dashboard/')
         self.assertEqual(resp.status_code, 401)
+
+    def test_abono_parcial_resta_monto_pagado_de_monto_total_y_deuda_total(self):
+        """Tras un abono parcial, el portal debe cobrar el saldo pendiente real
+        (monto_usd - monto_pagado), nunca el monto bruto de la mensualidad."""
+        self.mensualidad.monto_usd = Decimal('35.00')
+        self.mensualidad.monto_pagado = Decimal('15.00')
+        self.mensualidad.save()
+
+        self.auth_portal()
+        resp = self.client.get('/api/portal/dashboard/')
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp['Cache-Control'], 'no-store')
+
+        resumen = resp.data['resumen_financiero']
+        vencida = resumen['mensualidades_vencidas'][0]
+        self.assertEqual(Decimal(str(vencida['monto_pagado'])), Decimal('15.00'))
+        self.assertEqual(Decimal(str(vencida['saldo'])), Decimal('20.00'))
+        self.assertEqual(Decimal(vencida['monto_total']), Decimal('20.00'))
+        self.assertEqual(Decimal(str(resumen['total_deuda_usd'])), Decimal('20.00'))
+        self.assertEqual(Decimal(str(resumen['deuda_por_alumno'][0]['deuda_usd'])), Decimal('20.00'))
+
+    def test_abono_parcial_con_recargo_suma_recargo_al_saldo(self):
+        """Si hay abono parcial y recargo pendiente, monto_total = saldo + recargo."""
+        self.mensualidad.monto_usd = Decimal('30.00')
+        self.mensualidad.monto_pagado = Decimal('10.00')
+        self.mensualidad.mes = 11
+        self.mensualidad.anio = 2026
+        self.mensualidad.fecha_vencimiento = date(2026, 11, 1)
+        self.mensualidad.save()
+        ReglaRecargoPago.objects.create(
+            nombre='Recargo desde el 21', tipo='recargo',
+            modo_calculo='monto_fijo_usd', valor=Decimal('5.00'),
+            dia_aplicacion=21, vigente_desde=date(2026, 11, 21), activa=True,
+        )
+        self.auth_portal()
+        with mock.patch('django.utils.timezone.localdate', return_value=date(2026, 11, 21)):
+            resumen = self.client.get('/api/portal/dashboard/').data['resumen_financiero']
+
+        vencida = resumen['mensualidades_vencidas'][0]
+        self.assertEqual(Decimal(str(vencida['saldo'])), Decimal('20.00'))
+        self.assertEqual(Decimal(vencida['monto_recargo']), Decimal('5.00'))
+        self.assertEqual(Decimal(vencida['monto_total']), Decimal('25.00'))
+        self.assertEqual(Decimal(str(resumen['total_deuda_usd'])), Decimal('25.00'))
+
+    def test_abono_parcial_con_descuento_ya_aplicado_no_descuenta_dos_veces(self):
+        """Si un abono previo ya creó LineaDescuentoPago, el descuento no se vuelve a restar."""
+        from cobranza.models import LineaDescuentoPago
+        self.mensualidad.monto_usd = Decimal('40.00')
+        self.mensualidad.monto_pagado = Decimal('25.00')
+        self.mensualidad.mes = 11
+        self.mensualidad.anio = 2026
+        self.mensualidad.fecha_vencimiento = date(2026, 11, 1)
+        self.mensualidad.save()
+        ReglaRecargoPago.objects.create(
+            nombre='Pronto pago', tipo='descuento',
+            modo_calculo='monto_fijo_usd', valor=Decimal('35.00'),
+            dia_desde=1, dia_hasta=15, vigente_desde=date(2026, 11, 1), activa=True,
+        )
+        pago = Pago.objects.create(
+            alumno=self.alumno, monto_usd=Decimal('20.00'), metodo_pago='efectivo',
+            concepto='mensualidad', estatus='completado',
+            tasa_aplicada=Decimal('40.00'), usuario_receptor=self.user,
+        )
+        LineaDescuentoPago.objects.create(
+            pago=pago, mensualidad=self.mensualidad,
+            nombre='Pronto pago', monto_descontado_usd=Decimal('5.00'),
+        )
+        self.auth_portal()
+        with mock.patch('django.utils.timezone.localdate', return_value=date(2026, 11, 5)):
+            resumen = self.client.get('/api/portal/dashboard/').data['resumen_financiero']
+
+        vencida = resumen['mensualidades_vencidas'][0]
+        self.assertEqual(Decimal(vencida['monto_descuento']), Decimal('0.00'))
+        self.assertEqual(Decimal(vencida['monto_total']), Decimal('15.00'))
+        self.assertEqual(Decimal(str(resumen['total_deuda_usd'])), Decimal('15.00'))
+
+    def test_ultimos_pagos_excluye_anulados_y_comprobantes_envia_no_store(self):
+        Pago.objects.create(
+            alumno=self.alumno, monto_usd=Decimal('35.00'), metodo_pago='efectivo',
+            concepto='mensualidad', estatus='completado',
+            tasa_aplicada=Decimal('40.00'), usuario_receptor=self.user,
+        )
+        Pago.objects.create(
+            alumno=self.alumno, monto_usd=Decimal('35.00'), metodo_pago='efectivo',
+            concepto='mensualidad', estatus='anulado',
+            tasa_aplicada=Decimal('40.00'), usuario_receptor=self.user,
+        )
+        self.auth_portal()
+        dash = self.client.get('/api/portal/dashboard/')
+        self.assertEqual(len(dash.data['ultimos_pagos']), 1)
+        self.assertEqual(dash.data['ultimos_pagos'][0]['estatus'], 'completado')
+
+        comp = self.client.get('/api/portal/comprobante/')
+        self.assertEqual(comp.status_code, 200)
+        self.assertEqual(comp['Cache-Control'], 'no-store')
 
 
 class PortalDashboardNPlusOneTest(PortalTestBase):

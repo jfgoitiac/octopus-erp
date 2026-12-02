@@ -25,6 +25,7 @@ export function useAvisosPortal() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const abortRef = useRef(null);
+  const idsConocidosRef = useRef(null);
 
   // Cadena de promesas (sin setState síncrono) para poder llamarla desde el
   // efecto de montaje sin cascadas de render.
@@ -36,9 +37,17 @@ export function useAvisosPortal() {
       .then((res) => {
         if (controller.signal.aborted) return;
         const resultados = Array.isArray(res.data?.resultados) ? res.data.resultados : [];
+        const previos = idsConocidosRef.current;
+        const hayNuevo = previos !== null && resultados.some((a) => !previos.has(a.id));
+        idsConocidosRef.current = new Set(resultados.map((a) => a.id));
         setAvisos(resultados);
         setNoLeidos(Number(res.data?.no_leidos ?? resultados.filter((a) => !a.leido).length) || 0);
         setError(false);
+        // Si llegó un aviso nuevo (ej. comprobante aprobado/rechazado),
+        // notifica al resto del portal para sincronizar saldos al instante.
+        if (hayNuevo && typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('portal:refresh-finanzas', { detail: { origen: 'aviso' } }));
+        }
       })
       .catch((err) => {
         if (esCancelacion(err) || controller.signal.aborted) return;

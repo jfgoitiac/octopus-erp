@@ -1,22 +1,37 @@
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { CheckCircle2, ChevronRight, CircleDollarSign } from 'lucide-react';
+import { CheckCircle2, ChevronRight, CircleDollarSign, Clock } from 'lucide-react';
 import MontoRef from '../MontoRef';
+import { fmtMonto } from '../../utils/montos';
 import { textoVencimiento } from '../../utils/fechas';
 
 /** Saludo + estado de cuenta de la familia, con el siguiente paso a la vista. */
-const WidgetHeroPortal = ({ nombre, resumen, logoColegio, variosAlumnos = false, loadingResumen = false, onPagar = null }) => {
+const WidgetHeroPortal = ({
+  nombre, resumen, logoColegio, variosAlumnos = false, loadingResumen = false,
+  montoEnRevision = 0, onPagar = null,
+}) => {
   // Solo la primera letra en mayúscula: "Miércoles 21 de octubre" (la clase
   // `capitalize` producía "21 De Octubre").
   const fecha = format(new Date(), "EEEE d 'de' MMMM", { locale: es });
   const hoy = fecha.charAt(0).toUpperCase() + fecha.slice(1);
   const deuda = Number(resumen?.total_deuda_usd || 0);
+  const enRevision = Math.min(Math.max(0, Number(montoEnRevision || 0)), deuda);
+  const porReportar = Math.max(0, Number((deuda - enRevision).toFixed(2)));
   const pendiente = resumen?.mensualidades_vencidas?.[0];
 
   const contenidoDeuda = (
     <>
       <span className="flex items-center gap-1.5 text-sm font-medium text-[var(--portal-muted)]"><CircleDollarSign size={15} aria-hidden="true" /> {variosAlumnos ? 'Deuda de la familia' : 'Tienes pendiente'}</span>
       <MontoRef usd={deuda} tasaBcv={resumen?.tasa_bcv} size="lg" align="left" colorRef="text-[var(--portal-ink)] sm:!text-3xl" colorBs="text-[var(--portal-muted)]" className="mt-2" />
+      {enRevision > 0 && (
+        <span className="mt-2 inline-flex flex-wrap items-center gap-1.5 rounded-xl bg-[var(--yellow-light)] px-2.5 py-1 text-xs font-medium text-[var(--jet-mid)]">
+          <Clock size={13} className="shrink-0 text-[var(--yellow)]" aria-hidden="true" />
+          <span>
+            En revisión: REF. {fmtMonto(enRevision)}
+            {porReportar > 0 ? ` · Por reportar: REF. ${fmtMonto(porReportar)}` : ''}
+          </span>
+        </span>
+      )}
       {pendiente && <span className="mt-2 block text-sm text-[var(--red)]">{pendiente.mes_nombre} {pendiente.anio} · {textoVencimiento(pendiente)}</span>}
       {onPagar && <span className="mt-4 inline-flex items-center gap-1 rounded-full bg-[var(--portal-hero)] px-4 py-2 text-sm font-semibold text-white">Reportar un pago <ChevronRight size={15} className="transition-transform group-hover:translate-x-0.5" aria-hidden="true" /></span>}
     </>
