@@ -37,7 +37,7 @@ from django.db.models import (
     F, Q, Exists, OuterRef, Sum, Count, Subquery,
     DateField, DecimalField, IntegerField, BooleanField, Case, When, Value,
 )
-from django.db.models.functions import Coalesce
+from django.db.models.functions import Coalesce, Greatest
 from django.utils import timezone
 
 from .models import CuotaInscripcion, CuotaProyectoInversion, CuotaSolvencia, Mensualidad
@@ -72,10 +72,21 @@ def q_mensualidad_vencida(hoy, prefijo=''):
     `prefijo` permite aplicarlo desde otro modelo (p. ej. 'mensualidad__').
     """
     p = prefijo
+    es_ultimo_dia_mes = hoy.day == calendar.monthrange(hoy.year, hoy.month)[1]
+    if es_ultimo_dia_mes:
+        # En el último día del mes (ej. 28 feb), cualquier dia_limite_pago
+        # acotado al mes (29, 30, 31) coincide con hoy.day.
+        mes_actual_vencido = Q(**{f'{p}anio': hoy.year, f'{p}mes': hoy.month})
+    else:
+        dia_cond = Q(**{f'{p}alumno__dia_limite_pago__lte': hoy.day})
+        if DIA_LIMITE_POR_DEFECTO <= hoy.day:
+            dia_cond |= Q(**{f'{p}alumno__dia_limite_pago__isnull': True})
+        mes_actual_vencido = Q(**{f'{p}anio': hoy.year, f'{p}mes': hoy.month}) & dia_cond
+
     sin_fecha = Q(**{f'{p}fecha_vencimiento__isnull': True}) & (
         Q(**{f'{p}anio__lt': hoy.year})
         | Q(**{f'{p}anio': hoy.year, f'{p}mes__lt': hoy.month})
-        | Q(**{f'{p}anio': hoy.year, f'{p}mes': hoy.month, f'{p}alumno__dia_limite_pago__lte': hoy.day})
+        | mes_actual_vencido
     )
     return Q(**{f'{p}pagado': False}) & (Q(**{f'{p}fecha_vencimiento__lte': hoy}) | sin_fecha)
 
@@ -156,9 +167,10 @@ def annotate_mora_detalle(alumno_qs, hoy=None):
     alumno_qs = annotate_en_mora(alumno_qs, hoy)
 
     overdue_q = q_mensualidad_vencida(hoy)
+    zero_dec = Value(Decimal('0.00'), output_field=DecimalField(max_digits=10, decimal_places=2))
     debt_subq = (
         Mensualidad.objects.filter(alumno=OuterRef('pk')).filter(overdue_q)
-        .values('alumno').annotate(t=Sum(F('monto_usd') - F('monto_pagado'))).values('t')[:1]
+        .values('alumno').annotate(t=Sum(Greatest(F('monto_usd') - F('monto_pagado'), zero_dec))).values('t')[:1]
     )
     count_subq = (
         Mensualidad.objects.filter(alumno=OuterRef('pk')).filter(overdue_q)
@@ -178,25 +190,21 @@ def annotate_mora_detalle(alumno_qs, hoy=None):
     )
     inscripcion_subq = (
         CuotaInscripcion.objects.filter(alumno=OuterRef('pk'), pagado=False)
-        .values('alumno').annotate(t=Sum(F('monto_usd') - F('monto_pagado'))).values('t')[:1]
+        .values('alumno').annotate(t=Sum(Greatest(F('monto_usd') - F('monto_pagado'), zero_dec))).values('t')[:1]
     )
     solvencia_subq = (
         CuotaSolvencia.objects.filter(alumno=OuterRef('pk'), pagado=False, monto_usd__gt=0)
-        .values('alumno').annotate(t=Sum(F('monto_usd') - F('monto_pagado'))).values('t')[:1]
+        .values('alumno').annotate(t=Sum(Greatest(F('monto_usd') - F('monto_pagado'), zero_dec))).values('t')[:1]
     )
-    # Filtrado por la semilla histórica "Proyecto de Inversión" (no por
-    # bloquea_inscripcion como en `_condicion_mora`): esta columna alimenta un
-    # renglón con esa etiqueta específica en morosos/Excel/sincronizar_solvencias,
-    # así que solo debe sumar cargos de ESE tipo. Otros TipoCargoEspecial no
-    # aparecen aquí todavía — fuera de alcance de esta generalización (ver
-    # NOTAS_TECNICAS.md); en_mora sí los considera (_condicion_mora arriba).
-    from .services import tipo_cargo_proyecto_inversion
+    # Incluye TODOS los cargos especiales bloqueantes (tipo_concepto__bloquea_inscripcion=True),
+    # exactamente el mismo criterio que `_condicion_mora`, evitando alumnos marcados en mora
+    # con monto $0.00 cuando adeudan un TipoCargoEspecial distinto de "Proyecto de Inversión".
     proyecto_inversion_subq = (
         CuotaProyectoInversion.objects.filter(
             representante=OuterRef('representante'), pagado=False,
-            tipo_concepto=tipo_cargo_proyecto_inversion(),
+            tipo_concepto__bloquea_inscripcion=True,
         )
-        .annotate(saldo=F('monto_usd') - F('monto_pagado'))
+        .annotate(saldo=Greatest(F('monto_usd') - F('monto_pagado'), zero_dec))
         .values('representante').annotate(t=Sum('saldo')).values('t')[:1]
     )
     return alumno_qs.annotate(

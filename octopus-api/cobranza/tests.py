@@ -1522,13 +1522,12 @@ class ReferenciaBancariaCompuestaTests(TestCase):
         return self.client.post('/api/cobranza/registrar-pago/', payload, format='json')
 
     def test_misma_referencia_mismo_metodo_bancos_distintos_es_valido(self):
-        """Caso del enunciado: pago móvil 34 Bs '0001' a Banesco y pago móvil
-        87 Bs '0001' a Mercantil son transacciones distintas — el monto es
-        irrelevante, lo que importa es que el banco receptor difiere."""
+        """Misma referencia y método en bancos receptores distintos son
+        transacciones independientes y ambas deben aceptarse."""
         resp1 = self._registrar('0001', 'pago_movil', self.banesco.id, monto_usd='34.00', mes_offset=0)
         self.assertEqual(resp1.status_code, 201, resp1.content)
 
-        resp2 = self._registrar('0001', 'pago_movil', self.mercantil.id, monto_usd='87.00', mes_offset=1)
+        resp2 = self._registrar('0001', 'pago_movil', self.mercantil.id, monto_usd='34.00', mes_offset=1)
         self.assertEqual(resp2.status_code, 201, resp2.content)
 
     def test_misma_referencia_mismo_metodo_mismo_banco_sigue_rechazado(self):
@@ -2448,15 +2447,15 @@ class DobleAbonoSucesivoTest(AbonoParcialMensualidadBase):
         m.refresh_from_db()
         self.assertEqual(m.monto_pagado, Decimal('10.00'))
 
-        # Intenta abonar de más del saldo real (20.00) en el segundo abono.
+        # Intenta abonar de más del saldo real (20.00) en el segundo abono:
+        # la validación financiera rechaza explícitamente con 400 sin alterar el saldo.
         payload_2 = self._payload(m, '50.00', referencia='ZL-CLAMP-002')
         resp2 = self.client.post('/api/cobranza/registrar-pago/', payload_2, format='json')
-        self.assertEqual(resp2.status_code, 201, resp2.content)
+        self.assertEqual(resp2.status_code, 400, resp2.content)
 
         m.refresh_from_db()
-        # Se topa contra monto_usd, nunca lo supera.
-        self.assertEqual(m.monto_pagado, Decimal('30.00'))
-        self.assertTrue(m.pagado)
+        self.assertEqual(m.monto_pagado, Decimal('10.00'))
+        self.assertFalse(m.pagado)
 
 
 class AbonoParcialRequiereUSDFlagTest(AbonoParcialMensualidadBase):

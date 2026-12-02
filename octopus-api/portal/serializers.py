@@ -203,7 +203,7 @@ class MensualidadSerializer(serializers.ModelSerializer):
         # mensualidades_futuras): saldo = monto_usd - monto_pagado. Tras un
         # abono parcial la mensualidad sigue apareciendo en el portal, pero
         # el representante debe ver/pagar el saldo real, no el monto lleno.
-        return obj.monto_usd - obj.monto_pagado
+        return max(Decimal('0.00'), obj.monto_usd - obj.monto_pagado)
 
     @staticmethod
     def _fecha_vencimiento(obj):
@@ -281,14 +281,19 @@ class MensualidadSerializer(serializers.ModelSerializer):
         return resultado['nombre'] if resultado else None
 
     def get_monto_total(self, obj):
+        # Si ya está pagada se devuelve el nominal sin recargo/descuento hipotético.
+        if obj.pagado:
+            return str(obj.monto_usd)
         # Recargo y descuento nunca coexisten sobre la misma mensualidad
         # (validado en ReglaRecargoPago.clean()), así que a lo sumo uno de
-        # los dos términos siguientes es distinto de cero.
+        # los dos términos siguientes es distinto de cero. Se parte del
+        # saldo real (monto_usd - monto_pagado) para respetar abonos parciales.
+        saldo = max(Decimal('0.00'), obj.monto_usd - obj.monto_pagado)
         resultado_recargo = self._resultado_recargo(obj)
         recargo = resultado_recargo['monto_usd'] if resultado_recargo else Decimal('0.00')
         resultado_descuento = self._resultado_descuento(obj)
         descuento = resultado_descuento['monto_descontado_usd'] if resultado_descuento else Decimal('0.00')
-        return str(obj.monto_usd + recargo - descuento)
+        return str(max(Decimal('0.00'), saldo + recargo - descuento))
 
 
 class PagoHistorialSerializer(serializers.ModelSerializer):

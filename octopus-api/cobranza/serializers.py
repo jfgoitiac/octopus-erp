@@ -52,9 +52,13 @@ def calcular_desglose_automatico(principal_pago):
             'solvencia': 'SOLVENCIA', 'proyecto_inversion': 'PROYECTO DE INVERSIÓN',
         }
         tasa = principal_pago.tasa_aplicada or Decimal('0')
+        fecha_pago = principal_pago.fecha_pago
         recargos_por_mensualidad = {}
         for recargo in principal_pago.lineas_recargo.all():
             recargos_por_mensualidad.setdefault(recargo.mensualidad_id, []).append(recargo)
+        descuentos_por_mensualidad = {
+            d.mensualidad_id: d for d in principal_pago.lineas_descuento.all()
+        }
         lineas = []
         for aplicacion in aplicaciones:
             deuda = aplicacion.deuda
@@ -75,6 +79,24 @@ def calcular_desglose_automatico(principal_pago):
                 'saldo_pendiente_usd': str(aplicacion.saldo_resultante_usd),
                 'estado': 'parcial' if aplicacion.saldo_resultante_usd > 0 else 'saldada',
             }
+            if item['tipo'] == 'mensualidad' and fecha_pago:
+                periodo_mensualidad = (deuda.anio, deuda.mes)
+                periodo_pago = (fecha_pago.year, fecha_pago.month)
+                if periodo_mensualidad < periodo_pago:
+                    clasificacion = 'atrasado'
+                elif periodo_mensualidad > periodo_pago:
+                    clasificacion = 'anticipado'
+                else:
+                    clasificacion = 'al_dia'
+                dias_diferencia = (periodo_pago[0] - periodo_mensualidad[0]) * 12 + \
+                    (periodo_pago[1] - periodo_mensualidad[1])
+                linea.update({
+                    'mes': deuda.mes,
+                    'anio': deuda.anio,
+                    'clasificacion_temporal': clasificacion,
+                    'clasificacion_temporal_display': CLASIFICACION_TEMPORAL_DISPLAY[clasificacion],
+                    'dias_diferencia': dias_diferencia,
+                })
             lineas.append(linea)
             if item['tipo'] == 'mensualidad':
                 for recargo in recargos_por_mensualidad.get(deuda.id, []):
@@ -88,6 +110,17 @@ def calcular_desglose_automatico(principal_pago):
                         'alumno': item['alumno'],
                         'monto_usd': str(recargo.monto_usd),
                         'monto_ves': str((recargo.monto_usd * tasa).quantize(Decimal('0.01'))),
+                    })
+                descuento = descuentos_por_mensualidad.get(deuda.id)
+                if descuento:
+                    monto_desc = -descuento.monto_descontado_usd
+                    lineas.append({
+                        'concepto': 'descuento_pago',
+                        'concepto_display': 'DESCUENTO POR PAGO OPORTUNO',
+                        'descripcion': descuento.nombre,
+                        'alumno': item['alumno'],
+                        'monto_usd': str(monto_desc.quantize(Decimal('0.01'))),
+                        'monto_ves': str((monto_desc * tasa).quantize(Decimal('0.01'))),
                     })
         return lineas
 

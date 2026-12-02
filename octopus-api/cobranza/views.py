@@ -341,7 +341,7 @@ class BuscarAlumnoCobranzaView(APIView):
                     'anio':         row['anio'],
                     'monto_usd':    str(row['monto_usd']),
                     'monto_pagado': str(row['monto_pagado']),
-                    'saldo':        str(row['monto_usd'] - row['monto_pagado']),
+                    'saldo':        str(max(Decimal('0.00'), row['monto_usd'] - row['monto_pagado'])),
                 }
                 for row in qs
             ]
@@ -363,7 +363,7 @@ class BuscarAlumnoCobranzaView(APIView):
             cache_reglas = precargar_contexto_recargos(qs)
             lineas = []
             for m in qs:
-                saldo = m.monto_usd - m.monto_pagado
+                saldo = max(Decimal('0.00'), m.monto_usd - m.monto_pagado)
                 fecha_vencimiento = fecha_vencimiento_mensualidad(m)
                 resultado_recargo = resolver_recargo(m, fecha_cotizacion, _cache_reglas=cache_reglas)
                 resultado_descuento = resolver_descuento(m, fecha_cotizacion, _cache_reglas=cache_reglas)
@@ -380,7 +380,7 @@ class BuscarAlumnoCobranzaView(APIView):
                     'nombre_recargo':   resultado_recargo['nombre'] if resultado_recargo else None,
                     'monto_descuento':  str(monto_descuento),
                     'nombre_descuento': resultado_descuento['nombre'] if resultado_descuento else None,
-                    'saldo_a_pagar_hoy': str(saldo + monto_recargo - monto_descuento),
+                    'saldo_a_pagar_hoy': str(max(Decimal('0.00'), saldo + monto_recargo - monto_descuento)),
                     'fecha_vencimiento': fecha_vencimiento,
                     'vencida': saldo > 0 and fecha_vencimiento <= hoy,
                     'cobrable_por_whatsapp': saldo > 0 and fecha_vencimiento <= hoy,
@@ -402,7 +402,7 @@ class BuscarAlumnoCobranzaView(APIView):
         # Igual que solvencia: se expone `saldo` para que, tras un abono
         # parcial, la cuota siga apareciendo por lo que realmente falta.
         cuotas_inscripcion = [
-            {**c, 'saldo': c['monto_usd'] - c['monto_pagado']}
+            {**c, 'saldo': max(Decimal('0.00'), c['monto_usd'] - c['monto_pagado'])}
             for c in CuotaInscripcion.objects.filter(alumno=alumno, pagado=False)
             .values('id', 'periodo_escolar', 'monto_usd', 'monto_pagado')
             .order_by('-periodo_escolar')
@@ -415,21 +415,28 @@ class BuscarAlumnoCobranzaView(APIView):
         # el backend lo rechaza al validar contra el saldo real (bug: abono
         # parcial sucesivo de solvencia rechazado con "excede el saldo").
         cuotas_solvencia = [
-            {**c, 'saldo': c['monto_usd'] - c['monto_pagado']}
+            {**c, 'saldo': max(Decimal('0.00'), c['monto_usd'] - c['monto_pagado'])}
             for c in CuotaSolvencia.objects.filter(alumno=alumno, pagado=False, monto_usd__gt=0)
             .values('id', 'periodo_escolar', 'monto_usd', 'monto_pagado', 'concepto')
             .order_by('-periodo_escolar')
         ]
-        # Proyecto de Inversión: cuota del REPRESENTANTE (no del alumno), por
-        # eso se filtra por alumno.representante en vez de por alumno.
-        # Se expone `saldo` (monto_usd - monto_pagado) además del monto bruto:
-        # tras un abono parcial la cuota sigue pendiente pero por menos de lo
-        # original, y el frontend debe cobrar/mostrar el saldo, no el monto lleno.
+        # Proyecto de Inversión y otros cargos especiales: cuota del REPRESENTANTE
+        # (no del alumno), por eso se filtra por alumno.representante.
         cuotas_proyecto_inversion = [
-            {**c, 'saldo': c['monto_usd'] - c['monto_pagado']}
-            for c in CuotaProyectoInversion.objects.filter(representante=alumno.representante, pagado=False)
-            .values('id', 'periodo_escolar', 'monto_usd', 'monto_pagado')
-            .order_by('-periodo_escolar')
+            {
+                'id': c['id'],
+                'periodo_escolar': c['periodo_escolar'],
+                'monto_usd': c['monto_usd'],
+                'monto_pagado': c['monto_pagado'],
+                'nombre_concepto': c['tipo_concepto__nombre'] or 'Proyecto de Inversión',
+                'saldo': max(Decimal('0.00'), c['monto_usd'] - c['monto_pagado']),
+            }
+            for c in (
+                CuotaProyectoInversion.objects.filter(representante=alumno.representante, pagado=False)
+                .values('id', 'periodo_escolar', 'monto_usd', 'monto_pagado', 'tipo_concepto__nombre')
+                .order_by('-periodo_escolar')
+                if alumno.representante_id else []
+            )
         ]
         # Estatus EN VIVO con el criterio canónico (cobranza/mora.py), no el
         # campo persistido que solo se sincroniza con la corrida nocturna.
@@ -769,23 +776,18 @@ class RegistrarPagoView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        # Bolsa real disponible para aplicar a deudas estructuradas. El monto
-        # seleccionado en pantalla puede ser mayor que lo efectivamente
-        # recibido (p. ej. deuda de 35 USD = 30 de mensualidad + 5 de recargo,
-        # pero el representante transfirió 30). Nunca se debe aplicar más
-        # deuda que el dinero neto recibido ni rechazar el abono por no cubrir
-        # el total. El excedente declarado se reserva y no entra en esta bolsa.
+        # Bolsa real disponible para aplicar a deudas estructuradas. No se
+        # descuenta el excedente declarado antes de aplicar deuda: primero se
+        # cubre toda la deuda seleccionada hasta el neto recibido, y la
+        # conciliación al final rechaza cualquier excedente superior a
+        # max(neto_recibido - deuda_aplicada, 0).
         total_recibido_usd = sum((p.monto_usd for p in pagos_creados), Decimal('0.00'))
         vuelto_en_usd_aplicar = max(
             vuelto_usd,
             (vuelto_ves / tasa_valor).quantize(Decimal('0.01')) if tasa_valor else Decimal('0.00'),
         )
-        excedente_en_usd_aplicar = max(
-            excedente_usd,
-            (excedente_ves / tasa_valor).quantize(Decimal('0.01')) if tasa_valor else Decimal('0.00'),
-        )
         disponible_deuda_usd = max(
-            total_recibido_usd - vuelto_en_usd_aplicar - excedente_en_usd_aplicar,
+            total_recibido_usd - vuelto_en_usd_aplicar,
             Decimal('0.00'),
         )
 
@@ -3798,9 +3800,8 @@ class RepresentantesResumenFinancieroView(APIView):
     ROLES_PERMITIDOS = ('director', 'sistemas', 'administrador', 'cobranza', 'cajero')
 
     def get(self, request):
-        from datetime import date
         from secretaria.models import Alumno, Representante
-        from .mora import annotate_mora_detalle
+        from .mora import annotate_mora_detalle, enriquecer_monto_adeudado_con_recargo
 
         rol = getattr(getattr(request.user, 'perfil', None), 'rol', '')
         if not request.user.is_superuser and rol not in self.ROLES_PERMITIDOS:
@@ -3815,19 +3816,33 @@ class RepresentantesResumenFinancieroView(APIView):
         if not representante_ids:
             return Response({})
 
+        hoy = timezone.localdate()
         alumnos_activos = filtrar_por_sede(
             request.user,
             Alumno.objects.filter(representante_id__in=representante_ids, activo=True),
             campo='sede',
         )
-        qs = annotate_mora_detalle(alumnos_activos, date.today())
+        alumnos_no_becados = alumnos_activos.exclude(estatus_financiero='becado')
+        qs = enriquecer_monto_adeudado_con_recargo(
+            annotate_mora_detalle(alumnos_no_becados, hoy), hoy
+        )
 
         por_representante = {}
         for a in qs:
             acc = por_representante.setdefault(
-                a.representante_id, {'monto_adeudado': Decimal('0.00'), 'meses_adeudados': 0},
+                a.representante_id, {
+                    'monto_adeudado': Decimal('0.00'),
+                    'monto_solvencia_adeudado': Decimal('0.00'),
+                    'monto_proyecto_inversion_adeudado': Decimal('0.00'),
+                    'meses_adeudados': 0,
+                },
             )
             acc['monto_adeudado'] += a.monto_adeudado
+            acc['monto_solvencia_adeudado'] += a.monto_solvencia_adeudado
+            # Cargo por representante: se toma una sola vez aunque tenga varios hijos.
+            acc['monto_proyecto_inversion_adeudado'] = max(
+                acc['monto_proyecto_inversion_adeudado'], a.monto_proyecto_inversion_adeudado
+            )
             acc['meses_adeudados'] += a.meses_adeudados
 
         alumnos_por_representante = {}
@@ -3838,13 +3853,25 @@ class RepresentantesResumenFinancieroView(APIView):
 
         resultado = {}
         for r in Representante.objects.filter(id__in=representante_ids):
-            acc = por_representante.get(r.id, {'monto_adeudado': Decimal('0.00'), 'meses_adeudados': 0})
+            acc = por_representante.get(r.id, {
+                'monto_adeudado': Decimal('0.00'),
+                'monto_solvencia_adeudado': Decimal('0.00'),
+                'monto_proyecto_inversion_adeudado': Decimal('0.00'),
+                'meses_adeudados': 0,
+            })
+            total_rep = (
+                acc['monto_adeudado']
+                + acc['monto_solvencia_adeudado']
+                + acc['monto_proyecto_inversion_adeudado']
+            )
             resultado[str(r.id)] = {
                 'representante_id': r.id,
                 'nombre': f"{r.nombre} {r.apellido}".strip(),
                 'cedula': r.cedula,
                 'telefono': r.telefono,
-                'monto_adeudado': str(acc['monto_adeudado']),
+                'monto_adeudado': str(total_rep),
+                'monto_solvencia_adeudado': str(acc['monto_solvencia_adeudado']),
+                'monto_proyecto_inversion_adeudado': str(acc['monto_proyecto_inversion_adeudado']),
                 'meses_adeudados': acc['meses_adeudados'],
                 'alumnos': alumnos_por_representante.get(r.id, []),
             }
@@ -3913,15 +3940,54 @@ class ListaMorososView(APIView):
         from .recargos import calcular_recargos_para_alumnos
         hoy    = timezone.localdate()
         buscar = request.query_params.get('buscar', '').strip()
+        orden  = request.query_params.get('orden', '').strip()
         qs     = self._build_qs(hoy, buscar, user=request.user)
+
+        if orden in ('dias_atraso', '-dias_atraso'):
+            # Más antiguo (menor anio/mes/venc) = más días de atraso.
+            from django.db.models import F as _F
+            if orden == '-dias_atraso':
+                qs = qs.order_by(
+                    _F('_anio_mensualidad_mas_antigua').asc(nulls_last=True),
+                    _F('_mes_mensualidad_mas_antigua').asc(nulls_last=True),
+                    _F('_venc_mensualidad_mas_antigua').asc(nulls_last=True),
+                    '-monto_adeudado', 'apellido', 'nombre',
+                )
+            else:
+                qs = qs.order_by(
+                    _F('_anio_mensualidad_mas_antigua').desc(nulls_first=True),
+                    _F('_mes_mensualidad_mas_antigua').desc(nulls_first=True),
+                    _F('_venc_mensualidad_mas_antigua').desc(nulls_first=True),
+                    '-monto_adeudado', 'apellido', 'nombre',
+                )
 
         # Totales sobre el queryset completo (no solo la página actual), para
         # que las tarjetas de resumen financiero no queden truncadas al paginar.
         agregados = qs.aggregate(
             total_deuda_usd=Sum('monto_adeudado'),
             total_solvencia_usd=Sum('monto_solvencia_adeudado'),
-            total_proyecto_inversion_usd=Sum('monto_proyecto_inversion_adeudado'),
         )
+        # Cargos especiales (Proyecto de Inversión y otros bloqueantes) son por
+        # REPRESENTANTE: se deduplica por representante_id para no multiplicar
+        # la deuda familiar por la cantidad de hijos en el queryset.
+        from django.db.models import DecimalField as _DecField, F, Value as _Val
+        from django.db.models.functions import Greatest as _Greatest
+        rep_ids = list(
+            qs.filter(activo=True, representante_id__isnull=False)
+            .values_list('representante_id', flat=True).distinct()
+        )
+        total_proyecto_inversion_usd = Decimal('0.00')
+        if rep_ids:
+            zero_dec = _Val(Decimal('0.00'), output_field=_DecField(max_digits=10, decimal_places=2))
+            total_proyecto_inversion_usd = (
+                CuotaProyectoInversion.objects.filter(
+                    representante_id__in=rep_ids,
+                    pagado=False,
+                    tipo_concepto__bloquea_inscripcion=True,
+                ).aggregate(
+                    total=Sum(_Greatest(F('monto_usd') - F('monto_pagado'), zero_dec))
+                )['total'] or Decimal('0.00')
+            )
         # El total agregado se calcula sobre SQL puro (Sum), así que el
         # recargo (calculado en Python) se suma aparte sobre TODOS los
         # alumno_id filtrados, no solo los de la página actual.
@@ -3971,7 +4037,7 @@ class ListaMorososView(APIView):
         response.data['total_deuda_usd'] = str((agregados['total_deuda_usd'] or Decimal('0.00')) + total_recargo_usd + total_penalidades)
         response.data['total_penalidades_convenio_usd'] = str(total_penalidades)
         response.data['total_solvencia_usd'] = str(agregados['total_solvencia_usd'] or 0)
-        response.data['total_proyecto_inversion_usd'] = str(agregados['total_proyecto_inversion_usd'] or 0)
+        response.data['total_proyecto_inversion_usd'] = str(total_proyecto_inversion_usd)
         return response
 
 
@@ -3983,11 +4049,10 @@ class ExportarMorososExcelView(APIView):
     permission_classes = [permissions.IsAuthenticated, EsPersonalCobranza]
 
     def get(self, request):
-        from datetime import date as _date
         from cobranza.exports import ExcelExporter
         from .mora import enriquecer_monto_adeudado_con_recargo
 
-        hoy    = _date.today()
+        hoy    = timezone.localdate()
         buscar = request.query_params.get('buscar', '').strip()
         qs     = ListaMorososView._build_qs(hoy, buscar, user=request.user)
         # ExcelExporter itera el queryset directamente (no pagina), así que

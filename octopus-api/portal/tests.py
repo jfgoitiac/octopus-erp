@@ -298,9 +298,11 @@ class PortalDashboardTests(PortalTestBase):
     def test_dashboard_actualiza_deuda_el_dia_que_comienza_el_recargo(self):
         """Una sesión nueva del portal cotiza con la fecha actual: el día 20
         muestra capital y desde el 21 incluye el recargo de la regla activa."""
+        self.mensualidad.mes = 11
+        self.mensualidad.anio = 2026
         self.mensualidad.monto_usd = Decimal('30.00')
         self.mensualidad.fecha_vencimiento = date(2026, 11, 1)
-        self.mensualidad.save(update_fields=['monto_usd', 'fecha_vencimiento'])
+        self.mensualidad.save(update_fields=['mes', 'anio', 'monto_usd', 'fecha_vencimiento'])
         ReglaRecargoPago.objects.create(
             nombre='Recargo desde el 21', tipo='recargo',
             modo_calculo='monto_fijo_usd', valor=Decimal('5.00'),

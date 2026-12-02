@@ -112,8 +112,8 @@ class ServicioGeneracionTest(GeneracionMensualidadesBase):
 
 class TareaMensualTest(GeneracionMensualidadesBase):
 
-    @patch('cobranza.tasks.date', _FechaFija)
-    def test_genera_mes_actual_para_activos_no_becados(self):
+    @patch('cobranza.tasks.timezone.localdate', return_value=date(2026, 7, 1))
+    def test_genera_mes_actual_para_activos_no_becados(self, _mock_hoy):
         becado = _crear_alumno(
             'E1000002', self.representante, estatus_financiero='becado'
         )
@@ -127,8 +127,8 @@ class TareaMensualTest(GeneracionMensualidadesBase):
         self.assertFalse(Mensualidad.objects.filter(alumno=becado).exists())
         self.assertFalse(Mensualidad.objects.filter(alumno=retirado).exists())
 
-    @patch('cobranza.tasks.date', _FechaFija)
-    def test_alumno_queda_en_mora_tras_generacion(self):
+    @patch('cobranza.tasks.timezone.localdate', return_value=date(2026, 7, 1))
+    def test_alumno_queda_en_mora_tras_generacion(self, _mock_hoy):
         """Con dia_limite_pago=1 y hoy=2/jul, la mensualidad generada activa la mora."""
         generar_mensualidades_mes_actual()
         alumno = annotate_en_mora(
@@ -137,12 +137,7 @@ class TareaMensualTest(GeneracionMensualidadesBase):
         self.assertTrue(alumno.en_mora)
 
     def test_no_genera_en_agosto(self):
-        class _Agosto(date):
-            @classmethod
-            def today(cls):
-                return date(2026, 8, 1)
-
-        with patch('cobranza.tasks.date', _Agosto):
+        with patch('cobranza.tasks.timezone.localdate', return_value=date(2026, 8, 1)):
             creadas = generar_mensualidades_mes_actual()
         self.assertEqual(creadas, 0)
         self.assertFalse(Mensualidad.objects.exists())

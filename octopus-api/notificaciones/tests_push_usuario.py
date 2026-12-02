@@ -84,6 +84,7 @@ class EnvioPushUsuarioTests(TestCase):
         self.assertEqual(enviar.call_count, 1)
         self.assertEqual(enviar.call_args.args[0].endpoint, 'https://e/1')
 
+    @override_settings(VAPID_PUBLIC_KEY='', VAPID_PRIVATE_KEY='')
     def test_sin_vapid_no_envia(self):
         suscribir(self.docente, 'https://e/1')
         with patch(ENVIAR) as enviar:

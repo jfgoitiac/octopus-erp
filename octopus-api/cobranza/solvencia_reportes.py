@@ -1018,8 +1018,12 @@ class EstadoCuentaRepresentanteView(APIView):
         if _sin_permiso(request):
             return Response({'error': 'Sin permiso.'}, status=status.HTTP_403_FORBIDDEN)
 
+        from django.utils import timezone
         from secretaria.models import Representante
+        from .recargos import precargar_contexto_recargos, resolver_recargo
+        from .saldos_recargos_convenio import items_penalidades_convenio
 
+        hoy = timezone.localdate()
         representante_qs = filtrar_por_sede(
             request.user, Representante.objects.all(), campo='alumnos__sede'
         ).distinct()
@@ -1027,7 +1031,11 @@ class EstadoCuentaRepresentanteView(APIView):
         if not representante:
             return Response({'error': 'Representante no encontrado.'}, status=status.HTTP_404_NOT_FOUND)
 
-        alumnos = list(representante.alumnos.all().order_by('nombre', 'apellido'))
+        alumnos_qs = filtrar_por_sede(
+            request.user, representante.alumnos.all(), campo='sede'
+        ).order_by('nombre', 'apellido')
+        alumnos = list(alumnos_qs)
+        alumnos_activos_ids = [a.id for a in alumnos if a.activo]
         alumnos_data = [
             {'id': a.id, 'nombre': f"{a.nombre} {a.apellido}", 'grado_seccion': a.grado_seccion, 'activo': a.activo}
             for a in alumnos
@@ -1035,92 +1043,115 @@ class EstadoCuentaRepresentanteView(APIView):
 
         cargos = []
         deuda_total = Decimal('0.00')
+        por_vencer_total = Decimal('0.00')
         pagado_total = Decimal('0.00')
         cargos_pendientes = 0
+        recargos_total = Decimal('0.00')
 
-        # Mensualidades — solo de alumnos activos (ver docstring de la clase).
+        # Mensualidades — solo de alumnos activos dentro de las sedes permitidas.
         mensualidades = list(
-            Mensualidad.objects.filter(alumno__representante=representante, alumno__activo=True)
-            .select_related('alumno').order_by('anio', 'mes')
+            Mensualidad.objects.filter(alumno_id__in=alumnos_activos_ids)
+            .select_related('alumno').prefetch_related('lineas_recargo').order_by('anio', 'mes')
         )
         if mensualidades:
-            items, subtotal, subtotal_pagado, pendientes = [], Decimal('0.00'), Decimal('0.00'), 0
+            cache_reglas = precargar_contexto_recargos(mensualidades)
+            items, subtotal, subtotal_pagado, subtotal_vencido, subtotal_por_vencer, pendientes = (
+                [], Decimal('0.00'), Decimal('0.00'), Decimal('0.00'), Decimal('0.00'), 0
+            )
             for m in mensualidades:
-                monto_pagado = m.monto_usd if m.pagado else Decimal('0.00')
-                saldo = m.monto_usd - monto_pagado
+                monto_pagado = m.monto_pagado or Decimal('0.00')
+                saldo = max(Decimal('0.00'), m.monto_usd - monto_pagado)
+                fecha_venc = fecha_vencimiento_mensualidad(m)
+                vencida = saldo > Decimal('0.00') and fecha_venc <= hoy
+                resultado_recargo = resolver_recargo(m, hoy, _cache_reglas=cache_reglas) if not m.pagado else None
+                monto_recargo = resultado_recargo['monto_usd'] if resultado_recargo else Decimal('0.00')
+                estado = 'pagado' if m.pagado else ('parcial' if monto_pagado > Decimal('0.00') else 'pendiente')
                 items.append({
                     'descripcion': f"{Mensualidad.MESES[m.mes - 1][1]} {m.anio}",
                     'alumno': f"{m.alumno.nombre} {m.alumno.apellido}",
                     'monto_usd': str(m.monto_usd), 'monto_pagado_usd': str(monto_pagado),
-                    'saldo_usd': str(saldo), 'estado': 'pagado' if m.pagado else 'pendiente',
+                    'saldo_usd': str(saldo), 'monto_recargo_usd': str(monto_recargo),
+                    'nombre_recargo': resultado_recargo['nombre'] if resultado_recargo else None,
+                    'estado': estado, 'vencida': vencida,
+                    'fecha_vencimiento': fecha_venc.isoformat(),
                     'fecha_pago': m.fecha_pago,
                 })
                 subtotal += m.monto_usd
                 subtotal_pagado += monto_pagado
-                pendientes += 0 if m.pagado else 1
+                if vencida:
+                    subtotal_vencido += saldo + monto_recargo
+                    recargos_total += monto_recargo
+                    pendientes += 1
+                elif saldo > Decimal('0.00'):
+                    subtotal_por_vencer += saldo
             cargos.append({
                 'concepto': 'mensualidad', 'concepto_nombre': 'Mensualidad', 'nivel': 'alumno',
                 'items': items, 'subtotal_usd': str(subtotal), 'subtotal_pagado_usd': str(subtotal_pagado),
-                'saldo_usd': str(subtotal - subtotal_pagado), 'pendientes': pendientes,
+                'saldo_usd': str(subtotal_vencido), 'por_vencer_usd': str(subtotal_por_vencer),
+                'pendientes': pendientes,
             })
-            deuda_total += subtotal - subtotal_pagado
+            deuda_total += subtotal_vencido
+            por_vencer_total += subtotal_por_vencer
             pagado_total += subtotal_pagado
             cargos_pendientes += pendientes
 
-        # Inscripción — solo de alumnos activos.
+        # Inscripción — solo de alumnos activos dentro de las sedes permitidas.
         inscripciones = list(
-            CuotaInscripcion.objects.filter(alumno__representante=representante, alumno__activo=True)
+            CuotaInscripcion.objects.filter(alumno_id__in=alumnos_activos_ids)
             .select_related('alumno').order_by('-periodo_escolar')
         )
         if inscripciones:
             items, subtotal, subtotal_pagado, pendientes = [], Decimal('0.00'), Decimal('0.00'), 0
             for c in inscripciones:
-                monto_pagado = c.monto_pagado
-                saldo = c.monto_usd - monto_pagado
+                monto_pagado = c.monto_pagado or Decimal('0.00')
+                saldo = max(Decimal('0.00'), c.monto_usd - monto_pagado)
+                estado = 'pagado' if c.pagado else ('parcial' if monto_pagado > Decimal('0.00') else 'pendiente')
                 items.append({
                     'descripcion': f"Inscripción {c.periodo_escolar}",
                     'alumno': f"{c.alumno.nombre} {c.alumno.apellido}",
                     'monto_usd': str(c.monto_usd), 'monto_pagado_usd': str(monto_pagado),
-                    'saldo_usd': str(saldo), 'estado': 'pagado' if c.pagado else 'pendiente',
-                    'fecha_pago': c.fecha_pago,
+                    'saldo_usd': str(saldo), 'estado': estado, 'fecha_pago': c.fecha_pago,
                 })
                 subtotal += c.monto_usd
                 subtotal_pagado += monto_pagado
                 pendientes += 0 if c.pagado else 1
+            saldo_grupo = max(Decimal('0.00'), subtotal - subtotal_pagado)
             cargos.append({
                 'concepto': 'inscripcion', 'concepto_nombre': 'Inscripción', 'nivel': 'alumno',
                 'items': items, 'subtotal_usd': str(subtotal), 'subtotal_pagado_usd': str(subtotal_pagado),
-                'saldo_usd': str(subtotal - subtotal_pagado), 'pendientes': pendientes,
+                'saldo_usd': str(saldo_grupo), 'pendientes': pendientes,
             })
-            deuda_total += subtotal - subtotal_pagado
+            deuda_total += saldo_grupo
             pagado_total += subtotal_pagado
             cargos_pendientes += pendientes
 
-        # Solvencia — solo de alumnos activos.
+        # Solvencia — solo de alumnos activos con monto > 0 (mismo criterio que mora.py).
         solvencias = list(
-            CuotaSolvencia.objects.filter(alumno__representante=representante, alumno__activo=True)
+            CuotaSolvencia.objects.filter(alumno_id__in=alumnos_activos_ids, monto_usd__gt=0)
             .select_related('alumno').order_by('-periodo_escolar')
         )
         if solvencias:
             items, subtotal, subtotal_pagado, pendientes = [], Decimal('0.00'), Decimal('0.00'), 0
             for s in solvencias:
-                saldo = s.monto_usd - s.monto_pagado
-                estado = 'pagado' if s.pagado else ('parcial' if s.monto_pagado > 0 else 'pendiente')
+                monto_pagado = s.monto_pagado or Decimal('0.00')
+                saldo = max(Decimal('0.00'), s.monto_usd - monto_pagado)
+                estado = 'pagado' if s.pagado else ('parcial' if monto_pagado > Decimal('0.00') else 'pendiente')
                 items.append({
-                    'descripcion': f"Solvencia {s.periodo_escolar}",
+                    'descripcion': s.concepto or f"Solvencia {s.periodo_escolar}",
                     'alumno': f"{s.alumno.nombre} {s.alumno.apellido}",
-                    'monto_usd': str(s.monto_usd), 'monto_pagado_usd': str(s.monto_pagado),
+                    'monto_usd': str(s.monto_usd), 'monto_pagado_usd': str(monto_pagado),
                     'saldo_usd': str(saldo), 'estado': estado, 'fecha_pago': s.fecha_pago,
                 })
                 subtotal += s.monto_usd
-                subtotal_pagado += s.monto_pagado
+                subtotal_pagado += monto_pagado
                 pendientes += 0 if s.pagado else 1
+            saldo_grupo = max(Decimal('0.00'), subtotal - subtotal_pagado)
             cargos.append({
                 'concepto': 'solvencia', 'concepto_nombre': 'Solvencia', 'nivel': 'alumno',
                 'items': items, 'subtotal_usd': str(subtotal), 'subtotal_pagado_usd': str(subtotal_pagado),
-                'saldo_usd': str(subtotal - subtotal_pagado), 'pendientes': pendientes,
+                'saldo_usd': str(saldo_grupo), 'pendientes': pendientes,
             })
-            deuda_total += subtotal - subtotal_pagado
+            deuda_total += saldo_grupo
             pagado_total += subtotal_pagado
             cargos_pendientes += pendientes
 
@@ -1136,28 +1167,52 @@ class EstadoCuentaRepresentanteView(APIView):
             tipo = cuotas[0].tipo_concepto
             items, subtotal, subtotal_pagado, pendientes = [], Decimal('0.00'), Decimal('0.00'), 0
             for ce in cuotas:
-                saldo = ce.monto_usd - ce.monto_pagado
-                estado = 'pagado' if ce.pagado else ('parcial' if ce.monto_pagado > 0 else 'pendiente')
+                monto_pagado = ce.monto_pagado or Decimal('0.00')
+                saldo = max(Decimal('0.00'), ce.monto_usd - monto_pagado)
+                estado = 'pagado' if ce.pagado else ('parcial' if monto_pagado > Decimal('0.00') else 'pendiente')
                 descripcion = tipo.nombre
                 if tipo.numero_cuotas > 1:
                     descripcion = f"{tipo.nombre} — Cuota {ce.numero_cuota} de {tipo.numero_cuotas}"
                 items.append({
                     'descripcion': descripcion,
                     'alumno': None,
-                    'monto_usd': str(ce.monto_usd), 'monto_pagado_usd': str(ce.monto_pagado),
+                    'monto_usd': str(ce.monto_usd), 'monto_pagado_usd': str(monto_pagado),
                     'saldo_usd': str(saldo), 'estado': estado, 'fecha_pago': ce.fecha_pago,
                 })
                 subtotal += ce.monto_usd
-                subtotal_pagado += ce.monto_pagado
+                subtotal_pagado += monto_pagado
                 pendientes += 0 if ce.pagado else 1
+            saldo_grupo = max(Decimal('0.00'), subtotal - subtotal_pagado)
             cargos.append({
                 'concepto': f'cargo_especial:{tipo_id}', 'concepto_nombre': tipo.nombre, 'nivel': 'representante',
                 'items': items, 'subtotal_usd': str(subtotal), 'subtotal_pagado_usd': str(subtotal_pagado),
-                'saldo_usd': str(subtotal - subtotal_pagado), 'pendientes': pendientes,
+                'saldo_usd': str(saldo_grupo), 'pendientes': pendientes,
             })
-            deuda_total += subtotal - subtotal_pagado
+            deuda_total += saldo_grupo
             pagado_total += subtotal_pagado
             cargos_pendientes += pendientes
+
+        # Penalidades de convenios incumplidos (misma fuente de verdad que mora.py y Portal)
+        penalidades = items_penalidades_convenio(representante_ids=[representante.id], hoy=hoy)
+        if penalidades:
+            total_penalidades = sum((p['monto_usd'] for p in penalidades), Decimal('0.00'))
+            cargos.append({
+                'concepto': 'penalidades_convenio', 'concepto_nombre': 'Penalidades de convenio', 'nivel': 'alumno',
+                'items': [
+                    {
+                        'descripcion': p['descripcion'],
+                        'alumno': p['alumno_nombre'],
+                        'monto_usd': str(p['monto_usd']), 'monto_pagado_usd': '0.00',
+                        'saldo_usd': str(p['saldo_pendiente_usd']), 'estado': 'pendiente',
+                        'fecha_pago': None,
+                    }
+                    for p in penalidades
+                ],
+                'subtotal_usd': str(total_penalidades), 'subtotal_pagado_usd': '0.00',
+                'saldo_usd': str(total_penalidades), 'pendientes': len(penalidades),
+            })
+            deuda_total += total_penalidades
+            cargos_pendientes += len(penalidades)
 
         # Historial de pagos (paginado) — el OR con representante_documento
         # cubre los pagos retroactivos que guardan la cédula del
@@ -1184,6 +1239,8 @@ class EstadoCuentaRepresentanteView(APIView):
             'historial_pagos': historial_response.data,
             'totales': {
                 'deuda_total_usd': str(deuda_total),
+                'por_vencer_usd': str(por_vencer_total),
+                'recargos_total_usd': str(recargos_total),
                 'pagado_total_usd': str(pagado_total),
                 'cargos_pendientes': cargos_pendientes,
             },

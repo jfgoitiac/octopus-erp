@@ -451,11 +451,27 @@ def anular_pago(pago: Pago, usuario, motivo: str) -> Pago:
         if aplicaciones_vigentes:
             from .deudas import revertir_aplicaciones_pago
             from .ciclos import reabrir_ciclo_si_impago
+            from .mora import sincronizar_estatus_alumno
             revertir_aplicaciones_pago(pago, timezone.now())
+            alumnos_afectados = {}
+            if pago.alumno_id:
+                alumnos_afectados[pago.alumno_id] = pago.alumno
             for mensualidad in pago.mensualidades_pagadas.select_related('alumno'):
                 mensualidad.refresh_from_db()
+                if mensualidad.alumno_id:
+                    alumnos_afectados[mensualidad.alumno_id] = mensualidad.alumno
                 if not mensualidad.pagado:
                     reabrir_ciclo_si_impago(mensualidad)
+            for cuota in pago.cuotas_inscripcion_pagadas.select_related('alumno'):
+                if cuota.alumno_id:
+                    alumnos_afectados[cuota.alumno_id] = cuota.alumno
+            for cuota in pago.cuotas_solvencia_pagadas.select_related('alumno'):
+                if cuota.alumno_id:
+                    alumnos_afectados[cuota.alumno_id] = cuota.alumno
+            for cuota in cuotas_proyecto:
+                if cuota.representante_id:
+                    for alu in cuota.representante.alumnos.filter(activo=True):
+                        alumnos_afectados[alu.id] = alu
             pago.lineas_recargo.all().delete()
             pago.lineas_descuento.all().delete()
             pago.estatus = 'anulado'
@@ -463,6 +479,8 @@ def anular_pago(pago: Pago, usuario, motivo: str) -> Pago:
             pago.anulado_por = usuario
             pago.observaciones = f"[ANULACIÓN] {motivo}\n{pago.observaciones or ''}"
             pago.save()
+            for alu in alumnos_afectados.values():
+                sincronizar_estatus_alumno(alu)
             return pago
 
         # Mensualidad ahora deriva pagado/fecha_pago de monto_pagado (abono
@@ -530,5 +548,25 @@ def anular_pago(pago: Pago, usuario, motivo: str) -> Pago:
         pago.anulado_por = usuario
         pago.observaciones = f"[ANULACIÓN] {motivo}\n{pago.observaciones or ''}"
         pago.save()
+
+        from .mora import sincronizar_estatus_alumno
+        alumnos_afectados = {}
+        if pago.alumno_id:
+            alumnos_afectados[pago.alumno_id] = pago.alumno
+        for m in mensualidades_anuladas:
+            if m.alumno_id:
+                alumnos_afectados[m.alumno_id] = m.alumno
+        for cuota in pago.cuotas_inscripcion_pagadas.select_related('alumno'):
+            if cuota.alumno_id:
+                alumnos_afectados[cuota.alumno_id] = cuota.alumno
+        for cuota in pago.cuotas_solvencia_pagadas.select_related('alumno'):
+            if cuota.alumno_id:
+                alumnos_afectados[cuota.alumno_id] = cuota.alumno
+        for cuota in cuotas_proyecto:
+            if cuota.representante_id:
+                for alu in cuota.representante.alumnos.filter(activo=True):
+                    alumnos_afectados[alu.id] = alu
+        for alu in alumnos_afectados.values():
+            sincronizar_estatus_alumno(alu)
 
     return pago

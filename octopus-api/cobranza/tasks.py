@@ -2,6 +2,7 @@ import logging
 from celery import shared_task
 from django.db import transaction
 from django.core.cache import cache
+from django.utils import timezone
 from decimal import Decimal, InvalidOperation
 from .utils import _obtener_tasa_por_scraping_bcv, _obtener_tasa_por_pydolar, _obtener_tasa_de_emergencia_db, sincronizar_tasa_bcv
 from secretaria.models import Alumno
@@ -154,7 +155,7 @@ def generar_mensualidades_mes_actual():
     """
     from .services import generar_mensualidades, mes_en_periodo_lectivo
 
-    hoy = date.today()
+    hoy = timezone.localdate()
     print(f"[{datetime.now()}] Iniciando generación de mensualidades {hoy.month}/{hoy.year}...")
 
     if not mes_en_periodo_lectivo(hoy.month, hoy.year):
@@ -194,7 +195,7 @@ def verificar_solvencia_estudiantil_automatica():
     alumno con meses atrasados quede marcado 'solvente'. Los becados no se tocan.
     """
     print(f"[{datetime.now()}] Iniciando verificación de solvencia estudiantil...")
-    hoy = date.today()
+    hoy = timezone.localdate()
     User = get_user_model()
 
     from .mora import annotate_en_mora

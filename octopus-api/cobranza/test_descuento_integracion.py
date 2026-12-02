@@ -236,6 +236,11 @@ class PantallaDeCobroAdminTest(DescuentoIntegracionBase):
         self.regla.activa = False
         self.regla.save()
         self.hoy = date.today()
+        # Asegura que el año escolar activo cubra `self.hoy` para que
+        # generar_mensualidades() no depure la cuota del mes actual como huérfana.
+        if self.config.fecha_fin_ano_escolar < self.hoy:
+            self.config.fecha_fin_ano_escolar = date(self.hoy.year + 1, 7, 31)
+            self.config.save(update_fields=['fecha_fin_ano_escolar'])
         self.regla_hoy = ReglaRecargoPago.objects.create(
             nombre='Descuento vigente hoy', tipo='descuento',
             modo_calculo='monto_fijo_usd', valor=Decimal('30.00'),
