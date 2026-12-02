@@ -24,6 +24,25 @@ async function prepararPagina(page) {
 const esperarScroll = (page) => page.waitForTimeout(700);
 
 test.describe('Pase de lista por tarjetas', () => {
+  test('el docente puede navegar al día anterior y volver al siguiente', async ({ page }) => {
+    const errores = await prepararPagina(page);
+    const selectorFecha = page.locator('#docente-fecha-asistencia');
+    const etiquetaInicial = await selectorFecha.getAttribute('aria-label');
+    const anterior = page.getByRole('button', { name: 'Editar asistencia del día anterior' });
+    const siguiente = page.getByRole('button', { name: 'Editar asistencia del día siguiente' });
+
+    await alAlcance(page, anterior);
+    await anterior.click();
+
+    await expect(selectorFecha).not.toHaveAttribute('aria-label', etiquetaInicial);
+    await expect(siguiente).toBeEnabled();
+    await alAlcance(page, siguiente);
+    await siguiente.click();
+    await expect(selectorFecha).toHaveAttribute('aria-label', etiquetaInicial);
+    await sinScrollHorizontal(page);
+    expect(errores).toEqual([]);
+  });
+
   test('la tarjeta y todos sus controles quedan al alcance sin scroll', async ({ page }, info) => {
     const errores = await prepararPagina(page);
     await page.getByRole('button', { name: /Comenzar a pasar lista/ }).click();

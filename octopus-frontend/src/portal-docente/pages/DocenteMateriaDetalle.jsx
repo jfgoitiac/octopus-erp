@@ -1,12 +1,12 @@
 import { useState, useEffect, useCallback, useRef, forwardRef } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
-import { format } from 'date-fns';
+import { addDays, format, isSameDay, startOfDay } from 'date-fns';
 import { es } from 'date-fns/locale';
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
 import { datepickerPopperContainer } from '../../utils/datepickerPortal';
-import { ArrowLeft, BookOpen, Calendar, FileText, Save, Loader2, Plus, AlertTriangle, Users, ClipboardList, TrendingUp, TrendingDown, CloudOff, RefreshCw, CalendarDays, ChevronDown } from 'lucide-react';
+import { ArrowLeft, BookOpen, Calendar, FileText, Save, Loader2, Plus, AlertTriangle, Users, ClipboardList, TrendingUp, TrendingDown, CloudOff, RefreshCw, CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 
 import { getMateria, getLapsos, getNotasGrado, saveNotas } from '../api/academico.service';
 import { useDocenteMateriales } from '../hooks/useDocenteMateriales';
@@ -177,6 +177,7 @@ const DocenteMateriaDetalle = () => {
 
   // ── Tab Asistencia ────────────────────────────────────────────────────
   const [fechaAsistencia, setFechaAsistencia] = useState(new Date());
+  const hoyAsistencia = startOfDay(new Date());
   const {
     registros,
     loadingAsistencia,
@@ -233,6 +234,13 @@ const DocenteMateriaDetalle = () => {
   const confirmarSiHayCambios = (accion) => {
     if (hayCambiosAsistencia) setAccionPendiente(() => accion);
     else accion();
+  };
+
+  const cambiarFechaAsistencia = (dias) => {
+    confirmarSiHayCambios(() => setFechaAsistencia(fechaActual => {
+      const siguiente = addDays(fechaActual, dias);
+      return startOfDay(siguiente) > hoyAsistencia ? fechaActual : siguiente;
+    }));
   };
   const cerrarConfirmacion = useCallback(() => setAccionPendiente(null), []);
   const descartarYContinuar = () => {
@@ -371,17 +379,40 @@ const DocenteMateriaDetalle = () => {
           >
             <SelectorVistaAsistencia vista={vistaAsistencia} onCambiar={cambiarVistaAsistencia} conResumen />
 
-            <DatePicker
-              selected={fechaAsistencia}
-              onChange={(fecha) => { if (fecha) confirmarSiHayCambios(() => setFechaAsistencia(fecha)); }}
-              locale={es}
-              dateFormat="EEE d MMM"
-              maxDate={new Date()}
-              wrapperClassName="!w-auto shrink-0"
-              popperPlacement="bottom-end"
-              popperContainer={datepickerPopperContainer}
-              customInput={<BotonFecha />}
-            />
+            <div className="flex min-w-0 items-center gap-1" aria-label="Navegación por fecha de asistencia">
+              <button
+                type="button"
+                onClick={() => cambiarFechaAsistencia(-1)}
+                aria-label="Editar asistencia del día anterior"
+                title="Día anterior"
+                className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-[var(--border)] bg-white text-[var(--jet)] transition-colors hover:border-[var(--border-md)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--docente-primary)]/30"
+              >
+                <ChevronLeft size={17} aria-hidden="true" />
+              </button>
+
+              <DatePicker
+                selected={fechaAsistencia}
+                onChange={(fecha) => { if (fecha) confirmarSiHayCambios(() => setFechaAsistencia(fecha)); }}
+                locale={es}
+                dateFormat="EEE d MMM"
+                maxDate={new Date()}
+                wrapperClassName="!w-auto min-w-0 shrink"
+                popperPlacement="bottom-end"
+                popperContainer={datepickerPopperContainer}
+                customInput={<BotonFecha />}
+              />
+
+              <button
+                type="button"
+                onClick={() => cambiarFechaAsistencia(1)}
+                disabled={isSameDay(fechaAsistencia, hoyAsistencia)}
+                aria-label="Editar asistencia del día siguiente"
+                title="Día siguiente"
+                className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-[var(--border)] bg-white text-[var(--jet)] transition-colors hover:enabled:border-[var(--border-md)] disabled:cursor-not-allowed disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--docente-primary)]/30"
+              >
+                <ChevronRight size={17} aria-hidden="true" />
+              </button>
+            </div>
           </div>
 
           {pendienteEnvio && (
