@@ -1,5 +1,6 @@
 import { Eye } from 'lucide-react';
 import { TablaScroll } from '../../ui/TablaScroll';
+import WhatsAppIcon from '../../ui/WhatsAppIcon';
 import { fmtUsd, fmtVes, nombreCompleto, num, TIPO_LABELS, claveCuenta } from './utilsCxc';
 
 const DIAS_ALERTA = 7;
@@ -28,7 +29,7 @@ const SkeletonFilas = () => (
 );
 
 // Lista de cuentas por cobrar: tarjetas en móvil, tabla (TablaScroll) desde md.
-const ListaCuentasCxc = ({ cuentas, cargando, tasa, onVer }) => {
+const ListaCuentasCxc = ({ cuentas, cargando, tasa, onVer, onRecordatorio }) => {
   if (cargando) return <SkeletonFilas />;
 
   if (cuentas.length === 0) {
@@ -52,6 +53,23 @@ const ListaCuentasCxc = ({ cuentas, cargando, tasa, onVer }) => {
       <Eye size={15} /> Ver cuenta
     </button>
   );
+
+  const botonWhatsApp = (c, soloIcono = false) => {
+    const sinTelefono = !String(c.telefono || '').trim();
+    return (
+      <button
+        type="button"
+        onClick={() => onRecordatorio(c)}
+        disabled={sinTelefono || num(c.saldo_usd) <= 0}
+        title={sinTelefono ? 'El titular no tiene teléfono registrado' : `Enviar recordatorio a ${nombreCompleto(c)}`}
+        aria-label={sinTelefono ? `Sin teléfono para ${nombreCompleto(c)}` : `WhatsApp a ${nombreCompleto(c)}`}
+        className={`inline-flex min-h-[40px] items-center justify-center gap-2 rounded-lg px-3 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-40 ${soloIcono ? 'w-10' : 'w-full'}`}
+        style={{ border: '0.5px solid #22c55e', color: '#15803d', background: '#f0fdf4' }}
+      >
+        <WhatsAppIcon size={17} /> {!soloIcono && 'Recordar pago'}
+      </button>
+    );
+  };
 
   return (
     <>
@@ -86,14 +104,17 @@ const ListaCuentasCxc = ({ cuentas, cargando, tasa, onVer }) => {
             <p className="text-xs" style={{ color: 'var(--ash)' }}>
               Deuda más antigua: <DiasDeuda dias={c.dias_deuda_mas_antigua} />
             </p>
-            {botonVer(c)}
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {botonWhatsApp(c)}
+              {botonVer(c)}
+            </div>
           </li>
         ))}
       </ul>
 
       <div className="hidden md:block rounded-xl overflow-hidden" style={{ background: '#fff', border: '0.5px solid var(--border-md)' }}>
         <TablaScroll>
-          <table className="w-full min-w-[720px] text-sm">
+          <table className="w-full min-w-[800px] text-sm">
             <thead>
               <tr className="text-left text-xs uppercase tracking-widest" style={{ color: 'var(--ash)', borderBottom: '0.5px solid var(--border-md)' }}>
                 <th className="px-4 py-3 font-medium">Titular</th>
@@ -120,7 +141,12 @@ const ListaCuentasCxc = ({ cuentas, cargando, tasa, onVer }) => {
                     {tasa > 0 ? fmtVes(num(c.saldo_usd) * tasa) : '—'}
                   </td>
                   <td className="px-4 py-3"><DiasDeuda dias={c.dias_deuda_mas_antigua} /></td>
-                  <td className="px-4 py-3 text-right">{botonVer(c)}</td>
+                  <td className="px-4 py-3 text-right">
+                    <div className="flex items-center justify-end gap-2">
+                      {botonWhatsApp(c, true)}
+                      {botonVer(c)}
+                    </div>
+                  </td>
                 </tr>
               ))}
             </tbody>

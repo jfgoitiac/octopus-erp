@@ -7,6 +7,9 @@ from .views import (
     PlantillasAvisoView, PlantillaAvisoDetailView,
     PrevisualizarCobroWhatsAppView, RegistrarEnvioManualCobroWhatsAppView, EnviarCobroWhatsAppView,
     WebhookMetaWhatsAppView, WebhookTwilioWhatsAppView, AdjuntoWhatsAppView,
+    PlantillasWhatsAppCxcView, PlantillaWhatsAppCxcDetailView,
+    VariablesPlantillaWhatsAppCxcView, PrevisualizarCobroWhatsAppCxcView,
+    RegistrarEnvioManualCobroWhatsAppCxcView,
 )
 
 urlpatterns = [
@@ -27,6 +30,11 @@ urlpatterns = [
     path('cobro-whatsapp/previsualizar/',           PrevisualizarCobroWhatsAppView.as_view()),
     path('cobro-whatsapp/registrar-envio-manual/',  RegistrarEnvioManualCobroWhatsAppView.as_view()),
     path('cobro-whatsapp/enviar/',                  EnviarCobroWhatsAppView.as_view()),
+    path('plantillas-whatsapp-cxc/variables/',      VariablesPlantillaWhatsAppCxcView.as_view()),
+    path('plantillas-whatsapp-cxc/',                PlantillasWhatsAppCxcView.as_view()),
+    path('plantillas-whatsapp-cxc/<int:pk>/',       PlantillaWhatsAppCxcDetailView.as_view()),
+    path('cobro-cxc-whatsapp/previsualizar/',       PrevisualizarCobroWhatsAppCxcView.as_view()),
+    path('cobro-cxc-whatsapp/registrar-envio-manual/', RegistrarEnvioManualCobroWhatsAppCxcView.as_view()),
 
     # WhatsApp entrante (públicos, protegidos por la firma del proveedor)
     path('whatsapp/webhook/meta/',                  WebhookMetaWhatsAppView.as_view()),

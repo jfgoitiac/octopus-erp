@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useContext } from 'react';
-import { HandCoins, Download, ChevronLeft, ChevronRight, RefreshCw, UserPlus } from 'lucide-react';
+import { HandCoins, Download, ChevronLeft, ChevronRight, RefreshCw, UserPlus, MessageSquareText } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { AuthContext } from '../../context/AuthContext';
 import { listarCuentasCxc, exportarCuentasCxc, getTasaVigenteCantina } from '../../api/cantina.service';
@@ -11,6 +12,7 @@ import {
   ROLES_ADMIN_CANTINA, listaDe, num, esCancelacion, mensajeError, descargarBlob,
 } from '../../components/cantina/cxc/utilsCxc';
 import { suscribirTasaCantinaCambiada } from '../tasaCantinaEvento';
+import ModalRecordatorioCxcWhatsApp from '../../components/whatsapp/ModalRecordatorioCxcWhatsApp';
 
 const AREAS = [
   { value: '', label: 'Todas las áreas' },
@@ -31,6 +33,7 @@ const FIELD_STYLE = { border: '0.5px solid var(--border-md)', background: '#fff'
 // cuenta). Lista de deudores + estado de cuenta con abonos.
 export default function CantinaCuentasPorCobrar() {
   const { user } = useContext(AuthContext);
+  const navigate = useNavigate();
   const esAdmin = ROLES_ADMIN_CANTINA.includes((user?.rol || '').toLowerCase().trim());
 
   const [area, setArea] = useState('');
@@ -46,6 +49,7 @@ export default function CantinaCuentasPorCobrar() {
   const [tasa, setTasa] = useState(0);
   const [exportando, setExportando] = useState(false);
   const [seleccionado, setSeleccionado] = useState(null);
+  const [recordatorio, setRecordatorio] = useState(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -128,14 +132,20 @@ export default function CantinaCuentasPorCobrar() {
 
   return (
     <div className="flex flex-col gap-4 sm:gap-6">
-      <div>
-        <h1 className="text-xl font-semibold flex items-center gap-2" style={{ color: 'var(--jet)' }}>
-          <HandCoins size={20} style={{ color: 'var(--pb)' }} />
-          Cuentas por cobrar
-        </h1>
-        <p className="text-sm mt-0.5" style={{ color: 'var(--ash)' }}>
-          Consumos de cantina y librería cargados a la cuenta de representantes y clientes.
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+        <div className="min-w-0 flex-1">
+          <h1 className="text-xl font-semibold flex items-center gap-2" style={{ color: 'var(--jet)' }}>
+            <HandCoins size={20} style={{ color: 'var(--pb)' }} /> Cuentas por cobrar
+          </h1>
+          <p className="text-sm mt-0.5" style={{ color: 'var(--ash)' }}>
+            Consumos de cantina y librería cargados a la cuenta de representantes y clientes.
+          </p>
+        </div>
+        {esAdmin && (
+          <button type="button" onClick={() => navigate('/cantina/recordatorios')} className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg px-4 text-sm font-medium sm:w-auto" style={{ border: '0.5px solid var(--pb)', color: 'var(--pb)' }}>
+            <MessageSquareText size={16} /> Gestionar plantillas
+          </button>
+        )}
       </div>
 
       <div className="rounded-xl p-3 sm:p-4 flex flex-col gap-3" style={{ background: '#fff', border: '0.5px solid var(--border-md)' }}>
@@ -219,6 +229,7 @@ export default function CantinaCuentasPorCobrar() {
           cargando={cargando}
           tasa={tasa}
           onVer={c => setSeleccionado({ tipo: c.tipo || 'representante', id: c.id })}
+          onRecordatorio={setRecordatorio}
         />
       )}
 
@@ -244,6 +255,15 @@ export default function CantinaCuentasPorCobrar() {
             Siguiente <ChevronRight size={15} />
           </button>
         </div>
+      )}
+      {recordatorio && (
+        <ModalRecordatorioCxcWhatsApp
+          key={`${recordatorio.tipo || 'representante'}:${recordatorio.id}:${area || 'todas'}`}
+          open
+          titular={recordatorio}
+          area={area}
+          onClose={() => setRecordatorio(null)}
+        />
       )}
     </div>
   );

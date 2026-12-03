@@ -4709,3 +4709,15 @@ tasa). Deuda nueva (solo anotada):
   `PlanEvaluacionPanel.jsx` y `DocenteMateriaDetalle.jsx`. Son sincronizaciones
   de estado preexistentes y no bloquean el build ni el guardado de planes, pero
   conviene refactorizarlas en una tarea separada para evitar renders en cascada.
+
+## Recordatorios WhatsApp de Cantina/Librería (2026-12-03)
+
+- **Media — referencia polimórfica del titular en el log:** `NotificacionLog`
+  no tiene campos dedicados para `ClienteCantina` ni para distinguir un
+  representante de un cliente general. El recordatorio CxC conserva por ahora
+  la clave estable `tipo:id` en `asunto`; una evolución futura debería agregar
+  campos estructurados (`titular_tipo`, `titular_id`) e índices para consultas
+  históricas y auditoría.
+- **Baja — confirmación real de entrega:** el modo manual registra que se abrió
+  `wa.me`, no que WhatsApp entregó o leyó el mensaje. Confirmar entrega exige
+  migrar este flujo al proveedor Meta/Twilio y procesar sus webhooks de estado.

@@ -111,6 +111,7 @@ const CantinaCierreCaja        = lazy(() => import('./cantina/pages/CantinaCierr
 const CantinaReportes          = lazy(() => import('./cantina/pages/CantinaReportes'));
 const CantinaMorosos           = lazy(() => import('./cantina/pages/CantinaMorosos'));
 const CantinaCuentasPorCobrar  = lazy(() => import('./cantina/pages/CantinaCuentasPorCobrar'));
+const PlantillasRecordatorioCxc = lazy(() => import('./cantina/pages/PlantillasRecordatorioCxc'));
 // Auditoría de Cantina — exclusiva del Director (PLAN_AUDITORIA_CANTINA.md)
 const AuditoriaPanel           = lazy(() => import('./cantina/auditoria/pages/AuditoriaPanel'));
 const AuditoriaCierres         = lazy(() => import('./cantina/auditoria/pages/AuditoriaCierres'));
@@ -209,6 +210,11 @@ function App() {
               <Route path="reportes" element={<CantinaReportes />} />
               <Route path="morosos" element={<CantinaMorosos />} />
               <Route path="cuentas" element={<CantinaCuentasPorCobrar />} />
+              <Route path="recordatorios" element={
+                <ProtectedRoute allowedRoles={[ROLES.DIRECTOR, ROLES.ADMINISTRADOR]}>
+                  <PlantillasRecordatorioCxc />
+                </ProtectedRoute>
+              } />
               {/* La Auditoría de Cantina vive en el panel administrativo
                   (/auditoria-cantina); la ruta vieja redirige allí. */}
               <Route path="auditoria/*" element={<Navigate to="/auditoria-cantina" replace />} />
