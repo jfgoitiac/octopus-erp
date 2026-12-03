@@ -445,12 +445,19 @@ class PortalDashboardView(APIView):
             'fecha': tasa.fecha.isoformat(),
         } if tasa else None
 
-        # Últimos 3 pagos confirmados de todos los alumnos del representante
-        ultimos_pagos = Pago.objects.filter(
-            alumno__representante=representante,
-            alumno__activo=True,
-            estatus='completado',
-        ).order_by('-fecha_pago')[:3]
+        # Últimas 3 operaciones de pago confirmadas de todos los alumnos del
+        # representante (consolidadas por operacion_uuid para no duplicar pagos mixtos).
+        from cobranza.deudas import operaciones_principales_qs, resumenes_operaciones_pagos
+        ultimos_pagos = list(
+            operaciones_principales_qs(
+                Pago.objects.filter(
+                    alumno__representante=representante,
+                    alumno__activo=True,
+                    estatus='completado',
+                )
+            ).order_by('-fecha_pago', '-id')[:3]
+        )
+        resumenes_ultimos = resumenes_operaciones_pagos(ultimos_pagos)
 
         response = Response({
             'representante': {
@@ -471,7 +478,10 @@ class PortalDashboardView(APIView):
                 'proximos_vencimientos': proximos_vencimientos,
                 'otros_conceptos_pendientes': otros_conceptos_pendientes,
             },
-            'ultimos_pagos': PagoHistorialSerializer(ultimos_pagos, many=True).data,
+            'ultimos_pagos': PagoHistorialSerializer(
+                ultimos_pagos, many=True,
+                context={'resumenes_operacion': resumenes_ultimos},
+            ).data,
         })
         response['Cache-Control'] = 'no-store'
         return response
@@ -519,14 +529,18 @@ class PortalHistorialPagosView(APIView):
         except (ValueError, TypeError):
             page, page_size = 1, 10
 
+        from cobranza.deudas import operaciones_principales_qs, resumenes_operaciones_pagos
         from cobranza.services import pagos_de_alumno
         # Incluye pagos donde el alumno fue el titular de la transacción y
         # también aquellos donde fue uno de los hermanos cuya deuda se saldó
         # en una operación conjunta (ver cobranza/services.py::pagos_de_alumno).
-        pagos_qs = pagos_de_alumno(alumno).order_by('-fecha_pago')
+        # Se consolida por operacion_uuid para que pagos mixtos se muestren
+        # como una única operación con su monto total real.
+        pagos_qs = operaciones_principales_qs(pagos_de_alumno(alumno)).order_by('-fecha_pago', '-id')
         total = pagos_qs.count()
         offset = (page - 1) * page_size
-        pagos_pagina = pagos_qs[offset:offset + page_size]
+        pagos_pagina = list(pagos_qs[offset:offset + page_size])
+        resumenes = resumenes_operaciones_pagos(pagos_pagina)
 
         return Response({
             'alumno': f"{alumno.nombre} {alumno.apellido}",
@@ -534,7 +548,10 @@ class PortalHistorialPagosView(APIView):
             'page': page,
             'page_size': page_size,
             'total_pages': max(1, (total + page_size - 1) // page_size),
-            'results': PagoHistorialSerializer(pagos_pagina, many=True).data,
+            'results': PagoHistorialSerializer(
+                pagos_pagina, many=True,
+                context={'resumenes_operacion': resumenes},
+            ).data,
         })
 
 
@@ -779,7 +796,7 @@ class PortalComprobantePagoView(APIView):
 
         comprobantes_qs = ComprobantePago.objects.filter(
             mensualidad__alumno__representante=representante
-        ).select_related('mensualidad__alumno').prefetch_related('mensualidades__alumno')
+        ).select_related('mensualidad__alumno', 'pago').prefetch_related('mensualidades__alumno')
 
         alumno_id = request.query_params.get('alumno_id')
         if alumno_id:
@@ -1432,24 +1449,37 @@ class AdminComprobantesView(APIView):
         return Response([_datos_basicos_comprobante(request, c) for c in comprobantes])
 
     def _detalle(self, request, comprobante_id):
-        from cobranza.deudas import saldo_deuda
+        from cobranza.deudas import (
+            monto_cobrado_mensualidades_en_operacion,
+            recargo_cobrado_mensualidad,
+            resumen_operacion_pago,
+            saldo_deuda,
+        )
         from .services import advertencia_mensualidad_saldada, advertencias_hash
 
         c = ComprobantePago.objects.select_related(
             'mensualidad__alumno__representante', 'banco_receptor', 'revisado_por', 'pago',
-        ).prefetch_related('mensualidades__alumno__representante').filter(id=comprobante_id).first()
+        ).prefetch_related(
+            'mensualidades__alumno__representante',
+            'mensualidades__lineas_recargo',
+            'mensualidad__lineas_recargo',
+        ).filter(id=comprobante_id).first()
         if not c:
             return Response({'error': 'Comprobante no encontrado.'}, status=404)
 
         mensualidades = c.mensualidades_incluidas()
         mensualidad = mensualidades[0]
         data = _datos_basicos_comprobante(request, c)
+        resumen_pago = resumen_operacion_pago(c.pago) if c.pago_id else None
+        monto_pagado_real = (
+            monto_cobrado_mensualidades_en_operacion(c.pago, [m.id for m in mensualidades])
+            if c.estatus == 'aprobado' and c.pago_id
+            else sum((m.monto_pagado + recargo_cobrado_mensualidad(m) for m in mensualidades), Decimal('0.00'))
+        )
         data.update({
             'archivo_tipo': _tipo_archivo_comprobante(c.archivo),
             'mensualidad_id': mensualidad.id,
-            'monto_pagado_usd': _dinero(sum(
-                (m.monto_pagado for m in mensualidades), Decimal('0.00')
-            )),
+            'monto_pagado_usd': _dinero(monto_pagado_real),
             'saldo_pendiente_usd': _dinero(sum(
                 (saldo_deuda(m) for m in mensualidades), Decimal('0.00')
             )),
@@ -1467,9 +1497,11 @@ class AdminComprobantesView(APIView):
                 'id': c.pago.id,
                 'factura_id': c.pago.factura_id,
                 'fecha_pago': c.pago.fecha_pago,
-                'monto_usd': _dinero(c.pago.monto_usd),
+                'monto_usd': _dinero(resumen_pago['monto_neto_usd'] if resumen_pago else c.pago.monto_usd),
+                'monto_recargo_usd': _dinero(resumen_pago['monto_recargo_usd'] if resumen_pago else Decimal('0.00')),
                 'monto_ves': _dinero(c.pago.monto_ves),
                 'metodo_pago': c.pago.metodo_pago,
+                'metodos_pago': resumen_pago['metodos_pago'] if resumen_pago else [c.pago.metodo_pago],
                 'referencia': c.pago.referencia,
             } if c.pago_id else None,
         })

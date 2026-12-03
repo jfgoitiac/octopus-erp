@@ -151,7 +151,18 @@ const PortalHistorialPagos = () => {
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-medium text-[var(--jet)] line-clamp-2">{pago.concepto}</p>
                   <p className="text-sm text-[var(--ash)] mt-0.5">{fmtFecha(pago.fecha_pago)}</p>
-                  {pago.metodo_pago && <p className="text-sm text-[var(--ash)]">{etiquetaMetodoPago(pago.metodo_pago)}</p>}
+                  {pago.metodos_pago?.length > 1 ? (
+                    <p className="text-sm text-[var(--ash)]">
+                      {pago.metodos_pago.map((m) => etiquetaMetodoPago(m)).join(' + ')}
+                    </p>
+                  ) : pago.metodo_pago ? (
+                    <p className="text-sm text-[var(--ash)]">{etiquetaMetodoPago(pago.metodo_pago)}</p>
+                  ) : null}
+                  {Number(pago.monto_recargo_usd) > 0 && (
+                    <p className="text-xs text-[var(--ash)] mt-0.5">
+                      Incluye REF. {fmtMonto(pago.monto_recargo_usd)} de recargo por mora
+                    </p>
+                  )}
                 </div>
                 <div className="flex flex-col items-end gap-1.5 flex-shrink-0">
                   <p className="text-sm font-semibold text-[var(--jet)]">

@@ -1,5 +1,6 @@
 import { Upload } from 'lucide-react';
 import { fmtFecha } from '../../utils/fechas';
+import { fmtMonto } from '../../utils/montos';
 import { ESTATUS_COMPROBANTE } from '../../utils/estados';
 import EstadoBadge from '../EstadoBadge';
 
@@ -35,7 +36,10 @@ const WidgetMisComprobantes = ({
                       {detalles.map((detalle) => `${detalle.mes_nombre} · ${detalle.alumno_nombre}`).join(', ')}
                     </p>
                   ) : variosAlumnos && c.alumno_nombre && <p className="truncate text-xs text-[var(--portal-ink)]">{c.alumno_nombre}</p>}
-                  <p className="text-xs text-[var(--portal-muted)]">Enviado el {fmtFecha(c.fecha_subida, "d 'de' MMM, h:mm a")}</p>
+                  <p className="text-xs text-[var(--portal-muted)]">
+                    Enviado el {fmtFecha(c.fecha_subida, "d 'de' MMM, h:mm a")}
+                    {c.estatus === 'aprobado' && c.monto_pagado_usd && ` · Pagado REF. ${fmtMonto(c.monto_pagado_usd)}`}
+                  </p>
                 </div>
                 <EstadoBadge estado={ESTATUS_COMPROBANTE[c.estatus]} fallback={c.estatus_display} />
               </div>

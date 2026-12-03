@@ -29,4 +29,15 @@ describe('penalidades en el resumen financiero', () => {
     expect(screen.getByText(/Abonado: REF\. 15,00 de REF\. 35,00/)).toBeTruthy();
     expect(screen.getByText(/20,00/)).toBeTruthy();
   });
+  it('muestra el total real pagado cuando el abono parcial incluyó mora', () => {
+    const mensualidadConMoraPagada = {
+      id: 51, alumno_id: 1, alumno_nombre: 'Ana Pérez',
+      mes: 10, mes_nombre: 'Octubre', anio: 2026,
+      monto_usd: '30.00', monto_pagado: '15.00', monto_recargo_pagado: '5.00',
+      monto_total_pagado: '20.00', saldo: '15.00', monto_total: '15.00',
+      dias_mora: 10, fecha_vencimiento: '2026-10-05',
+    };
+    render(<WidgetResumenFinanciero resumen={{ mensualidades_vencidas: [mensualidadConMoraPagada] }} tieneDeuda onPagar={vi.fn()} />);
+    expect(screen.getByText(/Pagado: REF\. 20,00 \(REF\. 15,00 cuota \+ REF\. 5,00 mora\)/)).toBeTruthy();
+  });
 });

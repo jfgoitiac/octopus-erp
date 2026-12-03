@@ -231,3 +231,78 @@ class MensajeDirectoTests(TestCase):
         resp = self.client.get('/api/comunicacion/mensajes/')
         self.assertEqual(resp.status_code, 200, resp.content)
         self.assertEqual(len(resp.data), 0)
+
+    def test_representante_lista_docentes_de_la_seccion_del_alumno(self):
+        self.docente.first_name = 'María'
+        self.docente.last_name = 'López'
+        self.docente.save()
+        docente_otra_seccion = crear_usuario('docenteOtra', 'docente')
+        Materia.objects.create(nombre='Historia', grado_seccion='2do Grado B', docente=docente_otra_seccion, activa=True)
+        Materia.objects.create(nombre='Biología', grado_seccion='6to Grado A', docente=self.docente, activa=True)
+
+        self.client.force_authenticate(user=self.rep_django_user)
+        resp = self.client.get(f'/api/portal/comunicacion/docentes/?alumno_id={self.alumno.id}')
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.assertEqual(len(resp.data), 1)
+        item = resp.data[0]
+        self.assertEqual(item['docente_id'], self.docente.id)
+        self.assertEqual(item['nombre_completo'], 'María López')
+        self.assertEqual(item['materias'], ['Biología', 'Ciencias'])
+        self.assertFalse(item['tiene_conversacion'])
+        self.assertEqual(item['no_leidos'], 0)
+
+    def test_representante_inicia_conversacion_con_docente_de_su_seccion(self):
+        self.client.force_authenticate(user=self.rep_django_user)
+        resp = self.client.post('/api/portal/comunicacion/mensajes/', {
+            'alumno_id': self.alumno.id,
+            'docente_id': self.docente.id,
+            'cuerpo': 'Hola profesora, quisiera consultar sobre el proyecto de Ciencias.',
+        }, format='multipart')
+        self.assertEqual(resp.status_code, 201, resp.content)
+        mensaje = MensajeDirecto.objects.get()
+        self.assertEqual(mensaje.remitente_representante, self.rep_user)
+        self.assertEqual(mensaje.destinatario_docente, self.docente)
+        self.assertEqual(resp.data['docente_id'], self.docente.id)
+
+        # El docente lo ve inmediatamente en su bandeja y puede responder
+        self.client.force_authenticate(user=self.docente)
+        bandeja = self.client.get('/api/comunicacion/mensajes/')
+        self.assertEqual(bandeja.status_code, 200, bandeja.content)
+        self.assertEqual(len(bandeja.data), 1)
+        self.assertEqual(bandeja.data[0]['cuerpo'], 'Hola profesora, quisiera consultar sobre el proyecto de Ciencias.')
+
+    def test_representante_no_puede_escribir_a_docente_de_otra_seccion(self):
+        docente_ajeno = crear_usuario('docenteAjeno', 'docente')
+        Materia.objects.create(nombre='Música', grado_seccion='2do Grado B', docente=docente_ajeno, activa=True)
+
+        self.client.force_authenticate(user=self.rep_django_user)
+        resp = self.client.post('/api/portal/comunicacion/mensajes/', {
+            'alumno_id': self.alumno.id,
+            'docente_id': docente_ajeno.id,
+            'cuerpo': 'Mensaje indebido.',
+        }, format='multipart')
+        self.assertEqual(resp.status_code, 403, resp.content)
+        self.assertEqual(MensajeDirecto.objects.count(), 0)
+
+    def test_hilos_separados_entre_dos_docentes_del_mismo_alumno(self):
+        docente2 = crear_usuario('docenteM2', 'docente')
+        Materia.objects.create(nombre='Matemáticas', grado_seccion='6to Grado A', docente=docente2, activa=True)
+
+        MensajeDirecto.objects.create(
+            alumno=self.alumno, remitente_representante=self.rep_user,
+            destinatario_docente=self.docente, cuerpo='Hola Ciencias.',
+        )
+        MensajeDirecto.objects.create(
+            alumno=self.alumno, remitente_representante=self.rep_user,
+            destinatario_docente=docente2, cuerpo='Hola Matemáticas.',
+        )
+
+        self.client.force_authenticate(user=self.rep_django_user)
+        resp1 = self.client.get(
+            f'/api/portal/comunicacion/mensajes/?alumno_id={self.alumno.id}&docente_id={self.docente.id}'
+        )
+        resp2 = self.client.get(
+            f'/api/portal/comunicacion/mensajes/?alumno_id={self.alumno.id}&docente_id={docente2.id}'
+        )
+        self.assertEqual([m['cuerpo'] for m in resp1.data], ['Hola Ciencias.'])
+        self.assertEqual([m['cuerpo'] for m in resp2.data], ['Hola Matemáticas.'])

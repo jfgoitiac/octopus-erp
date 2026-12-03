@@ -57,9 +57,11 @@ const WidgetResumenFinanciero = ({ resumen, tieneDeuda, tieneDeudaFamiliar = fal
         {/* El nombre del hijo va en el encabezado de su grupo (vista familiar). */}
         <p className="text-sm font-semibold text-[var(--portal-ink)] sm:text-base">{m.mes_nombre} {m.anio}</p>
         <p className={`text-xs ${Number(m.dias_mora) > 0 ? 'text-[var(--red)] font-medium' : 'text-[var(--portal-muted)]'}`}>{textoVencimiento(m)}</p>
-        {Number(m.monto_pagado) > 0 && (
+        {(Number(m.monto_pagado) > 0 || Number(m.monto_recargo_pagado) > 0) && (
           <p className="text-xs text-[var(--green)] font-medium">
-            Abonado: REF. {fmtMonto(m.monto_pagado)} de REF. {fmtMonto(m.monto_usd)}
+            {Number(m.monto_recargo_pagado) > 0
+              ? `Pagado: REF. ${fmtMonto(m.monto_total_pagado ?? (Number(m.monto_pagado) + Number(m.monto_recargo_pagado)))} (REF. ${fmtMonto(m.monto_pagado)} cuota + REF. ${fmtMonto(m.monto_recargo_pagado)} mora)`
+              : `Abonado: REF. ${fmtMonto(m.monto_pagado)} de REF. ${fmtMonto(m.monto_usd)}`}
           </p>
         )}
         {m.porcentaje_beca_aplicado > 0 && (

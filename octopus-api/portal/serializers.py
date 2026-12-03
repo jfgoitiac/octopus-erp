@@ -184,11 +184,14 @@ class MensualidadSerializer(serializers.ModelSerializer):
     nombre_descuento = serializers.SerializerMethodField()
     monto_total = serializers.SerializerMethodField()
     saldo = serializers.SerializerMethodField()
+    monto_recargo_pagado = serializers.SerializerMethodField()
+    monto_total_pagado = serializers.SerializerMethodField()
 
     class Meta:
         model = Mensualidad
         fields = [
             'id', 'mes', 'mes_nombre', 'anio', 'monto_usd', 'monto_pagado', 'saldo',
+            'monto_recargo_pagado', 'monto_total_pagado',
             'pagado', 'fecha_pago', 'dias_mora', 'fecha_vencimiento',
             'monto_original_usd', 'porcentaje_beca_aplicado',
             'monto_recargo', 'nombre_recargo',
@@ -207,6 +210,15 @@ class MensualidadSerializer(serializers.ModelSerializer):
             Decimal('0.00'),
             (obj.monto_usd or Decimal('0.00')) - (obj.monto_pagado or Decimal('0.00')),
         )
+
+    def get_monto_recargo_pagado(self, obj):
+        from cobranza.deudas import recargo_cobrado_mensualidad
+        return str(recargo_cobrado_mensualidad(obj))
+
+    def get_monto_total_pagado(self, obj):
+        from cobranza.deudas import recargo_cobrado_mensualidad
+        pagado = (obj.monto_pagado or Decimal('0.00')) + recargo_cobrado_mensualidad(obj)
+        return str(pagado.quantize(Decimal('0.01')))
 
     @staticmethod
     def _fecha_vencimiento(obj):
@@ -311,15 +323,60 @@ class MensualidadSerializer(serializers.ModelSerializer):
 
 
 class PagoHistorialSerializer(serializers.ModelSerializer):
-    """Historial de pagos del representante con datos resumidos."""
+    """Historial de pagos del representante consolidado por operación real
+    (incluyendo recargos por mora y métodos mixtos, descontando vuelto)."""
     concepto = serializers.SerializerMethodField()
+    monto_usd = serializers.SerializerMethodField()
+    monto_recargo_usd = serializers.SerializerMethodField()
+    monto_capital_usd = serializers.SerializerMethodField()
+    tiene_recargo = serializers.SerializerMethodField()
+    metodos_pago = serializers.SerializerMethodField()
+    lineas_recargo = serializers.SerializerMethodField()
 
     class Meta:
         model = Pago
-        fields = ['id', 'factura_id', 'fecha_pago', 'monto_usd', 'metodo_pago', 'estatus', 'concepto']
+        fields = [
+            'id', 'factura_id', 'fecha_pago', 'monto_usd',
+            'monto_recargo_usd', 'monto_capital_usd', 'tiene_recargo',
+            'metodo_pago', 'metodos_pago', 'lineas_recargo', 'estatus', 'concepto',
+        ]
+
+    def _resumen(self, obj):
+        if hasattr(obj, '_resumen_operacion_cache'):
+            return obj._resumen_operacion_cache
+        resumenes = self.context.get('resumenes_operacion')
+        clave = obj.operacion_uuid or obj.id
+        if resumenes is not None and clave in resumenes:
+            resumen = resumenes[clave]
+        else:
+            from cobranza.deudas import resumen_operacion_pago
+            resumen = resumen_operacion_pago(obj)
+        obj._resumen_operacion_cache = resumen
+        return resumen
 
     def get_concepto(self, obj):
         return obj.get_concepto_display()
+
+    def get_monto_usd(self, obj):
+        return str(self._resumen(obj)['monto_neto_usd'])
+
+    def get_monto_recargo_usd(self, obj):
+        return str(self._resumen(obj)['monto_recargo_usd'])
+
+    def get_monto_capital_usd(self, obj):
+        return str(self._resumen(obj)['monto_capital_usd'])
+
+    def get_tiene_recargo(self, obj):
+        return self._resumen(obj)['monto_recargo_usd'] > Decimal('0.00')
+
+    def get_metodos_pago(self, obj):
+        return self._resumen(obj)['metodos_pago']
+
+    def get_lineas_recargo(self, obj):
+        return [
+            {'nombre': r['nombre'], 'monto_usd': str(r['monto_usd'])}
+            for r in self._resumen(obj)['lineas_recargo']
+        ]
 
 
 class PortalPerfilSerializer(serializers.Serializer):
@@ -464,6 +521,7 @@ class ComprobantePagoSerializer(serializers.ModelSerializer):
     mensualidad_ids = serializers.SerializerMethodField()
     mensualidades_detalle = serializers.SerializerMethodField()
     cantidad_mensualidades = serializers.SerializerMethodField()
+    monto_pagado_usd = serializers.SerializerMethodField()
 
     class Meta:
         model = ComprobantePago
@@ -472,8 +530,16 @@ class ComprobantePagoSerializer(serializers.ModelSerializer):
             'estatus', 'estatus_display', 'observaciones',
             'mes_nombre', 'anio', 'alumno_id', 'alumno_nombre',
             'mensualidad_ids', 'mensualidades_detalle', 'cantidad_mensualidades',
+            'monto_pagado_usd',
         ]
         read_only_fields = ['fecha_subida', 'estatus', 'subido_por_ip']
+
+    def get_monto_pagado_usd(self, obj):
+        if obj.estatus != 'aprobado' or not obj.pago_id:
+            return None
+        from cobranza.deudas import monto_cobrado_mensualidades_en_operacion
+        ids = [m.id for m in self._mensualidades(obj)]
+        return str(monto_cobrado_mensualidades_en_operacion(obj.pago, ids))
 
     def get_estatus_display(self, obj):
         return obj.get_estatus_display()

@@ -63,9 +63,11 @@ const GrupoMensualidadesVencidas = ({
                     {variosAlumnos && mensualidad.alumno_nombre ? mensualidad.alumno_nombre : `${mensualidad.mes_nombre} ${mensualidad.anio}`}
                   </span>
                   <span className="block text-xs font-medium text-[var(--red)]">{textoVencimiento(mensualidad)}</span>
-                  {Number(mensualidad.monto_pagado) > 0 && (
+                  {(Number(mensualidad.monto_pagado) > 0 || Number(mensualidad.monto_recargo_pagado) > 0) && (
                     <span className="block text-xs font-medium text-[var(--green)]">
-                      Abonado: REF. {fmtMonto(mensualidad.monto_pagado)} de REF. {fmtMonto(mensualidad.monto_usd)}
+                      {Number(mensualidad.monto_recargo_pagado) > 0
+                        ? `Pagado: REF. ${fmtMonto(mensualidad.monto_total_pagado ?? (Number(mensualidad.monto_pagado) + Number(mensualidad.monto_recargo_pagado)))} (REF. ${fmtMonto(mensualidad.monto_pagado)} cuota + REF. ${fmtMonto(mensualidad.monto_recargo_pagado)} mora)`
+                        : `Abonado: REF. ${fmtMonto(mensualidad.monto_pagado)} de REF. ${fmtMonto(mensualidad.monto_usd)}`}
                     </span>
                   )}
                   {rechazo && (

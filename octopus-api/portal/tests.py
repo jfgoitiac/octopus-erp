@@ -1370,3 +1370,201 @@ class ActivarPortalRepresentantePermisosTests(TestCase):
         self._auth_como('director')
         resp = self.client.post('/api/authentication/activar-portal-masivo/')
         self.assertEqual(resp.status_code, 404)
+
+
+class PagosConMoraPortalTests(TestCase):
+    """Verifica que pagos con recargo por mora (simples, mixtos, con vuelto
+    y abonos parciales) muestren el monto REAL pagado (ej. 35 y no 30) en
+    historial, dashboard, avisos de comprobante y notificación de pago."""
+
+    def setUp(self):
+        cache.clear()
+        self.client = APIClient()
+        self.rep = Representante.objects.create(
+            cedula='V88881111',
+            nombre='Ana',
+            apellido='Gomez',
+            telefono='04141234567',
+            correo='ana@example.com',
+            direccion='Av. Principal',
+        )
+        self.user = User.objects.create_user(username='portal_ana', password='clave-segura-123')
+        self.cajero = User.objects.create_user(username='cajero_mora_test', password='clave-segura-123')
+        self.rep_user = RepresentanteUser.objects.create(
+            user=self.user, representante=self.rep, esta_activo=True,
+        )
+        self.alumno = Alumno.objects.create(
+            representante=self.rep,
+            nombre='Luis',
+            apellido='Gomez',
+            cedula_escolar='E88881111',
+            fecha_nacimiento='2014-05-10',
+            grado_seccion='5to Grado A',
+            activo=True,
+        )
+        self.client.force_authenticate(user=self.user)
+
+    def test_pago_con_mora_muestra_35_en_historial_dashboard_aviso_y_notificacion(self):
+        from decimal import Decimal
+        from unittest.mock import patch
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from cobranza.deudas import registrar_aplicacion
+        from cobranza.models import LineaRecargoPago, Mensualidad, Pago
+        from notificaciones.plantillas_aviso import valores_comprobante
+        from notificaciones.services import notificar_pago_exitoso
+
+        mensualidad = Mensualidad.objects.create(
+            alumno=self.alumno, mes=3, anio=2026,
+            monto_usd=Decimal('30.00'), monto_pagado=Decimal('30.00'), pagado=True,
+        )
+        pago = Pago.objects.create(
+            alumno=self.alumno,
+            usuario_receptor=self.cajero,
+            metodo_pago='pago_movil',
+            concepto='mensualidad',
+            monto_usd=Decimal('35.00'),
+            tasa_aplicada=Decimal('40.00'),
+            monto_ves=Decimal('1400.00'),
+            estatus='completado',
+            referencia='REF123456',
+        )
+        pago.mensualidades_pagadas.add(mensualidad)
+        registrar_aplicacion(pago, mensualidad, Decimal('30.00'))
+        LineaRecargoPago.objects.create(
+            pago=pago, mensualidad=mensualidad,
+            nombre='Mora', monto_usd=Decimal('5.00'),
+        )
+        comprobante = ComprobantePago.objects.create(
+            mensualidad=mensualidad,
+            archivo=SimpleUploadedFile('comp.pdf', b'%PDF-1.4 test', content_type='application/pdf'),
+            estatus='aprobado',
+            pago=pago,
+            referencia_bancaria='REF123456',
+        )
+
+        # 1. Historial del portal
+        resp_hist = self.client.get(f'/api/portal/historial/?alumno_id={self.alumno.id}')
+        self.assertEqual(resp_hist.status_code, 200, resp_hist.content)
+        self.assertEqual(len(resp_hist.data['results']), 1)
+        item = resp_hist.data['results'][0]
+        self.assertEqual(item['monto_usd'], '35.00')
+        self.assertEqual(item['monto_recargo_usd'], '5.00')
+        self.assertEqual(item['monto_capital_usd'], '30.00')
+        self.assertTrue(item['tiene_recargo'])
+
+        # 2. Dashboard (ultimos_pagos)
+        resp_dash = self.client.get('/api/portal/dashboard/')
+        self.assertEqual(resp_dash.status_code, 200, resp_dash.content)
+        self.assertEqual(resp_dash.data['ultimos_pagos'][0]['monto_usd'], '35.00')
+        self.assertEqual(resp_dash.data['ultimos_pagos'][0]['monto_recargo_usd'], '5.00')
+
+        # 3. Aviso / correo de comprobante aprobado (antes decía REF. 30,00)
+        tokens = valores_comprobante(comprobante)
+        self.assertEqual(tokens['{{monto}}'], 'REF. 35,00')
+
+        # 4. Comprobantes del portal
+        resp_comp = self.client.get('/api/portal/comprobante/')
+        self.assertEqual(resp_comp.status_code, 200, resp_comp.content)
+        self.assertEqual(resp_comp.data[0]['monto_pagado_usd'], '35.00')
+
+        # 5. Notificación de pago exitoso (antes usaba mensualidad.monto_usd = 30)
+        with patch('notificaciones.services.enviar_email') as mock_email, \
+                patch('notificaciones.services.enviar_whatsapp'), \
+                patch('notificaciones.services.enviar_whatsapp_documento', return_value=False), \
+                patch('notificaciones.services._push_representante') as mock_push:
+            notificar_pago_exitoso(mensualidad, pago)
+        self.assertIn('REF. 35,00', mock_email.call_args.args[2])
+        self.assertIn('REF. 35,00', mock_push.call_args.args[3])
+
+    def test_pago_mixto_con_mora_se_consolida_como_una_sola_operacion_de_35(self):
+        import uuid
+        from decimal import Decimal
+        from cobranza.deudas import registrar_aplicacion
+        from cobranza.models import LineaRecargoPago, Mensualidad, Pago
+
+        mensualidad = Mensualidad.objects.create(
+            alumno=self.alumno, mes=4, anio=2026,
+            monto_usd=Decimal('30.00'), monto_pagado=Decimal('30.00'), pagado=True,
+        )
+        op_uuid = uuid.uuid4()
+        p1 = Pago.objects.create(
+            alumno=self.alumno, usuario_receptor=self.cajero, operacion_uuid=op_uuid,
+            metodo_pago='pago_movil', concepto='mensualidad',
+            monto_usd=Decimal('30.00'), tasa_aplicada=Decimal('40.00'),
+            monto_ves=Decimal('1200.00'), estatus='completado',
+        )
+        p2 = Pago.objects.create(
+            alumno=self.alumno, usuario_receptor=self.cajero, operacion_uuid=op_uuid,
+            metodo_pago='efectivo', concepto='mensualidad',
+            monto_usd=Decimal('5.00'), tasa_aplicada=Decimal('40.00'),
+            monto_ves=Decimal('200.00'), estatus='completado',
+        )
+        p1.mensualidades_pagadas.add(mensualidad)
+        p2.mensualidades_pagadas.add(mensualidad)
+        registrar_aplicacion(p1, mensualidad, Decimal('30.00'))
+        LineaRecargoPago.objects.create(
+            pago=p1, mensualidad=mensualidad, nombre='Mora', monto_usd=Decimal('5.00'),
+        )
+
+        resp_hist = self.client.get(f'/api/portal/historial/?alumno_id={self.alumno.id}')
+        self.assertEqual(resp_hist.status_code, 200, resp_hist.content)
+        self.assertEqual(resp_hist.data['total'], 1)
+        item = resp_hist.data['results'][0]
+        self.assertEqual(item['monto_usd'], '35.00')
+        self.assertEqual(item['monto_recargo_usd'], '5.00')
+        self.assertEqual(item['metodos_pago'], ['pago_movil', 'efectivo'])
+
+    def test_abono_parcial_con_mora_expone_monto_total_pagado_en_dashboard(self):
+        from decimal import Decimal
+        from cobranza.models import LineaRecargoPago, Mensualidad, Pago
+
+        # Cuota 30 + mora 5; representante abonó 20 (5 mora + 15 capital)
+        mensualidad = Mensualidad.objects.create(
+            alumno=self.alumno, mes=2, anio=2026,
+            monto_usd=Decimal('30.00'), monto_pagado=Decimal('15.00'), pagado=False,
+        )
+        pago = Pago.objects.create(
+            alumno=self.alumno, usuario_receptor=self.cajero,
+            metodo_pago='efectivo', concepto='mensualidad',
+            monto_usd=Decimal('20.00'), tasa_aplicada=Decimal('40.00'),
+            monto_ves=Decimal('800.00'), estatus='completado',
+        )
+        LineaRecargoPago.objects.create(
+            pago=pago, mensualidad=mensualidad, nombre='Mora', monto_usd=Decimal('5.00'),
+        )
+
+        resp = self.client.get('/api/portal/dashboard/')
+        self.assertEqual(resp.status_code, 200, resp.content)
+        vencidas = resp.data['resumen_financiero']['mensualidades_vencidas']
+        self.assertEqual(len(vencidas), 1)
+        self.assertEqual(vencidas[0]['monto_pagado'], '15.00')
+        self.assertEqual(vencidas[0]['monto_recargo_pagado'], '5.00')
+        self.assertEqual(vencidas[0]['monto_total_pagado'], '20.00')
+
+    def test_pago_con_mora_y_vuelto_muestra_neto_real_35(self):
+        from decimal import Decimal
+        from cobranza.deudas import registrar_aplicacion
+        from cobranza.models import LineaRecargoPago, Mensualidad, Pago
+
+        mensualidad = Mensualidad.objects.create(
+            alumno=self.alumno, mes=5, anio=2026,
+            monto_usd=Decimal('30.00'), monto_pagado=Decimal('30.00'), pagado=True,
+        )
+        # Pagó con billete de 40 USD y recibió 5 USD de vuelto → neto pagado = 35 USD
+        pago = Pago.objects.create(
+            alumno=self.alumno, usuario_receptor=self.cajero,
+            metodo_pago='efectivo', concepto='mensualidad',
+            monto_usd=Decimal('40.00'), vuelto_usd=Decimal('5.00'),
+            tasa_aplicada=Decimal('40.00'), monto_ves=Decimal('1600.00'),
+            estatus='completado',
+        )
+        pago.mensualidades_pagadas.add(mensualidad)
+        registrar_aplicacion(pago, mensualidad, Decimal('30.00'))
+        LineaRecargoPago.objects.create(
+            pago=pago, mensualidad=mensualidad, nombre='Mora', monto_usd=Decimal('5.00'),
+        )
+
+        resp_hist = self.client.get(f'/api/portal/historial/?alumno_id={self.alumno.id}')
+        self.assertEqual(resp_hist.status_code, 200, resp_hist.content)
+        self.assertEqual(resp_hist.data['results'][0]['monto_usd'], '35.00')
+        self.assertEqual(resp_hist.data['results'][0]['monto_recargo_usd'], '5.00')

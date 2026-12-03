@@ -3,6 +3,7 @@ from django.urls import path
 from .views import (
     CircularPortalListView,
     ConfirmarLecturaView,
+    DocentesAlumnoPortalView,
     MarcarMensajeLeidoPortalView,
     MensajeDirectoPortalListCreateView,
 )
@@ -14,6 +15,7 @@ from .views import (
 urlpatterns = [
     path('circulares/', CircularPortalListView.as_view()),
     path('circulares/<int:pk>/confirmar/', ConfirmarLecturaView.as_view()),
+    path('docentes/', DocentesAlumnoPortalView.as_view()),
     path('mensajes/', MensajeDirectoPortalListCreateView.as_view()),
     path('mensajes/<int:pk>/leer/', MarcarMensajeLeidoPortalView.as_view()),
 ]

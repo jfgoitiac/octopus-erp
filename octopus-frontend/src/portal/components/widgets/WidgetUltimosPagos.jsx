@@ -30,6 +30,11 @@ const WidgetUltimosPagos = ({ ultimosPagos, loading }) => {
             <div className="min-w-0">
               <p className="text-sm font-medium text-[var(--portal-ink)] line-clamp-2">{pago.concepto}</p>
               <p className="text-xs text-[var(--portal-muted)]">{fmtFecha(pago.fecha_pago, "d 'de' MMMM yyyy")}</p>
+              {Number(pago.monto_recargo_usd) > 0 && (
+                <p className="text-xs text-[var(--portal-muted)]">
+                  Incluye REF. {fmtMonto(pago.monto_recargo_usd)} de recargo por mora
+                </p>
+              )}
             </div>
             <div className="text-right flex flex-col items-end gap-1 flex-shrink-0">
               <p className="portal-amount text-sm font-semibold whitespace-nowrap">REF. {fmtMonto(pago.monto_usd)}</p>

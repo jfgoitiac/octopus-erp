@@ -719,7 +719,8 @@ def notificar_mensaje_directo(mensaje):
     cfg = _config_colegio()
 
     if mensaje.remitente_docente:
-        remitente_nombre = mensaje.remitente_docente.username
+        from comunicacion.services import nombre_docente
+        remitente_nombre = nombre_docente(mensaje.remitente_docente)
     elif mensaje.remitente_representante:
         rep = mensaje.remitente_representante.representante
         remitente_nombre = f'{rep.nombre} {rep.apellido}'
@@ -753,7 +754,7 @@ def notificar_mensaje_directo(mensaje):
     if not mensaje.destinatario_representante and mensaje.destinatario_docente \
             and mensaje.destinatario_docente.email:
         frontend_url = getattr(settings, 'FRONTEND_URL', 'http://localhost:5173')
-        ctx['enlace'] = f'{frontend_url}/mensajes'
+        ctx['enlace'] = f'{frontend_url}/portal-docente/mensajes'
         html = _render_email('mensaje_nuevo.html', ctx)
         enviar_email(mensaje.destinatario_docente.email, asunto, html, tipo='mensaje',
                      alumno_nombre=ctx['alumno_nombre'],
@@ -766,7 +767,12 @@ def notificar_pago_exitoso(mensualidad, pago, push=True, monto_usd=None):
     para no duplicarlo."""
     alumno = mensualidad.alumno
     rep    = alumno.representante
-    monto_usd = mensualidad.monto_usd if monto_usd is None else monto_usd
+    if monto_usd is None:
+        from cobranza.deudas import monto_cobrado_mensualidades_en_operacion
+        monto_usd = (
+            monto_cobrado_mensualidades_en_operacion(pago, [mensualidad.id])
+            if pago else mensualidad.monto_usd
+        )
     ctx = {
         'nombre_representante': f'{rep.nombre} {rep.apellido}',
         'nombre_alumno': f'{alumno.nombre} {alumno.apellido}',

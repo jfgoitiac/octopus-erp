@@ -78,9 +78,12 @@ def renderizar_aviso(clave, valores):
 
 def valores_comprobante(comprobante):
     """Tokens de un ComprobantePago ya resuelto. `{{monto}}` es, si fue
-    aprobado en caja, lo abonado a SU mensualidad en esa operación (o el total
-    del pago si no hay aplicación registrada); si no, el saldo pendiente."""
-    from cobranza.deudas import saldo_deuda
+    aprobado en caja, lo realmente pagado para sus mensualidades en esa
+    operación (capital abonado + recargos por mora); si no, el saldo
+    pendiente más recargo prospectivo vigente."""
+    from django.utils import timezone
+    from cobranza.deudas import monto_cobrado_mensualidades_en_operacion, saldo_deuda
+    from cobranza.recargos import precargar_contexto_recargos, resolver_recargo
     from cobranza.recibo_cobranza import fmt_bs
     from .services import _config_colegio
 
@@ -90,15 +93,15 @@ def valores_comprobante(comprobante):
     rep = alumno.representante
     cfg = _config_colegio()
     if comprobante.estatus == 'aprobado' and comprobante.pago_id:
-        from cobranza.deudas import aplicaciones_operacion
-        mensualidad_ids = {m.id for m in mensualidades}
-        abonos = [
-            a.monto_abonado_usd for a in aplicaciones_operacion(comprobante.pago)
-            if a.content_type.model == 'mensualidad' and a.object_id in mensualidad_ids
-        ]
-        monto = sum(abonos, Decimal('0.00')) if abonos else comprobante.pago.monto_usd
+        mensualidad_ids = [m.id for m in mensualidades]
+        monto = monto_cobrado_mensualidades_en_operacion(comprobante.pago, mensualidad_ids)
     else:
-        monto = sum((saldo_deuda(m) for m in mensualidades), Decimal('0.00'))
+        hoy = timezone.localdate()
+        cache_reglas = precargar_contexto_recargos(mensualidades)
+        monto = Decimal('0.00')
+        for m in mensualidades:
+            recargo = resolver_recargo(m, hoy, _cache_reglas=cache_reglas)
+            monto += saldo_deuda(m) + (recargo['monto_usd'] if recargo else Decimal('0.00'))
     alumnos = {
         m.alumno_id: f'{m.alumno.nombre} {m.alumno.apellido}'.strip()
         for m in mensualidades

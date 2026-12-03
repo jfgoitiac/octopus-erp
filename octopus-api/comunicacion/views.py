@@ -178,6 +178,13 @@ def _get_rol(request):
         return None
 
 
+from .services import (
+    docente_es_valido_para_alumno,
+    docente_tiene_seccion_alumno,
+    docentes_con_conversaciones_portal,
+)
+
+
 def _docente_tiene_seccion(user, grado_seccion):
     """True si el docente tiene una Materia activa asignada en esa sección.
     Copia local del mismo helper en academico/views.py."""
@@ -232,7 +239,7 @@ class MensajeDirectoListCreateView(APIView):
         except (Alumno.DoesNotExist, TypeError, ValueError):
             return Response({'error': 'Alumno no encontrado.'}, status=status.HTTP_404_NOT_FOUND)
 
-        if not _docente_tiene_seccion(request.user, alumno.grado_seccion):
+        if not docente_tiene_seccion_alumno(request.user, alumno):
             return Response(
                 {'error': 'No tienes una materia asignada en la sección de este alumno.'},
                 status=status.HTTP_403_FORBIDDEN
@@ -282,51 +289,102 @@ class MarcarMensajeLeidoView(APIView):
 # ─────────────────────────────────────────────
 # MENSAJE DIRECTO — PORTAL DE REPRESENTANTES
 # ─────────────────────────────────────────────
-class MensajeDirectoPortalListCreateView(APIView):
+class DocentesAlumnoPortalView(APIView):
     """
-    GET: conversaciones del representante autenticado. ?alumno_id= filtra por
-    un hijo puntual.
-    POST: responde dentro de una conversación ya iniciada por un docente
-    (no se puede iniciar una conversación en frío desde el portal).
+    GET /api/portal/comunicacion/docentes/?alumno_id=<id>
+    Lista los docentes activos de la sección/sede del alumno (y los docentes
+    con historial de mensajes previos sobre ese alumno), con sus materias,
+    último mensaje y contador de no leídos.
     """
     authentication_classes = [PortalJWTAuthentication]
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
         rep_user = request.user.representante_portal
-        qs = MensajeDirecto.objects.select_related('alumno', 'remitente_docente').filter(
+        alumno_id = request.query_params.get('alumno_id')
+        if not alumno_id:
+            return Response(
+                {'error': 'El parámetro alumno_id es requerido.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        try:
+            alumno = Alumno.objects.get(
+                pk=alumno_id, representante=rep_user.representante, activo=True
+            )
+        except (Alumno.DoesNotExist, TypeError, ValueError):
+            return Response({'error': 'Alumno no encontrado.'}, status=status.HTTP_404_NOT_FOUND)
+
+        return Response(docentes_con_conversaciones_portal(alumno, rep_user))
+
+
+class MensajeDirectoPortalListCreateView(APIView):
+    """
+    GET: conversaciones del representante autenticado.
+      - ?alumno_id= filtra por un hijo puntual.
+      - ?docente_id= aísla el hilo con un profesor específico.
+    POST: envía un mensaje a un docente válido del alumno (puede iniciar una
+    conversación nueva o responder en una ya existente).
+    Body: {alumno_id, docente_id (opcional si ya existe conversación), cuerpo, adjunto?}.
+    """
+    authentication_classes = [PortalJWTAuthentication]
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        rep_user = request.user.representante_portal
+        qs = MensajeDirecto.objects.select_related(
+            'alumno', 'remitente_docente', 'destinatario_docente',
+            'remitente_representante__representante',
+        ).filter(
             models.Q(remitente_representante=rep_user) | models.Q(destinatario_representante=rep_user)
         )
         alumno_id = request.query_params.get('alumno_id')
         if alumno_id:
             qs = qs.filter(alumno_id=alumno_id)
+        docente_id = request.query_params.get('docente_id')
+        if docente_id:
+            qs = qs.filter(
+                models.Q(remitente_docente_id=docente_id)
+                | models.Q(destinatario_docente_id=docente_id)
+            )
         return Response(MensajeDirectoPortalSerializer(qs, many=True, context={'request': request}).data)
 
     def post(self, request):
         rep_user = request.user.representante_portal
         alumno_id = request.data.get('alumno_id')
+        docente_id = request.data.get('docente_id')
         cuerpo = (request.data.get('cuerpo') or '').strip()
         if not cuerpo:
             return Response({'error': 'El mensaje no puede estar vacío.'}, status=status.HTTP_400_BAD_REQUEST)
 
         try:
-            alumno = Alumno.objects.get(pk=alumno_id, representante=rep_user.representante)
+            alumno = Alumno.objects.get(pk=alumno_id, representante=rep_user.representante, activo=True)
         except (Alumno.DoesNotExist, TypeError, ValueError):
             return Response({'error': 'Alumno no encontrado.'}, status=status.HTTP_404_NOT_FOUND)
 
-        ultimo_mensaje_docente = MensajeDirecto.objects.filter(
-            alumno=alumno, destinatario_representante=rep_user
-        ).order_by('-fecha').first()
-        if not ultimo_mensaje_docente:
-            return Response(
-                {'error': 'Todavía no hay una conversación iniciada por un docente para este alumno.'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
+        if docente_id not in (None, ''):
+            destinatario_docente = docente_es_valido_para_alumno(alumno, docente_id, rep_user)
+            if not destinatario_docente:
+                return Response(
+                    {'error': 'El docente seleccionado no está asignado a la sección de este alumno.'},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+        else:
+            # Retrocompatibilidad: si no se indicó docente_id, responde al último
+            # docente que escribió sobre este alumno.
+            ultimo_mensaje_docente = MensajeDirecto.objects.filter(
+                alumno=alumno, destinatario_representante=rep_user
+            ).order_by('-fecha').first()
+            if not ultimo_mensaje_docente or not ultimo_mensaje_docente.remitente_docente:
+                return Response(
+                    {'error': 'Selecciona el docente al que deseas escribir.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            destinatario_docente = ultimo_mensaje_docente.remitente_docente
 
         mensaje = MensajeDirecto.objects.create(
             alumno=alumno,
             remitente_representante=rep_user,
-            destinatario_docente=ultimo_mensaje_docente.remitente_docente,
+            destinatario_docente=destinatario_docente,
             cuerpo=cuerpo,
             adjunto=request.FILES.get('adjunto'),
         )

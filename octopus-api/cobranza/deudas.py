@@ -7,9 +7,12 @@ inferir un saldo desde el importe nominal de una relación M2M.
 from decimal import Decimal
 
 from django.contrib.contenttypes.models import ContentType
-from django.db.models import Q
+from django.db.models import Min, Q, Sum
 
-from .models import AplicacionPago, CuotaInscripcion, CuotaProyectoInversion, CuotaSolvencia, Mensualidad
+from .models import (
+    AplicacionPago, CuotaInscripcion, CuotaProyectoInversion, CuotaSolvencia,
+    LineaDescuentoPago, LineaRecargoPago, Mensualidad, Pago,
+)
 
 ZERO = Decimal('0.00')
 
@@ -183,3 +186,174 @@ def deudas_pendientes_alumno(alumno, hoy=None):
             representante=alumno.representante, pagado=False
         ).select_related('representante', 'tipo_concepto')]
     return items
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# RESUMEN REAL DE OPERACIONES DE PAGO (CAPITAL + RECARGOS POR MORA − VUELTO)
+# ──────────────────────────────────────────────────────────────────────────────
+
+def _q2(valor):
+    return Decimal(str(valor or ZERO)).quantize(Decimal('0.01'))
+
+
+def recargo_cobrado_mensualidad(mensualidad):
+    """Suma de recargos por mora (LineaRecargoPago) ya cobrados para esta
+    mensualidad. Aprovecha prefetch_related('lineas_recargo') cuando existe."""
+    prefetched = getattr(mensualidad, '_prefetched_objects_cache', {}).get('lineas_recargo')
+    if prefetched is not None:
+        return _q2(sum((linea.monto_usd for linea in prefetched), ZERO))
+    total = (
+        LineaRecargoPago.objects.filter(mensualidad_id=mensualidad.id)
+        .aggregate(total=Sum('monto_usd'))['total']
+    )
+    return _q2(total)
+
+
+def pago_principal_operacion(pago):
+    """Primer Pago (menor id) de la operación (operacion_uuid)."""
+    if not pago or not pago.operacion_uuid:
+        return pago
+    return (
+        Pago.objects.filter(operacion_uuid=pago.operacion_uuid)
+        .order_by('id')
+        .first()
+    ) or pago
+
+
+def operaciones_principales_qs(pagos_qs):
+    """Devuelve un QuerySet de Pago con una sola fila por operación
+    (el pago principal de cada operacion_uuid), para que pagos con métodos
+    mixtos no aparezcan fragmentados en listados o historiales."""
+    principal_ids = (
+        pagos_qs.order_by()
+        .values('operacion_uuid')
+        .annotate(principal_id=Min('id'))
+        .values('principal_id')
+    )
+    return Pago.objects.filter(id__in=principal_ids)
+
+
+def _construir_resumen_operacion(pagos_op, lineas_recargo, lineas_descuento):
+    principal = pagos_op[0]
+    monto_bruto = sum((p.monto_usd or ZERO for p in pagos_op), ZERO)
+
+    vuelto_usd = sum((p.vuelto_usd or ZERO for p in pagos_op), ZERO)
+    vuelto_ves = sum((p.vuelto_ves or ZERO for p in pagos_op), ZERO)
+    tasa = principal.tasa_aplicada or ZERO
+    vuelto_en_usd = vuelto_usd
+    if vuelto_en_usd <= ZERO and vuelto_ves > ZERO and tasa > ZERO:
+        vuelto_en_usd = (vuelto_ves / tasa).quantize(Decimal('0.01'))
+
+    monto_neto = max(ZERO, monto_bruto - vuelto_en_usd)
+    monto_recargo = sum((linea.monto_usd or ZERO for linea in lineas_recargo), ZERO)
+    monto_descuento = sum((linea.monto_descontado_usd or ZERO for linea in lineas_descuento), ZERO)
+    monto_capital = max(ZERO, monto_neto - monto_recargo)
+
+    metodos = []
+    for p in pagos_op:
+        if p.metodo_pago and p.metodo_pago not in metodos:
+            metodos.append(p.metodo_pago)
+
+    return {
+        'principal': principal,
+        'monto_bruto_usd': _q2(monto_bruto),
+        'vuelto_usd': _q2(vuelto_en_usd),
+        'monto_neto_usd': _q2(monto_neto),
+        'monto_recargo_usd': _q2(monto_recargo),
+        'monto_descuento_usd': _q2(monto_descuento),
+        'monto_capital_usd': _q2(monto_capital),
+        'metodos_pago': metodos,
+        'lineas_recargo': [
+            {
+                'nombre': linea.nombre,
+                'monto_usd': _q2(linea.monto_usd),
+                'mensualidad_id': linea.mensualidad_id,
+            }
+            for linea in lineas_recargo
+        ],
+    }
+
+
+def resumen_operacion_pago(pago):
+    """Fuente única de verdad de lo realmente pagado en una operación
+    (consolidando métodos mixtos, recargos por mora y descontando vuelto)."""
+    if not pago:
+        return None
+    if pago.operacion_uuid:
+        pagos_op = list(Pago.objects.filter(operacion_uuid=pago.operacion_uuid).order_by('id'))
+    else:
+        pagos_op = [pago]
+    if not pagos_op:
+        pagos_op = [pago]
+    principal = pagos_op[0]
+    lineas_recargo = list(LineaRecargoPago.objects.filter(pago_id=principal.id).order_by('id'))
+    lineas_descuento = list(LineaDescuentoPago.objects.filter(pago_id=principal.id).order_by('id'))
+    return _construir_resumen_operacion(pagos_op, lineas_recargo, lineas_descuento)
+
+
+def resumenes_operaciones_pagos(pagos):
+    """Versión bulk sin N+1 de resumen_operacion_pago para listas de pagos.
+    Retorna dict {operacion_uuid: resumen} (y clave pago.id como fallback)."""
+    pagos = list(pagos)
+    if not pagos:
+        return {}
+    uuids = list({p.operacion_uuid for p in pagos if p.operacion_uuid})
+    pagos_por_uuid = {}
+    if uuids:
+        for p in Pago.objects.filter(operacion_uuid__in=uuids).order_by('id'):
+            pagos_por_uuid.setdefault(p.operacion_uuid, []).append(p)
+
+    principal_ids = []
+    for p in pagos:
+        grupo = pagos_por_uuid.get(p.operacion_uuid) or [p]
+        principal_ids.append(grupo[0].id)
+    principal_ids = list(set(principal_ids))
+
+    recargos_por_pago = {}
+    for linea in LineaRecargoPago.objects.filter(pago_id__in=principal_ids).order_by('id'):
+        recargos_por_pago.setdefault(linea.pago_id, []).append(linea)
+
+    descuentos_por_pago = {}
+    for linea in LineaDescuentoPago.objects.filter(pago_id__in=principal_ids).order_by('id'):
+        descuentos_por_pago.setdefault(linea.pago_id, []).append(linea)
+
+    resultado = {}
+    for p in pagos:
+        clave = p.operacion_uuid or p.id
+        if clave in resultado:
+            continue
+        grupo = pagos_por_uuid.get(p.operacion_uuid) or [p]
+        principal = grupo[0]
+        resultado[clave] = _construir_resumen_operacion(
+            grupo,
+            recargos_por_pago.get(principal.id, []),
+            descuentos_por_pago.get(principal.id, []),
+        )
+    return resultado
+
+
+def monto_cobrado_mensualidades_en_operacion(pago, mensualidad_ids):
+    """Total real pagado por el representante en la operación de `pago`
+    correspondiente a `mensualidad_ids` (abono a capital + recargo por mora).
+
+    Usa AplicacionPago + LineaRecargoPago del pago principal. Para pagos
+    legados sin aplicaciones ni líneas de recargo, devuelve el neto real de
+    la operación.
+    """
+    if not pago:
+        return ZERO
+    ids = {int(mid) for mid in (mensualidad_ids or [])}
+    principal = pago_principal_operacion(pago)
+    abonos = [
+        a.monto_abonado_usd
+        for a in aplicaciones_operacion(principal)
+        if a.content_type.model == 'mensualidad' and (not ids or a.object_id in ids)
+    ]
+    recargos_qs = LineaRecargoPago.objects.filter(pago_id=principal.id)
+    if ids:
+        recargos_qs = recargos_qs.filter(mensualidad_id__in=ids)
+    recargos = list(recargos_qs.values_list('monto_usd', flat=True))
+    if abonos or recargos:
+        return _q2(sum(abonos, ZERO) + sum(recargos, ZERO))
+    resumen = resumen_operacion_pago(principal)
+    return resumen['monto_neto_usd'] if resumen else _q2(pago.monto_usd)

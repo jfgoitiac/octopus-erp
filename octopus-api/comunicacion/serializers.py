@@ -1,6 +1,7 @@
 from rest_framework import serializers
 
 from .models import Circular, LecturaCircular, MensajeDirecto
+from .services import nombre_docente
 
 
 # ─────────────────────────────────────────────
@@ -101,7 +102,7 @@ class MensajeDirectoSerializer(serializers.ModelSerializer):
 
     def get_remitente_nombre(self, obj):
         if obj.remitente_docente:
-            return obj.remitente_docente.username
+            return nombre_docente(obj.remitente_docente)
         if obj.remitente_representante:
             rep = obj.remitente_representante.representante
             return f"{rep.nombre} {rep.apellido}"
@@ -121,22 +122,34 @@ class MensajeDirectoSerializer(serializers.ModelSerializer):
 class MensajeDirectoPortalSerializer(serializers.ModelSerializer):
     alumno_nombre = serializers.SerializerMethodField()
     remitente_nombre = serializers.SerializerMethodField()
+    docente_id = serializers.SerializerMethodField()
+    docente_nombre = serializers.SerializerMethodField()
     es_propio = serializers.SerializerMethodField()
 
     class Meta:
         model = MensajeDirecto
         fields = [
-            'id', 'alumno_id', 'alumno_nombre', 'cuerpo', 'adjunto',
-            'leido', 'fecha', 'remitente_nombre', 'es_propio',
+            'id', 'alumno_id', 'alumno_nombre', 'docente_id', 'docente_nombre',
+            'cuerpo', 'adjunto', 'leido', 'fecha', 'remitente_nombre', 'es_propio',
         ]
         read_only_fields = ['leido', 'fecha']
 
     def get_alumno_nombre(self, obj):
         return f"{obj.alumno.nombre} {obj.alumno.apellido}"
 
+    def _docente_conversacion(self, obj):
+        return obj.remitente_docente or obj.destinatario_docente
+
+    def get_docente_id(self, obj):
+        docente = self._docente_conversacion(obj)
+        return docente.id if docente else None
+
+    def get_docente_nombre(self, obj):
+        return nombre_docente(self._docente_conversacion(obj))
+
     def get_remitente_nombre(self, obj):
         if obj.remitente_docente:
-            return obj.remitente_docente.username
+            return nombre_docente(obj.remitente_docente)
         if obj.remitente_representante:
             rep = obj.remitente_representante.representante
             return f"{rep.nombre} {rep.apellido}"
