@@ -5,6 +5,7 @@ import logging
 
 from portal.authentication import PortalJWTAuthentication
 from authentication.views import EsPersonalCobranza
+from cantina.permissions import EsAdminCantina, EsCajeroOAdmin
 
 logger = logging.getLogger(__name__)
 
@@ -375,6 +376,7 @@ class PlantillasWhatsAppView(APIView):
         return {
             'id': p.id, 'nombre': p.nombre, 'tipo': p.tipo, 'cuerpo': p.cuerpo,
             'predeterminada': p.predeterminada, 'activa': p.activa,
+            'ambito': p.ambito, 'area_cxc': p.area_cxc,
             'nombre_plantilla_meta': p.nombre_plantilla_meta,
             'idioma_meta': p.idioma_meta, 'orden_parametros_meta': p.orden_parametros_meta,
             'creada_en': p.creada_en, 'actualizada_en': p.actualizada_en,
@@ -382,7 +384,7 @@ class PlantillasWhatsAppView(APIView):
 
     def get(self, request):
         from .models import PlantillaWhatsApp
-        plantillas = PlantillaWhatsApp.objects.all()
+        plantillas = PlantillaWhatsApp.objects.filter(ambito='cobranza_escolar')
         return Response([self._serializar(p) for p in plantillas])
 
     def post(self, request):
@@ -397,6 +399,7 @@ class PlantillasWhatsAppView(APIView):
             cuerpo=cuerpo,
             predeterminada=bool(request.data.get('predeterminada', False)),
             activa=bool(request.data.get('activa', True)),
+            ambito='cobranza_escolar',
             nombre_plantilla_meta=request.data.get('nombre_plantilla_meta', ''),
             idioma_meta=request.data.get('idioma_meta', 'es'),
             orden_parametros_meta=request.data.get('orden_parametros_meta', []),
@@ -409,7 +412,7 @@ class PlantillaWhatsAppDetailView(APIView):
 
     def _get(self, pk):
         from .models import PlantillaWhatsApp
-        return PlantillaWhatsApp.objects.filter(pk=pk).first()
+        return PlantillaWhatsApp.objects.filter(pk=pk, ambito='cobranza_escolar').first()
 
     def get(self, request, pk):
         plantilla = self._get(pk)
@@ -445,6 +448,136 @@ class VariablesPlantillaWhatsAppView(APIView):
     def get(self, request):
         from .cobro_whatsapp import TOKENS_DISPONIBLES
         return Response(TOKENS_DISPONIBLES)
+
+
+class PlantillasWhatsAppCxcView(APIView):
+    permission_classes = [permissions.IsAuthenticated, EsCajeroOAdmin]
+
+    def get(self, request):
+        from .models import PlantillaWhatsApp
+        area = (request.query_params.get('area') or '').strip()
+        qs = PlantillaWhatsApp.objects.filter(ambito='cantina_libreria')
+        if area in ('cantina', 'libreria'):
+            qs = qs.filter(area_cxc__in=('todas', area))
+        return Response([PlantillasWhatsAppView._serializar(p) for p in qs])
+
+    def post(self, request):
+        if not EsAdminCantina().has_permission(request, self):
+            return Response({'error': 'Solo un administrador puede crear plantillas.'}, status=403)
+        from .models import PlantillaWhatsApp
+        nombre = (request.data.get('nombre') or '').strip()
+        cuerpo = (request.data.get('cuerpo') or '').strip()
+        area = request.data.get('area_cxc', 'todas')
+        if not nombre or not cuerpo:
+            return Response({'error': 'nombre y cuerpo son requeridos.'}, status=400)
+        if area not in dict(PlantillaWhatsApp.AREAS_CXC):
+            return Response({'error': 'Área inválida.'}, status=400)
+        plantilla = PlantillaWhatsApp.objects.create(
+            nombre=nombre, tipo=request.data.get('tipo', 'personalizada'), cuerpo=cuerpo,
+            predeterminada=bool(request.data.get('predeterminada', False)),
+            activa=bool(request.data.get('activa', True)), ambito='cantina_libreria', area_cxc=area,
+        )
+        return Response(PlantillasWhatsAppView._serializar(plantilla), status=status.HTTP_201_CREATED)
+
+
+class PlantillaWhatsAppCxcDetailView(APIView):
+    permission_classes = [permissions.IsAuthenticated, EsAdminCantina]
+
+    def _get(self, pk):
+        from .models import PlantillaWhatsApp
+        return PlantillaWhatsApp.objects.filter(pk=pk, ambito='cantina_libreria').first()
+
+    def patch(self, request, pk):
+        plantilla = self._get(pk)
+        if not plantilla:
+            return Response({'error': 'Plantilla no encontrada.'}, status=404)
+        for campo in ('nombre', 'tipo', 'cuerpo', 'predeterminada', 'activa', 'area_cxc'):
+            if campo in request.data:
+                setattr(plantilla, campo, request.data[campo])
+        if not (plantilla.nombre or '').strip() or not (plantilla.cuerpo or '').strip():
+            return Response({'error': 'nombre y cuerpo no pueden quedar vacíos.'}, status=400)
+        if plantilla.area_cxc not in dict(plantilla.AREAS_CXC):
+            return Response({'error': 'Área inválida.'}, status=400)
+        plantilla.save()
+        return Response(PlantillasWhatsAppView._serializar(plantilla))
+
+    def delete(self, request, pk):
+        plantilla = self._get(pk)
+        if not plantilla:
+            return Response({'error': 'Plantilla no encontrada.'}, status=404)
+        plantilla.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class VariablesPlantillaWhatsAppCxcView(APIView):
+    permission_classes = [permissions.IsAuthenticated, EsCajeroOAdmin]
+
+    def get(self, request):
+        from .recordatorios_cxc import TOKENS_CXC
+        return Response(TOKENS_CXC)
+
+
+class PrevisualizarCobroWhatsAppCxcView(APIView):
+    permission_classes = [permissions.IsAuthenticated, EsCajeroOAdmin]
+
+    def post(self, request):
+        from .models import PlantillaWhatsApp
+        from .recordatorios_cxc import obtener_contexto_cxc, renderizar_recordatorio, hubo_envio_reciente
+        tipo = request.data.get('titular_tipo', 'representante')
+        titular_id = request.data.get('titular_id')
+        plantilla = PlantillaWhatsApp.objects.filter(
+            pk=request.data.get('plantilla_id'), ambito='cantina_libreria', activa=True,
+        ).first()
+        if tipo not in ('representante', 'personal', 'otro') or not titular_id:
+            return Response({'error': 'titular_tipo y titular_id son requeridos.'}, status=400)
+        if not plantilla:
+            return Response({'error': 'Plantilla no encontrada o inactiva.'}, status=404)
+        contexto = obtener_contexto_cxc(tipo, titular_id)
+        if not contexto:
+            return Response({'error': 'La cuenta no tiene deuda pendiente.'}, status=404)
+        return Response({
+            'mensaje': renderizar_recordatorio(contexto, plantilla),
+            'telefono': contexto['telefono'], 'telefono_valido': bool(contexto['telefono']),
+            'monto_total': str(contexto['saldo_total']),
+            'saldo_cantina': str(contexto['saldo_cantina']),
+            'saldo_libreria': str(contexto['saldo_libreria']),
+            'dias_atraso': contexto['dias_atraso'],
+            'envio_reciente': hubo_envio_reciente(tipo, titular_id),
+        })
+
+
+class RegistrarEnvioManualCobroWhatsAppCxcView(APIView):
+    permission_classes = [permissions.IsAuthenticated, EsCajeroOAdmin]
+
+    def post(self, request):
+        from .models import NotificacionLog, PlantillaWhatsApp
+        from .recordatorios_cxc import obtener_contexto_cxc, hubo_envio_reciente
+        tipo = request.data.get('titular_tipo', 'representante')
+        titular_id = request.data.get('titular_id')
+        mensaje = (request.data.get('mensaje') or '').strip()
+        confirmar = bool(request.data.get('confirmar', False))
+        plantilla = PlantillaWhatsApp.objects.filter(
+            pk=request.data.get('plantilla_id'), ambito='cantina_libreria', activa=True,
+        ).first()
+        if tipo not in ('representante', 'personal', 'otro') or not titular_id or not mensaje or not plantilla:
+            return Response({'error': 'Datos de envío incompletos.'}, status=400)
+        contexto = obtener_contexto_cxc(tipo, titular_id)
+        if not contexto:
+            return Response({'error': 'La cuenta no tiene deuda pendiente.'}, status=404)
+        if not contexto['telefono']:
+            return Response({'error': 'El titular no tiene un teléfono válido registrado.'}, status=400)
+        if hubo_envio_reciente(tipo, titular_id) and not confirmar:
+            return Response({
+                'error': 'Ya se envió un recordatorio a esta cuenta en las últimas 24 horas.',
+                'requiere_confirmacion': True,
+            }, status=409)
+        log = NotificacionLog.objects.create(
+            canal='whatsapp', tipo='cobro_cxc_whatsapp', modo='manual', estado='enviado',
+            destinatario=contexto['telefono'], asunto=f'{tipo}:{titular_id}', mensaje=mensaje[:4000],
+            representante_cedula=contexto['cedula'], alumno_nombre=', '.join(contexto['alumnos']),
+            proveedor='wa.me',
+        )
+        return Response({'id': log.id, 'fecha_envio': log.fecha_envio}, status=status.HTTP_201_CREATED)
 
 
 def _puede_editar_plantillas_aviso(request):
@@ -526,7 +659,7 @@ class PrevisualizarCobroWhatsAppView(APIView):
         if not cedula or not plantilla_id:
             return Response({'error': 'representante_cedula y plantilla_id son requeridos.'}, status=400)
 
-        plantilla = PlantillaWhatsApp.objects.filter(pk=plantilla_id).first()
+        plantilla = PlantillaWhatsApp.objects.filter(pk=plantilla_id, ambito='cobranza_escolar').first()
         if not plantilla:
             return Response({'error': 'Plantilla no encontrada.'}, status=404)
 
@@ -635,7 +768,7 @@ class EnviarCobroWhatsAppView(APIView):
                 {'error': 'WhatsApp automático no está activo. Use el envío manual (enlace wa.me).'},
                 status=400,
             )
-        plantilla = PlantillaWhatsApp.objects.filter(pk=plantilla_id).first()
+        plantilla = PlantillaWhatsApp.objects.filter(pk=plantilla_id, ambito='cobranza_escolar').first()
         if not plantilla:
             return Response({'error': 'Plantilla no encontrada.'}, status=404)
         if not plantilla.nombre_plantilla_meta:

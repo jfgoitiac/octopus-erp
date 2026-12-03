@@ -16,6 +16,7 @@ const vacia = {
     cuerpo: '',
     predeterminada: false,
     activa: true,
+    area_cxc: 'todas',
 };
 
 const inputStyle = {
@@ -24,19 +25,21 @@ const inputStyle = {
     color: 'var(--jet)',
 };
 
-export default function EditorPlantillaWhatsApp({ plantilla, onGuardar, guardando = false, onCambio }) {
+export default function EditorPlantillaWhatsApp({
+    plantilla, onGuardar, guardando = false, onCambio,
+    cargarVariables = obtenerVariablesWhatsApp, mostrarAreaCxc = false,
+    formId, ocultarBotonGuardar = false,
+}) {
     const [formulario, setFormulario] = useState({ ...vacia, ...plantilla });
     const [variables, setVariables] = useState([]);
     const textareaRef = useRef(null);
     const seleccionRef = useRef({ inicio: 0, fin: 0 });
 
-    useEffect(() => setFormulario({ ...vacia, ...plantilla }), [plantilla]);
-
     useEffect(() => {
-        obtenerVariablesWhatsApp()
+        cargarVariables()
             .then((res) => setVariables(res.data))
             .catch(() => toast.error('No se pudieron cargar las variables disponibles.'));
-    }, []);
+    }, [cargarVariables]);
 
     useEffect(() => { onCambio?.(formulario); }, [formulario, onCambio]);
 
@@ -74,7 +77,7 @@ export default function EditorPlantillaWhatsApp({ plantilla, onGuardar, guardand
     const excedido = formulario.cuerpo.length > 1000;
 
     return (
-        <form className="space-y-4" onSubmit={enviar}>
+        <form id={formId} className="space-y-4" onSubmit={enviar}>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <label className="block text-sm font-medium" style={{ color: 'var(--jet)' }}>
                     Nombre
@@ -98,6 +101,22 @@ export default function EditorPlantillaWhatsApp({ plantilla, onGuardar, guardand
                     </select>
                 </label>
             </div>
+
+            {mostrarAreaCxc && (
+                <label className="block text-sm font-medium" style={{ color: 'var(--jet)' }}>
+                    Aplicar a
+                    <select
+                        className="mt-1 w-full rounded-lg px-3 py-2 text-sm sm:max-w-xs"
+                        style={inputStyle}
+                        onChange={(e) => cambiar('area_cxc', e.target.value)}
+                        value={formulario.area_cxc}
+                    >
+                        <option value="todas">Cantina y librería</option>
+                        <option value="cantina">Solo cantina</option>
+                        <option value="libreria">Solo librería</option>
+                    </select>
+                </label>
+            )}
 
             <div>
                 <p className="mb-2 text-sm font-medium" style={{ color: 'var(--jet)' }}>Insertar datos reales</p>
@@ -167,14 +186,16 @@ export default function EditorPlantillaWhatsApp({ plantilla, onGuardar, guardand
                 Marcar como predeterminada
             </label>
 
-            <button
-                type="submit"
-                disabled={guardando}
-                className="inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-60 sm:w-auto"
-                style={{ background: 'var(--pb)' }}
-            >
-                <Save size={16} /> {guardando ? 'Guardando…' : 'Guardar plantilla'}
-            </button>
+            {!ocultarBotonGuardar && (
+                <button
+                    type="submit"
+                    disabled={guardando}
+                    className="inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-60 sm:w-auto"
+                    style={{ background: 'var(--pb)' }}
+                >
+                    <Save size={16} /> {guardando ? 'Guardando…' : 'Guardar plantilla'}
+                </button>
+            )}
         </form>
     );
 }

@@ -29,3 +29,26 @@ export const listarLogsCobroWhatsApp = ({ page = 1, pageSize = 20 } = {}, signal
 
 export const descargarAdjuntoWhatsApp = (id, signal) =>
     apiClient.get(`notificaciones/whatsapp/adjuntos/${id}/`, { responseType: 'blob', signal });
+
+export const listarPlantillasWhatsAppCxc = (area, signal) =>
+    apiClient.get('notificaciones/plantillas-whatsapp-cxc/', {
+        params: area ? { area } : undefined, signal,
+    });
+
+export const crearPlantillaWhatsAppCxc = (data) =>
+    apiClient.post('notificaciones/plantillas-whatsapp-cxc/', data);
+
+export const actualizarPlantillaWhatsAppCxc = (id, data) =>
+    apiClient.patch(`notificaciones/plantillas-whatsapp-cxc/${id}/`, data);
+
+export const eliminarPlantillaWhatsAppCxc = (id) =>
+    apiClient.delete(`notificaciones/plantillas-whatsapp-cxc/${id}/`);
+
+export const obtenerVariablesWhatsAppCxc = (signal) =>
+    apiClient.get('notificaciones/plantillas-whatsapp-cxc/variables/', { signal });
+
+export const previsualizarCobroWhatsAppCxc = (data) =>
+    apiClient.post('notificaciones/cobro-cxc-whatsapp/previsualizar/', data);
+
+export const registrarEnvioManualCobroWhatsAppCxc = (data) =>
+    apiClient.post('notificaciones/cobro-cxc-whatsapp/registrar-envio-manual/', data);

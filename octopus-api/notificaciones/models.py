@@ -157,6 +157,7 @@ class NotificacionLog(models.Model):
         ('comprobante_rechazado', 'Comprobante del portal rechazado'),
         ('prueba',       'Mensaje de prueba'),
         ('cobro_whatsapp', 'Cobro por WhatsApp'),
+        ('cobro_cxc_whatsapp', 'Cobro CxC por WhatsApp'),
         ('otro',         'Otro'),
     )
 
@@ -202,6 +203,15 @@ class PlantillaWhatsApp(models.Model):
         ('aviso_final',   'Aviso final'),
         ('personalizada', 'Personalizada'),
     )
+    AMBITOS = (
+        ('cobranza_escolar', 'Cobranza escolar'),
+        ('cantina_libreria', 'Cantina y librería'),
+    )
+    AREAS_CXC = (
+        ('todas', 'Cantina y librería'),
+        ('cantina', 'Solo cantina'),
+        ('libreria', 'Solo librería'),
+    )
 
     nombre         = models.CharField(max_length=100)
     tipo           = models.CharField(max_length=20, choices=TIPOS, default='personalizada')
@@ -209,6 +219,8 @@ class PlantillaWhatsApp(models.Model):
         help_text='Texto plano con tokens {{grupo.campo}}. Máximo recomendado ~1000 caracteres.')
     predeterminada = models.BooleanField(default=False)
     activa         = models.BooleanField(default=True)
+    ambito         = models.CharField(max_length=24, choices=AMBITOS, default='cobranza_escolar', db_index=True)
+    area_cxc       = models.CharField(max_length=10, choices=AREAS_CXC, default='todas')
 
     # ── Modo B (opcional) ──────────────────────────────────────────────────
     nombre_plantilla_meta = models.CharField(max_length=100, blank=True, default='')
@@ -228,7 +240,9 @@ class PlantillaWhatsApp(models.Model):
 
     def save(self, *args, **kwargs):
         if self.predeterminada:
-            PlantillaWhatsApp.objects.exclude(pk=self.pk).update(predeterminada=False)
+            PlantillaWhatsApp.objects.filter(
+                ambito=self.ambito, area_cxc=self.area_cxc,
+            ).exclude(pk=self.pk).update(predeterminada=False)
         super().save(*args, **kwargs)
 
 

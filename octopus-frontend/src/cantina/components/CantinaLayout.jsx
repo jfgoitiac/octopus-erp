@@ -1,6 +1,6 @@
 import { useContext, useEffect, useState } from 'react';
 import { Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom';
-import { LogOut, ShoppingCart, Package, CreditCard, Wallet, BarChart3, UserX, HandCoins, ShieldCheck } from 'lucide-react';
+import { LogOut, ShoppingCart, Package, CreditCard, Wallet, BarChart3, UserX, HandCoins, ShieldCheck, MessageSquareText } from 'lucide-react';
 import { AuthContext } from '../../context/AuthContext';
 import { nombreUsuario } from '../../utils/nombreUsuario';
 import { getAperturaCajaActual } from '../../api/cantina.service';
@@ -25,6 +25,7 @@ const NAV_ITEMS = [
   { name: 'Cierre de caja', path: '/cantina/cierre',  icon: Wallet, disabled: false, roles: ROLES_CANTINA },
   { name: 'Reportes',   path: '/cantina/reportes',    icon: BarChart3, disabled: false, roles: ROLES_CANTINA },
   { name: 'Cuentas por cobrar', path: '/cantina/cuentas', icon: HandCoins, disabled: false, roles: ROLES_CANTINA },
+  { name: 'Recordatorios', path: '/cantina/recordatorios', icon: MessageSquareText, disabled: false, roles: ['administrador', 'director'] },
   { name: 'Morosos',    path: '/cantina/morosos',     icon: UserX, disabled: false, roles: ROLES_CANTINA },
   // Auditoría: exclusiva del Director. Vive en el panel administrativo
   // (/auditoria-cantina); este acceso directo lleva allá.
