@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { toast } from 'react-toastify';
+import { AuthContext } from '../../context/AuthContext';
 import LotesBoletines from './LotesBoletines';
 import * as boletinesService from '../../api/boletines.service';
 import * as academicoService from '../../api/academico.service';
@@ -23,6 +24,11 @@ vi.mock('../../api/boletines.service', () => ({
   getLoteBoletinDetalle: vi.fn(),
   updateLoteBoletinEstudiantes: vi.fn(),
   getLoteBoletinDatosPdf: vi.fn(),
+  aprobarLoteBoletin: vi.fn(),
+  publicarLoteBoletin: vi.fn(),
+  reabrirLoteBoletin: vi.fn(),
+  getVersionesLoteBoletin: vi.fn(),
+  registrarDescargaInternaLote: vi.fn(),
 }));
 
 vi.mock('../../api/academico.service', () => ({
@@ -181,11 +187,13 @@ const DATOS_PDF_MOCK = {
   ],
 };
 
-const renderPage = () =>
+const renderPage = (user = { username: 'dir', rol: 'director', nombre: 'María Pérez' }) =>
   render(
-    <MemoryRouter>
-      <LotesBoletines />
-    </MemoryRouter>,
+    <AuthContext.Provider value={{ user, isAuthenticated: true, loading: false }}>
+      <MemoryRouter>
+        <LotesBoletines />
+      </MemoryRouter>
+    </AuthContext.Provider>,
   );
 
 describe('LotesBoletines', () => {
@@ -208,6 +216,10 @@ describe('LotesBoletines', () => {
     boletinesService.createLoteBoletin.mockResolvedValue({ data: LOTE_DETALLE_MOCK });
     boletinesService.getLoteBoletinDetalle.mockResolvedValue({ data: LOTE_DETALLE_MOCK });
     boletinesService.getLoteBoletinDatosPdf.mockResolvedValue({ data: DATOS_PDF_MOCK });
+    boletinesService.getVersionesLoteBoletin.mockResolvedValue({
+      data: { lote_id: 50, estado: 'incompleto', version_actual: 0, versiones: [], auditoria: [] },
+    });
+    boletinesService.registrarDescargaInternaLote.mockResolvedValue({ data: { ok: true } });
   });
 
   afterEach(() => {
@@ -351,6 +363,257 @@ describe('LotesBoletines', () => {
     // Descargar PDF
     fireEvent.click(screen.getByRole('button', { name: /descargar pdf del lote/i }));
     expect(spyPdf).toHaveBeenCalledWith(DATOS_PDF_MOCK, { descargar: true });
+    expect(boletinesService.registrarDescargaInternaLote).toHaveBeenCalledWith(50, {
+      version: 1,
+      origen: 'vista_previa',
+    });
     spyPdf.mockRestore();
+  });
+
+  // --- Pruebas Fase 4 ---
+
+  it('Secretaría y Coordinador NO ven botones de Aprobar, Publicar ni Reabrir, pero SÍ ven Versiones y pueden descargar PDF interno', async () => {
+    const spyPdf = vi.spyOn(boletinPdfUtils, 'generarLoteBoletinesPDF').mockReturnValue({});
+    const loteListo = {
+      ...LOTE_DETALLE_MOCK,
+      estado: 'listo',
+      version_actual: 0,
+      checklist: { ...LOTE_DETALLE_MOCK.checklist, listo_para_boletin: true },
+    };
+    boletinesService.createLoteBoletin.mockResolvedValue({ data: loteListo });
+
+    renderPage({ username: 'sec1', rol: 'secretaria', nombre: 'Ana Secretaría' });
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /crear o abrir lote/i })).not.toBeDisabled();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /crear o abrir lote/i }));
+    await screen.findByText('Mateo Silva');
+
+    // No deben existir botones de ciclo de vida
+    expect(screen.queryByRole('button', { name: /aprobar lote/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /publicar para representantes/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /reabrir lote/i })).not.toBeInTheDocument();
+    expect(screen.getByText(/aprobación, publicación y reapertura exclusivas de dirección/i)).toBeInTheDocument();
+
+    // Sí puede abrir pestaña Versiones y auditoría
+    const tabVersiones = screen.getByRole('tab', { name: /versiones y auditoría/i });
+    expect(tabVersiones).toBeInTheDocument();
+    fireEvent.click(tabVersiones);
+    await waitFor(() => {
+      expect(boletinesService.getVersionesLoteBoletin).toHaveBeenCalledWith(50, expect.any(AbortSignal));
+    });
+
+    // Sí puede ir a Vista previa y descargar PDF interno
+    fireEvent.click(screen.getByRole('tab', { name: /vista previa y pdf/i }));
+    await screen.findByText('17.25');
+    fireEvent.click(screen.getByRole('button', { name: /descargar pdf del lote/i }));
+    expect(spyPdf).toHaveBeenCalledWith(DATOS_PDF_MOCK, { descargar: true });
+    expect(boletinesService.registrarDescargaInternaLote).toHaveBeenCalled();
+    spyPdf.mockRestore();
+  });
+
+  it('Director puede Aprobar, Publicar y Reabrir lote con modales de confirmación explícita y bloqueo de edición', async () => {
+    const loteListo = {
+      ...LOTE_DETALLE_MOCK,
+      estado: 'listo',
+      version_actual: 0,
+      checklist: { ...LOTE_DETALLE_MOCK.checklist, listo_para_boletin: true },
+    };
+    const loteAprobado = {
+      ...loteListo,
+      estado: 'aprobado',
+      version_actual: 1,
+    };
+    const lotePublicado = {
+      ...loteAprobado,
+      estado: 'publicado',
+    };
+    const loteReabierto = {
+      ...loteListo,
+      estado: 'reabierto',
+      version_actual: 1,
+    };
+
+    boletinesService.createLoteBoletin.mockResolvedValue({ data: loteListo });
+    boletinesService.aprobarLoteBoletin.mockResolvedValue({ data: loteAprobado });
+    boletinesService.publicarLoteBoletin.mockResolvedValue({ data: lotePublicado });
+    boletinesService.reabrirLoteBoletin.mockResolvedValue({ data: loteReabierto });
+
+    renderPage({ username: 'dir1', rol: 'director', nombre: 'Carlos Director' });
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /crear o abrir lote/i })).not.toBeDisabled();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /crear o abrir lote/i }));
+    await screen.findByText('Mateo Silva');
+
+    // 1. Aprobar lote
+    fireEvent.click(screen.getByRole('button', { name: /aprobar lote/i }));
+    const dialogAprobar = await screen.findByRole('dialog');
+    expect(within(dialogAprobar).getByText(/snapshot inmutable \(versión v1\)/i)).toBeInTheDocument();
+    expect(within(dialogAprobar).getByText(/bloqueará la edición/i)).toBeInTheDocument();
+    fireEvent.click(within(dialogAprobar).getByRole('button', { name: /confirmar aprobación/i }));
+
+    await waitFor(() => {
+      expect(boletinesService.aprobarLoteBoletin).toHaveBeenCalledWith(50);
+    });
+
+    // En estado aprobado se bloquea edición de estudiantes
+    expect(await screen.findByText(/este lote está congelado en estado/i)).toBeInTheDocument();
+    const botonesExcluir = screen.getAllByRole('button', { name: /^excluir$/i });
+    botonesExcluir.forEach((btn) => expect(btn).toBeDisabled());
+
+    // 2. Publicar para representantes
+    fireEvent.click(screen.getByRole('button', { name: /publicar para representantes/i }));
+    const dialogPublicar = await screen.findByRole('dialog');
+    expect(
+      within(dialogPublicar).getByText(/representantes vinculados podrán ver y descargar el boletín inmediatamente/i),
+    ).toBeInTheDocument();
+    fireEvent.click(within(dialogPublicar).getByRole('button', { name: /confirmar publicación/i }));
+
+    await waitFor(() => {
+      expect(boletinesService.publicarLoteBoletin).toHaveBeenCalledWith(50);
+    });
+
+    // 3. Reabrir lote (exige motivo >= 5 chars y advierte suspensión inmediata)
+    fireEvent.click(await screen.findByRole('button', { name: /reabrir lote/i }));
+    const dialogReabrir = await screen.findByRole('dialog');
+    expect(
+      within(dialogReabrir).getByText(/suspenderá de inmediato el acceso y descarga de los representantes/i),
+    ).toBeInTheDocument();
+    const btnConfirmarReabrir = within(dialogReabrir).getByRole('button', { name: /confirmar reapertura/i });
+    expect(btnConfirmarReabrir).toBeDisabled();
+
+    fireEvent.change(within(dialogReabrir).getByLabelText(/motivo de reapertura/i), {
+      target: { value: 'Corrección de nota en Física' },
+    });
+    expect(btnConfirmarReabrir).not.toBeDisabled();
+    fireEvent.click(btnConfirmarReabrir);
+
+    await waitFor(() => {
+      expect(boletinesService.reabrirLoteBoletin).toHaveBeenCalledWith(50, 'Corrección de nota en Física');
+    });
+  });
+
+  it('muestra historial de versiones y bitácora de auditoría y permite descargar PDF de una versión histórica', async () => {
+    const spyPdf = vi.spyOn(boletinPdfUtils, 'generarLoteBoletinesPDF').mockReturnValue({});
+    boletinesService.getVersionesLoteBoletin.mockResolvedValue({
+      data: {
+        lote_id: 50,
+        estado: 'publicado',
+        version_actual: 2,
+        versiones: [
+          {
+            id: 202,
+            numero_version: 2,
+            publicada: true,
+            aprobado_por_nombre: 'Carlos Director',
+            aprobado_en: '2026-12-04T16:00:00-04:00',
+            publicada_por_nombre: 'Carlos Director',
+            publicada_en: '2026-12-04T16:10:00-04:00',
+            suspendida_por_nombre: null,
+            suspendida_en: null,
+            motivo_reapertura: '',
+            total_estudiantes: 2,
+          },
+          {
+            id: 201,
+            numero_version: 1,
+            publicada: false,
+            aprobado_por_nombre: 'Carlos Director',
+            aprobado_en: '2026-12-03T10:00:00-04:00',
+            publicada_por_nombre: 'Carlos Director',
+            publicada_en: '2026-12-03T10:05:00-04:00',
+            suspendida_por_nombre: 'Carlos Director',
+            suspendida_en: '2026-12-04T14:00:00-04:00',
+            motivo_reapertura: 'Ajuste en observación del profesor guía',
+            total_estudiantes: 2,
+          },
+        ],
+        auditoria: [
+          {
+            id: 1,
+            accion: 'publicacion',
+            usuario_nombre: 'Carlos Director',
+            motivo: '',
+            version_numero: 2,
+            detalle: {},
+            creado_en: '2026-12-04T16:10:00-04:00',
+          },
+          {
+            id: 2,
+            accion: 'reapertura',
+            usuario_nombre: 'Carlos Director',
+            motivo: 'Ajuste en observación del profesor guía',
+            version_numero: 1,
+            detalle: {},
+            creado_en: '2026-12-04T14:00:00-04:00',
+          },
+        ],
+      },
+    });
+
+    renderPage({ username: 'coord', rol: 'coordinador', nombre: 'Luis Coordinador' });
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /crear o abrir lote/i })).not.toBeDisabled();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /crear o abrir lote/i }));
+    await screen.findByText('Mateo Silva');
+
+    fireEvent.click(screen.getByRole('tab', { name: /versiones y auditoría/i }));
+
+    expect((await screen.findAllByText('v2')).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('v1').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('Publicada')).toBeInTheDocument();
+    expect(screen.getByText('Suspendida')).toBeInTheDocument();
+    expect(screen.getAllByText(/ajuste en observación del profesor guía/i).length).toBeGreaterThanOrEqual(1);
+
+    // Descargar versión histórica v1
+    fireEvent.click(screen.getByRole('button', { name: /descargar pdf versión v1/i }));
+    await waitFor(() => {
+      expect(boletinesService.getLoteBoletinDatosPdf).toHaveBeenCalledWith(50, { version: 1 });
+    });
+    expect(spyPdf).toHaveBeenCalledWith(DATOS_PDF_MOCK, { descargar: true });
+    expect(boletinesService.registrarDescargaInternaLote).toHaveBeenCalledWith(50, {
+      version: 1,
+      origen: 'historial_versiones',
+    });
+    spyPdf.mockRestore();
+  });
+
+  it('filtra la lista de lotes existentes por estado', async () => {
+    boletinesService.getLotesBoletin.mockResolvedValue({
+      data: {
+        lotes: [
+          {
+            id: 50,
+            grado_nombre: '3er Año A',
+            lapso_nombre: '1er Lapso',
+            periodo_nombre: '2026-2027',
+            estado: 'publicado',
+            incluidos_count: 25,
+            total_estudiantes: 25,
+          },
+          {
+            id: 51,
+            grado_nombre: '4to Año B',
+            lapso_nombre: '1er Lapso',
+            periodo_nombre: '2026-2027',
+            estado: 'incompleto',
+            incluidos_count: 20,
+            total_estudiantes: 22,
+          },
+        ],
+      },
+    });
+
+    renderPage();
+    expect(await screen.findByRole('button', { name: /3er año a/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /4to año b/i })).toBeInTheDocument();
+
+    const filtros = screen.getByRole('group', { name: /filtrar lotes por estado/i });
+    fireEvent.click(within(filtros).getByRole('button', { name: /^publicado$/i }));
+
+    expect(screen.getByRole('button', { name: /3er año a/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /4to año b/i })).not.toBeInTheDocument();
   });
 });

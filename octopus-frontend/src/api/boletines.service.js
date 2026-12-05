@@ -121,8 +121,36 @@ export const updateLoteBoletinEstudiantes = (loteId, cambios) =>
     cambios,
   });
 
-export const getLoteBoletinDatosPdf = (loteId, signal) =>
-  apiClient.get(
-    `academico/boletines/lotes/${loteId}/datos-pdf/`,
+export const getLoteBoletinDatosPdf = (loteId, opcionesOSignal, maybeSignal) => {
+  const esSignal =
+    opcionesOSignal &&
+    ((typeof AbortSignal !== 'undefined' && opcionesOSignal instanceof AbortSignal) ||
+      typeof opcionesOSignal.aborted === 'boolean');
+  const opciones = esSignal ? {} : opcionesOSignal || {};
+  const signal = esSignal ? opcionesOSignal : maybeSignal;
+  return apiClient.get(
+    conQuery(`academico/boletines/lotes/${loteId}/datos-pdf/`, {
+      version: opciones.version,
+    }),
     signal ? { signal } : undefined,
   );
+};
+
+// Fase 4 — Ciclo de vida editorial (exclusivo Director), historial de versiones y auditoría
+export const aprobarLoteBoletin = (loteId) =>
+  apiClient.post(`academico/boletines/lotes/${loteId}/aprobar/`);
+
+export const publicarLoteBoletin = (loteId) =>
+  apiClient.post(`academico/boletines/lotes/${loteId}/publicar/`);
+
+export const reabrirLoteBoletin = (loteId, motivo) =>
+  apiClient.post(`academico/boletines/lotes/${loteId}/reabrir/`, { motivo });
+
+export const getVersionesLoteBoletin = (loteId, signal) =>
+  apiClient.get(
+    `academico/boletines/lotes/${loteId}/versiones/`,
+    signal ? { signal } : undefined,
+  );
+
+export const registrarDescargaInternaLote = (loteId, payload = {}) =>
+  apiClient.post(`academico/boletines/lotes/${loteId}/registrar-descarga/`, payload);

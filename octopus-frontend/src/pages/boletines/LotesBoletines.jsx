@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { format, isValid, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -10,29 +10,42 @@ import {
   Eye,
   FileStack,
   FolderOpen,
+  Globe,
+  History,
+  Info,
   Loader2,
+  Lock,
   Plus,
   RefreshCw,
+  RotateCcw,
   Search,
   Settings,
+  ShieldCheck,
   UserCheck,
   UserMinus,
   Users,
 } from 'lucide-react';
 import { toast } from 'react-toastify';
+import { AuthContext } from '../../context/AuthContext';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Card } from '../../components/ui/Card';
 import { TablaScroll } from '../../components/ui/TablaScroll';
 import { PeriodoEscolarSelect } from '../../components/academico/PeriodoEscolarSelect';
 import { ModalExclusionEstudiante } from '../../components/boletines/ModalExclusionEstudiante';
+import { ModalCicloVidaLote } from '../../components/boletines/ModalCicloVidaLote';
+import { HistorialVersionesPanel } from '../../components/boletines/HistorialVersionesPanel';
 import { VistaPreviaBoletin } from '../../components/boletines/VistaPreviaBoletin';
 import { useContextoAcademico } from '../../hooks/useContextoAcademico';
 import { getGradosSecciones, getLapsos } from '../../api/academico.service';
 import {
+  aprobarLoteBoletin,
   createLoteBoletin,
   getLoteBoletinDatosPdf,
   getLoteBoletinDetalle,
   getLotesBoletin,
+  publicarLoteBoletin,
+  reabrirLoteBoletin,
+  registrarDescargaInternaLote,
   updateLoteBoletinEstudiantes,
 } from '../../api/boletines.service';
 import { generarLoteBoletinesPDF } from '../../utils/boletinPdf';
@@ -43,6 +56,16 @@ const PASOS_LOTE = [
   { id: 'estudiantes', label: 'Estudiantes', icon: Users },
   { id: 'checklist', label: 'Validación / Checklist', icon: ClipboardCheck },
   { id: 'preview', label: 'Vista previa y PDF', icon: Eye },
+  { id: 'versiones', label: 'Versiones y auditoría', icon: History },
+];
+
+const FILTROS_ESTADO = [
+  { id: '', label: 'Todos' },
+  { id: 'incompleto', label: 'Incompleto' },
+  { id: 'listo', label: 'Listo' },
+  { id: 'aprobado', label: 'Aprobado' },
+  { id: 'publicado', label: 'Publicado' },
+  { id: 'reabierto', label: 'Reabierto' },
 ];
 
 const BADGE_ESTADO = {
@@ -92,6 +115,11 @@ const BadgeEstadoLote = ({ estado }) => {
 };
 
 export default function LotesBoletines() {
+  const auth = useContext(AuthContext);
+  const user = auth?.user;
+  const esDirector =
+    (user?.rol || '').toLowerCase().trim() === 'director' || Boolean(user?.is_superuser);
+
   const { sedeId, periodos, periodoId, setPeriodoId, loadingPeriodos } = useContextoAcademico();
 
   // Catálogos de selección
@@ -105,6 +133,7 @@ export default function LotesBoletines() {
 
   // Lista de lotes del período
   const [lotes, setLotes] = useState([]);
+  const [filtroEstado, setFiltroEstado] = useState('');
   const [loadingLotes, setLoadingLotes] = useState(false);
   const [creandoLote, setCreandoLote] = useState(false);
 
@@ -112,6 +141,11 @@ export default function LotesBoletines() {
   const [loteActivo, setLoteActivo] = useState(null);
   const [loadingDetalle, setLoadingDetalle] = useState(false);
   const [pasoActivo, setPasoActivo] = useState('estudiantes');
+
+  // Ciclo de vida editorial (exclusivo Director) e historial
+  const [accionCicloVida, setAccionCicloVida] = useState(null);
+  const [procesandoCicloVida, setProcesandoCicloVida] = useState(false);
+  const [versionesRefreshKey, setVersionesRefreshKey] = useState(0);
 
   // Gestión de estudiantes del lote
   const [busquedaEstudiante, setBusquedaEstudiante] = useState('');
@@ -365,6 +399,14 @@ export default function LotesBoletines() {
     setDescargandoPdf(true);
     try {
       generarLoteBoletinesPDF(datos, { descargar: true });
+      if (loteActivo?.id) {
+        Promise.resolve(
+          registrarDescargaInternaLote(loteActivo.id, {
+            version: loteActivo.version_actual || null,
+            origen: 'vista_previa',
+          }),
+        ).catch(() => {});
+      }
       toast.success(`PDF generado con ${datos.estudiantes.length} boletín(es).`);
     } catch {
       toast.error('No se pudo generar el archivo PDF del lote.');
@@ -372,6 +414,49 @@ export default function LotesBoletines() {
       setDescargandoPdf(false);
     }
   };
+
+  // Acciones de ciclo de vida editorial (exclusivo Director)
+  const handleConfirmarCicloVida = async (accion, motivo = '') => {
+    if (!loteActivo?.id || !esDirector) return false;
+    setProcesandoCicloVida(true);
+    try {
+      let res;
+      let mensaje = '';
+      if (accion === 'aprobar') {
+        res = await aprobarLoteBoletin(loteActivo.id);
+        mensaje = 'Lote aprobado y snapshot inmutable generado correctamente.';
+      } else if (accion === 'publicar') {
+        res = await publicarLoteBoletin(loteActivo.id);
+        mensaje = 'Boletines publicados para los representantes.';
+      } else if (accion === 'reabrir') {
+        res = await reabrirLoteBoletin(loteActivo.id, motivo);
+        mensaje = 'Lote reabierto. La publicación para representantes fue suspendida.';
+      } else {
+        return false;
+      }
+
+      const data = res?.data;
+      if (data) {
+        setLoteActivo((prev) => (Array.isArray(data.estudiantes) ? data : { ...prev, ...data }));
+      }
+      setDatosPdf(null);
+      setVersionesRefreshKey((k) => k + 1);
+      toast.success(mensaje);
+      cargarLotes();
+      return true;
+    } catch (error) {
+      toast.error(extraerMensajeError(error, 'No se pudo completar la acción sobre el lote.'));
+      return false;
+    } finally {
+      setProcesandoCicloVida(false);
+    }
+  };
+
+  // Lotes filtrados por estado
+  const lotesFiltrados = useMemo(() => {
+    if (!filtroEstado) return lotes;
+    return lotes.filter((item) => item.estado === filtroEstado);
+  }, [lotes, filtroEstado]);
 
   // Estudiantes filtrados por búsqueda
   const estudiantesFiltrados = useMemo(() => {
@@ -389,6 +474,16 @@ export default function LotesBoletines() {
   const checklist = loteActivo?.checklist || null;
   const faltantesNotas = checklist?.notas?.faltantes || [];
   const faltantesObs = checklist?.observaciones?.faltantes || [];
+
+  const loteCongelado =
+    loteActivo?.estado === 'aprobado' || loteActivo?.estado === 'publicado';
+  const puedeAprobar =
+    loteActivo?.estado === 'listo' ||
+    (loteActivo?.estado === 'reabierto' && Boolean(checklist?.listo_para_boletin));
+  const puedePublicar = loteActivo?.estado === 'aprobado';
+  const puedeReabrir =
+    loteActivo?.estado === 'aprobado' || loteActivo?.estado === 'publicado';
+  const bloqueadoParaAprobar = Boolean(loteActivo) && !loteCongelado && !puedeAprobar;
 
   return (
     <div className="animate-fadeIn pb-20 space-y-5">
@@ -515,21 +610,66 @@ export default function LotesBoletines() {
 
         {/* Lista de lotes existentes del período */}
         <div className="mt-5 pt-4" style={{ borderTop: '0.5px solid var(--border)' }}>
-          <div className="flex items-center justify-between gap-2 mb-3">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between mb-3">
             <h3 className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--ash)' }}>
-              Lotes existentes del período ({lotes.length})
+              Lotes existentes del período ({lotesFiltrados.length}
+              {filtroEstado ? ` de ${lotes.length}` : ''})
             </h3>
             <button
               type="button"
               onClick={() => cargarLotes()}
               disabled={loadingLotes}
-              className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded-lg"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded-lg"
               style={{ color: 'var(--pb)', background: 'var(--surface)' }}
             >
               <RefreshCw size={13} className={loadingLotes ? 'animate-spin' : ''} aria-hidden="true" />
               Actualizar
             </button>
           </div>
+
+          {/* Filtro de estado */}
+          {lotes.length > 0 && (
+            <div
+              role="group"
+              aria-label="Filtrar lotes por estado"
+              className="flex flex-wrap items-center gap-1.5 mb-3"
+            >
+              {FILTROS_ESTADO.map((f) => {
+                const activo = filtroEstado === f.id;
+                const badgeCfg = f.id ? BADGE_ESTADO[f.id] : null;
+                return (
+                  <button
+                    key={f.id || 'todos'}
+                    type="button"
+                    aria-pressed={activo}
+                    onClick={() => setFiltroEstado(f.id)}
+                    className="px-3 py-1.5 rounded-full text-xs font-semibold transition-all"
+                    style={
+                      activo
+                        ? {
+                            background: 'var(--pb)',
+                            color: '#fff',
+                            border: '1px solid var(--pb)',
+                          }
+                        : badgeCfg
+                          ? {
+                              background: badgeCfg.bg,
+                              color: badgeCfg.color,
+                              border: `1px solid ${badgeCfg.border}`,
+                            }
+                          : {
+                              background: 'var(--surface)',
+                              color: 'var(--jet-mid)',
+                              border: '1px solid var(--border)',
+                            }
+                    }
+                  >
+                    {f.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           {loadingLotes ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 animate-pulse">
@@ -541,9 +681,13 @@ export default function LotesBoletines() {
             <p className="text-sm py-2" style={{ color: 'var(--ash)' }}>
               Aún no hay lotes creados para este período escolar. Selecciona un lapso y sección para crear el primero.
             </p>
+          ) : lotesFiltrados.length === 0 ? (
+            <p className="text-sm py-2" style={{ color: 'var(--ash)' }}>
+              No hay lotes con el estado seleccionado en este período.
+            </p>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {lotes.map((item) => {
+              {lotesFiltrados.map((item) => {
                 const seleccionado = loteActivo?.id === item.id;
                 return (
                   <button
@@ -596,56 +740,145 @@ export default function LotesBoletines() {
 
       {!loadingDetalle && loteActivo && (
         <div className="space-y-4">
-          {/* Cabecera resumen del lote activo + selector de pasos */}
+          {/* Cabecera resumen del lote activo + selector de pasos + acciones editoriales */}
           <Card>
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-base sm:text-lg font-bold" style={{ color: 'var(--jet)' }}>
-                    {loteActivo.grado_nombre} — {loteActivo.lapso_nombre}
-                  </h2>
-                  <BadgeEstadoLote estado={loteActivo.estado} />
+            <div className="flex flex-col gap-3">
+              <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-base sm:text-lg font-bold" style={{ color: 'var(--jet)' }}>
+                      {loteActivo.grado_nombre} — {loteActivo.lapso_nombre}
+                    </h2>
+                    <BadgeEstadoLote estado={loteActivo.estado} />
+                    {Number(loteActivo.version_actual || 0) > 0 && (
+                      <span
+                        className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold tabular-nums"
+                        style={{ background: '#eff6ff', color: '#1e40af', border: '1px solid #bfdbfe' }}
+                      >
+                        v{loteActivo.version_actual}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--ash)' }}>
+                    Período {loteActivo.periodo_nombre} ·{' '}
+                    <strong>
+                      {loteActivo.incluidos_count} de {loteActivo.total_estudiantes} incluidos
+                    </strong>
+                    {loteActivo.excluidos_count > 0 && ` · ${loteActivo.excluidos_count} excluido(s)`}
+                  </p>
                 </div>
-                <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--ash)' }}>
-                  Período {loteActivo.periodo_nombre} ·{' '}
-                  <strong>
-                    {loteActivo.incluidos_count} de {loteActivo.total_estudiantes} incluidos
-                  </strong>
-                  {loteActivo.excluidos_count > 0 && ` · ${loteActivo.excluidos_count} excluido(s)`}
-                </p>
+
+                <div
+                  role="tablist"
+                  aria-label="Pasos del lote de boletines"
+                  className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 w-full lg:w-auto"
+                >
+                  {PASOS_LOTE.map((paso) => {
+                    const Icon = paso.icon;
+                    const activo = pasoActivo === paso.id;
+                    return (
+                      <button
+                        key={paso.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={activo}
+                        onClick={() => setPasoActivo(paso.id)}
+                        className="min-h-[44px] inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium transition-all"
+                        style={
+                          activo
+                            ? { background: 'var(--pb)', color: '#fff' }
+                            : {
+                                background: 'var(--surface)',
+                                color: 'var(--jet-mid)',
+                                border: '1px solid var(--border)',
+                              }
+                        }
+                      >
+                        <Icon size={15} aria-hidden="true" />
+                        <span>{paso.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
+              {/* Barra de acciones editoriales (exclusiva Dirección) */}
               <div
-                role="tablist"
-                aria-label="Pasos del lote de boletines"
-                className="grid grid-cols-1 sm:grid-cols-3 gap-2 w-full sm:w-auto"
+                className="pt-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"
+                style={{ borderTop: '0.5px solid var(--border)' }}
               >
-                {PASOS_LOTE.map((paso) => {
-                  const Icon = paso.icon;
-                  const activo = pasoActivo === paso.id;
-                  return (
-                    <button
-                      key={paso.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={activo}
-                      onClick={() => setPasoActivo(paso.id)}
-                      className="min-h-[44px] inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition-all"
-                      style={
-                        activo
-                          ? { background: 'var(--pb)', color: '#fff' }
-                          : {
-                              background: 'var(--surface)',
-                              color: 'var(--jet-mid)',
-                              border: '1px solid var(--border)',
-                            }
-                      }
-                    >
-                      <Icon size={15} aria-hidden="true" />
-                      <span>{paso.label}</span>
-                    </button>
-                  );
-                })}
+                {esDirector ? (
+                  <>
+                    <div className="text-xs" style={{ color: 'var(--jet-mid)' }}>
+                      {bloqueadoParaAprobar ? (
+                        <span className="inline-flex items-start gap-1.5" style={{ color: '#991b1b' }}>
+                          <AlertCircle size={15} className="shrink-0 mt-0.5" aria-hidden="true" />
+                          <span>
+                            El lote está incompleto y no puede aprobarse hasta completar calificaciones y observaciones (o autorizar excepciones N/E).
+                          </span>
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5" style={{ color: 'var(--ash)' }}>
+                          <ShieldCheck size={15} aria-hidden="true" />
+                          Acciones editoriales de Dirección
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-2">
+                      {puedeAprobar && (
+                        <button
+                          type="button"
+                          onClick={() => setAccionCicloVida('aprobar')}
+                          disabled={procesandoCicloVida}
+                          className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-medium text-white transition-all disabled:opacity-50"
+                          style={{ background: 'var(--pb)' }}
+                        >
+                          <ShieldCheck size={16} aria-hidden="true" />
+                          Aprobar lote
+                        </button>
+                      )}
+
+                      {puedePublicar && (
+                        <button
+                          type="button"
+                          onClick={() => setAccionCicloVida('publicar')}
+                          disabled={procesandoCicloVida}
+                          className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-medium text-white transition-all disabled:opacity-50"
+                          style={{ background: '#15803d' }}
+                        >
+                          <Globe size={16} aria-hidden="true" />
+                          Publicar para representantes
+                        </button>
+                      )}
+
+                      {puedeReabrir && (
+                        <button
+                          type="button"
+                          onClick={() => setAccionCicloVida('reabrir')}
+                          disabled={procesandoCicloVida}
+                          className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-50"
+                          style={{
+                            background: '#fff',
+                            border: '1px solid #fecaca',
+                            color: '#b91c1c',
+                          }}
+                        >
+                          <RotateCcw size={16} aria-hidden="true" />
+                          Reabrir lote
+                        </button>
+                      )}
+                    </div>
+                  </>
+                ) : (
+                  <p
+                    className="inline-flex items-center gap-1.5 text-xs"
+                    style={{ color: 'var(--ash)' }}
+                  >
+                    <Info size={14} className="shrink-0" aria-hidden="true" />
+                    Aprobación, publicación y reapertura exclusivas de Dirección. Puedes revisar el checklist, previsualizar y descargar PDF internos.
+                  </p>
+                )}
               </div>
             </div>
           </Card>
@@ -653,6 +886,24 @@ export default function LotesBoletines() {
           {/* Paso 2: Estudiantes del lote */}
           {pasoActivo === 'estudiantes' && (
             <Card>
+              {loteCongelado && (
+                <div
+                  className="mb-4 rounded-xl p-3.5 flex items-start gap-2.5 text-xs sm:text-sm"
+                  style={{
+                    background: '#eff6ff',
+                    border: '1px solid #bfdbfe',
+                    color: '#1e40af',
+                  }}
+                >
+                  <Lock size={17} className="shrink-0 mt-0.5" aria-hidden="true" />
+                  <p>
+                    Este lote está congelado en estado{' '}
+                    <strong>{loteActivo.estado === 'publicado' ? 'Publicado' : 'Aprobado'}</strong>.{' '}
+                    Requiere reapertura por Dirección para modificar los estudiantes incluidos.
+                  </p>
+                </div>
+              )}
+
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-4">
                 <div className="relative flex-1 sm:max-w-md">
                   <label htmlFor="buscar-estudiante-lote" className="sr-only">
@@ -683,7 +934,7 @@ export default function LotesBoletines() {
                     <button
                       type="button"
                       onClick={handleIncluirTodos}
-                      disabled={actualizandoEstudiantes}
+                      disabled={actualizandoEstudiantes || loteCongelado}
                       className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-50"
                       style={{
                         background: 'var(--surface)',
@@ -744,16 +995,17 @@ export default function LotesBoletines() {
                             <input
                               type="checkbox"
                               checked={Boolean(est.incluido)}
-                              disabled={actualizandoEstudiantes}
+                              disabled={actualizandoEstudiantes || loteCongelado}
                               aria-label={`${est.incluido ? 'Excluir' : 'Incluir'} a ${est.alumno_nombre}`}
                               onChange={() => {
+                                if (loteCongelado) return;
                                 if (est.incluido) {
                                   setEstudianteAExcluir(est);
                                 } else {
                                   handleReincluirEstudiante(est);
                                 }
                               }}
-                              className="w-4 h-4 accent-[var(--pb)] cursor-pointer"
+                              className="w-4 h-4 accent-[var(--pb)] cursor-pointer disabled:cursor-not-allowed"
                             />
                           </td>
                           <td className="px-3 py-3 font-medium" style={{ color: 'var(--jet)' }}>
@@ -799,7 +1051,7 @@ export default function LotesBoletines() {
                               <button
                                 type="button"
                                 onClick={() => setEstudianteAExcluir(est)}
-                                disabled={actualizandoEstudiantes}
+                                disabled={actualizandoEstudiantes || loteCongelado}
                                 className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors disabled:opacity-50"
                                 style={{
                                   background: '#fff',
@@ -814,7 +1066,7 @@ export default function LotesBoletines() {
                               <button
                                 type="button"
                                 onClick={() => handleReincluirEstudiante(est)}
-                                disabled={actualizandoEstudiantes}
+                                disabled={actualizandoEstudiantes || loteCongelado}
                                 className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors disabled:opacity-50"
                                 style={{
                                   background: '#fff',
@@ -1009,6 +1261,14 @@ export default function LotesBoletines() {
               descargando={descargandoPdf}
             />
           )}
+
+          {/* Paso 5: Versiones y auditoría */}
+          {pasoActivo === 'versiones' && (
+            <HistorialVersionesPanel
+              loteId={loteActivo.id}
+              refreshKey={versionesRefreshKey}
+            />
+          )}
         </div>
       )}
 
@@ -1019,6 +1279,16 @@ export default function LotesBoletines() {
         estudiante={estudianteAExcluir}
         loading={actualizandoEstudiantes}
         onConfirmar={handleConfirmarExclusion}
+      />
+
+      {/* Modal de ciclo de vida editorial (exclusivo Director) */}
+      <ModalCicloVidaLote
+        open={Boolean(accionCicloVida)}
+        onClose={() => setAccionCicloVida(null)}
+        accion={accionCicloVida}
+        lote={loteActivo}
+        loading={procesandoCicloVida}
+        onConfirmar={handleConfirmarCicloVida}
       />
     </div>
   );
