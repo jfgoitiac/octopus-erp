@@ -61,6 +61,7 @@ const PASOS_LOTE = [
 
 const FILTROS_ESTADO = [
   { id: '', label: 'Todos' },
+  { id: 'borrador', label: 'Borrador' },
   { id: 'incompleto', label: 'Incompleto' },
   { id: 'listo', label: 'Listo' },
   { id: 'aprobado', label: 'Aprobado' },
@@ -155,6 +156,7 @@ export default function LotesBoletines() {
   // Vista previa y PDF
   const [datosPdf, setDatosPdf] = useState(null);
   const [loadingPdf, setLoadingPdf] = useState(false);
+  const [errorPdf, setErrorPdf] = useState(null);
   const [descargandoPdf, setDescargandoPdf] = useState(false);
 
   // Cargar lapsos del período
@@ -253,6 +255,7 @@ export default function LotesBoletines() {
     const controller = new AbortController();
     setLoteActivo(null);
     setDatosPdf(null);
+    setErrorPdf(null);
     cargarLotes(controller.signal);
     return () => controller.abort();
   }, [cargarLotes]);
@@ -262,6 +265,7 @@ export default function LotesBoletines() {
     if (!loteId) return;
     setLoadingDetalle(true);
     setDatosPdf(null);
+    setErrorPdf(null);
     setBusquedaEstudiante('');
     try {
       const res = await getLoteBoletinDetalle(loteId);
@@ -290,6 +294,7 @@ export default function LotesBoletines() {
       });
       setLoteActivo(res.data || null);
       setDatosPdf(null);
+      setErrorPdf(null);
       setPasoActivo('estudiantes');
       toast.success('Lote de boletines creado correctamente.');
       cargarLotes();
@@ -370,14 +375,18 @@ export default function LotesBoletines() {
   const cargarDatosPdf = useCallback(async (loteId, signal) => {
     if (!loteId) return;
     setLoadingPdf(true);
+    setErrorPdf(null);
     try {
       const res = await getLoteBoletinDatosPdf(loteId, signal);
       if (signal?.aborted) return;
       setDatosPdf(res.data || null);
+      setErrorPdf(null);
     } catch (error) {
       if (error.code !== 'ERR_CANCELED' && !signal?.aborted) {
+        const msg = extraerMensajeError(error, 'No se pudieron cargar los datos de vista previa del lote.');
         setDatosPdf(null);
-        toast.error(extraerMensajeError(error, 'No se pudieron cargar los datos de vista previa del lote.'));
+        setErrorPdf(msg);
+        toast.error(msg);
       }
     } finally {
       if (!signal?.aborted) setLoadingPdf(false);
@@ -385,11 +394,11 @@ export default function LotesBoletines() {
   }, []);
 
   useEffect(() => {
-    if (pasoActivo !== 'preview' || !loteActivo?.id || datosPdf) return undefined;
+    if (pasoActivo !== 'preview' || !loteActivo?.id || datosPdf || errorPdf) return undefined;
     const controller = new AbortController();
     cargarDatosPdf(loteActivo.id, controller.signal);
     return () => controller.abort();
-  }, [pasoActivo, loteActivo?.id, datosPdf, cargarDatosPdf]);
+  }, [pasoActivo, loteActivo?.id, datosPdf, errorPdf, cargarDatosPdf]);
 
   const handleDescargarPdf = (datos) => {
     if (!datos?.estudiantes?.length) {
@@ -1089,6 +1098,29 @@ export default function LotesBoletines() {
           )}
 
           {/* Paso 3: Validación / Checklist */}
+          {pasoActivo === 'checklist' && !checklist && (
+            <Card>
+              <div className="py-10 text-center space-y-3">
+                <ClipboardCheck size={36} className="mx-auto opacity-40" style={{ color: 'var(--ash)' }} aria-hidden="true" />
+                <p className="text-sm font-medium" style={{ color: 'var(--jet)' }}>
+                  No hay información de validación disponible para este lote.
+                </p>
+                <p className="text-xs" style={{ color: 'var(--ash)' }}>
+                  Recarga el detalle del lote para calcular el estado de calificaciones y observaciones.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => abrirLote(loteActivo.id)}
+                  className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-medium text-white"
+                  style={{ background: 'var(--pb)' }}
+                >
+                  <RefreshCw size={15} aria-hidden="true" />
+                  Recargar checklist
+                </button>
+              </div>
+            </Card>
+          )}
+
           {pasoActivo === 'checklist' && checklist && (
             <div className="space-y-4">
               {/* Banner de estado global del checklist */}
@@ -1120,7 +1152,7 @@ export default function LotesBoletines() {
                   </div>
                 </div>
                 <Link
-                  to="/boletines/configuracion"
+                  to={`/boletines/configuracion?tab=excepciones&grado_id=${loteActivo.grado_id}&lapso_id=${loteActivo.lapso_id}`}
                   className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium shrink-0"
                   style={{
                     background: '#fff',
@@ -1181,7 +1213,7 @@ export default function LotesBoletines() {
                       Calificaciones faltantes ({faltantesNotas.length})
                     </h3>
                     <Link
-                      to="/boletines/configuracion"
+                      to={`/boletines/configuracion?tab=excepciones&grado_id=${loteActivo.grado_id}&lapso_id=${loteActivo.lapso_id}`}
                       className="text-xs font-medium underline"
                       style={{ color: 'var(--pb)' }}
                     >
@@ -1257,6 +1289,11 @@ export default function LotesBoletines() {
             <VistaPreviaBoletin
               datosPdf={datosPdf}
               loading={loadingPdf}
+              error={errorPdf}
+              onReintentar={() => {
+                setErrorPdf(null);
+                cargarDatosPdf(loteActivo.id);
+              }}
               onDescargarPdf={handleDescargarPdf}
               descargando={descargandoPdf}
             />

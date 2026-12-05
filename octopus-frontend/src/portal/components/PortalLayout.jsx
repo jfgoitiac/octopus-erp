@@ -34,7 +34,8 @@ const PortalLayout = () => {
   const [loadingBoletinesPortal, setLoadingBoletinesPortal] = useState(true);
   const [errorBoletinesPortal, setErrorBoletinesPortal] = useState(false);
   const abortBoletinesRef = useRef(null);
-  const navSecundariaVisible = NAV_SECUNDARIA.filter(item => !item.condicionalBoletines || tieneBoletines);
+  const mostrarBoletinesNav = tieneBoletines || location.pathname === '/portal/boletines';
+  const navSecundariaVisible = NAV_SECUNDARIA.filter(item => !item.condicionalBoletines || mostrarBoletinesNav);
   const masActivo = navSecundariaVisible.some(item => item.to === location.pathname);
   const nombre = [user?.nombre, user?.apellido].filter(Boolean).join(' ') || 'Representante';
   // Solo la primera letra en mayúscula ("Miércoles 21 de octubre"); la clase
@@ -107,18 +108,22 @@ const PortalLayout = () => {
     };
   }, [cargarResumen]);
 
-  const cargarBoletinesPortal = useCallback((signal) => {
-    let controller = null;
-    if (!signal) {
-      abortBoletinesRef.current?.abort();
-      controller = new AbortController();
-      abortBoletinesRef.current = controller;
+  const cargarBoletinesPortal = useCallback((signal, { silencioso = false } = {}) => {
+    abortBoletinesRef.current?.abort();
+    const controller = new AbortController();
+    abortBoletinesRef.current = controller;
+    const onExternalAbort = () => controller.abort();
+    if (signal) {
+      if (signal.aborted) {
+        controller.abort();
+        return Promise.resolve(null);
+      }
+      signal.addEventListener('abort', onExternalAbort, { once: true });
     }
-    const effectiveSignal = signal || controller.signal;
-    setLoadingBoletinesPortal(true);
-    return getBoletinesPortal(effectiveSignal)
+    if (!silencioso) setLoadingBoletinesPortal(true);
+    return getBoletinesPortal(controller.signal)
       .then((res) => {
-        if (effectiveSignal?.aborted) return null;
+        if (controller.signal.aborted) return null;
         const data = res.data ?? {};
         const lista = Array.isArray(data.boletines) ? data.boletines : [];
         const tiene = Boolean(data.tiene_boletines ?? lista.length > 0);
@@ -129,11 +134,12 @@ const PortalLayout = () => {
       })
       .catch((err) => {
         if (err.name === 'CanceledError' || err.code === 'ERR_CANCELED') return null;
-        setErrorBoletinesPortal(true);
+        if (!silencioso) setErrorBoletinesPortal(true);
         return null;
       })
       .finally(() => {
-        if (!effectiveSignal?.aborted) {
+        if (signal) signal.removeEventListener('abort', onExternalAbort);
+        if (!controller.signal.aborted) {
           setLoadingBoletinesPortal(false);
         }
       });
@@ -152,10 +158,16 @@ const PortalLayout = () => {
   // recibir un push/aviso nuevo o periódicamente mientras esté visible.
   useEffect(() => {
     const alCambiarVisibilidad = () => {
-      if (document.visibilityState === 'visible') revalidarResumen({ forzar: false });
+      if (document.visibilityState === 'visible') {
+        revalidarResumen({ forzar: false });
+        cargarBoletinesPortal(undefined, { silencioso: true });
+      }
     };
     const alEnfocar = () => revalidarResumen({ forzar: false });
-    const alReconectar = () => revalidarResumen({ forzar: true });
+    const alReconectar = () => {
+      revalidarResumen({ forzar: true });
+      cargarBoletinesPortal(undefined, { silencioso: true });
+    };
     const alRefrescarEvento = () => revalidarResumen({ forzar: true });
     const alMensajeSw = (event) => {
       if (event.data?.type === 'PORTAL_REFRESH_FINANZAS') {
@@ -179,7 +191,7 @@ const PortalLayout = () => {
       window.removeEventListener('portal:refresh-finanzas', alRefrescarEvento);
       navigator.serviceWorker?.removeEventListener?.('message', alMensajeSw);
     };
-  }, [revalidarResumen]);
+  }, [revalidarResumen, cargarBoletinesPortal]);
 
   // Al regresar al inicio (/portal) desde otra sección interna del portal,
   // revalida si ya pasó el cooldown para no mostrar un saldo envejecido.
@@ -215,7 +227,7 @@ const PortalLayout = () => {
         resumen={resumen}
         loadingResumen={loadingResumen}
         errorResumen={errorResumen}
-        tieneBoletines={tieneBoletines}
+        tieneBoletines={mostrarBoletinesNav}
       />
 
       <div className="md:pl-20 lg:pl-64">

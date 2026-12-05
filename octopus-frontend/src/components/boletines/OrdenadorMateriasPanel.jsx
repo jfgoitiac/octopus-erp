@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -7,6 +7,7 @@ import {
   EyeOff,
   GripVertical,
   Loader2,
+  RotateCcw,
   Save,
 } from 'lucide-react';
 import { Card } from '../ui/Card';
@@ -60,6 +61,22 @@ export function OrdenadorMateriasPanel({
     setVisibles(vis);
     setOcultas(ocu);
   }, [materias]);
+
+  const hayCambios = useMemo(() => {
+    const inicial = separarMaterias(materias);
+    if (inicial.visibles.length !== visibles.length || inicial.ocultas.length !== ocultas.length) {
+      return true;
+    }
+    const cambioVis = inicial.visibles.some((m, i) => m.materia_id !== visibles[i]?.materia_id);
+    const cambioOcu = inicial.ocultas.some((m, i) => m.materia_id !== ocultas[i]?.materia_id);
+    return cambioVis || cambioOcu;
+  }, [materias, visibles, ocultas]);
+
+  const handleRestablecer = () => {
+    const { visibles: vis, ocultas: ocu } = separarMaterias(materias);
+    setVisibles(vis);
+    setOcultas(ocu);
+  };
 
   if (loading) {
     return <SkeletonOrdenMaterias />;
@@ -219,7 +236,9 @@ export function OrdenadorMateriasPanel({
               e.preventDefault();
               aplicarDrop('visibles', null);
             }}
-            className="space-y-2 min-h-[120px]"
+            className={`space-y-2 min-h-[120px] rounded-xl transition-all ${
+              dropTarget?.lista === 'visibles' ? 'ring-2 ring-[var(--pb)]/50 p-1.5 bg-[var(--pb-light)]/30' : ''
+            }`}
           >
             {visibles.length === 0 ? (
               <li
@@ -231,6 +250,7 @@ export function OrdenadorMateriasPanel({
             ) : (
               visibles.map((m, idx) => {
                 const esDestino = dropTarget?.lista === 'visibles' && dropTarget?.indice === idx;
+                const esArrastrado = dragInfo?.lista === 'visibles' && dragInfo?.materiaId === m.materia_id;
                 return (
                   <li
                     key={m.materia_id}
@@ -249,7 +269,9 @@ export function OrdenadorMateriasPanel({
                       setDragInfo(null);
                       setDropTarget(null);
                     }}
-                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-xl transition-colors outline-none focus-visible:ring-2 focus-visible:ring-[var(--pb)]/50"
+                    className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-xl transition-all outline-none focus-visible:ring-2 focus-visible:ring-[var(--pb)]/50 ${
+                      esArrastrado ? 'opacity-50' : ''
+                    }`}
                     style={{
                       background: esDestino ? 'var(--pb-light)' : 'var(--bg)',
                       border: `1px solid ${esDestino ? 'var(--pb)' : 'var(--border)'}`,
@@ -306,7 +328,7 @@ export function OrdenadorMateriasPanel({
                         disabled={idx === 0 || saving}
                         aria-label={`Subir ${m.nombre}`}
                         title="Subir"
-                        className="inline-flex items-center justify-center min-w-9 min-h-9 rounded-lg transition-colors disabled:opacity-35 hover:enabled:bg-[var(--ash-light)] focus-visible:outline focus-visible:outline-2"
+                        className="inline-flex items-center justify-center min-w-[40px] min-h-[40px] rounded-lg transition-colors disabled:opacity-35 hover:enabled:bg-[var(--ash-light)] focus-visible:outline focus-visible:outline-2"
                         style={{ border: '1px solid var(--border)', color: 'var(--jet)' }}
                       >
                         <ArrowUp size={15} />
@@ -317,7 +339,7 @@ export function OrdenadorMateriasPanel({
                         disabled={idx === visibles.length - 1 || saving}
                         aria-label={`Bajar ${m.nombre}`}
                         title="Bajar"
-                        className="inline-flex items-center justify-center min-w-9 min-h-9 rounded-lg transition-colors disabled:opacity-35 hover:enabled:bg-[var(--ash-light)] focus-visible:outline focus-visible:outline-2"
+                        className="inline-flex items-center justify-center min-w-[40px] min-h-[40px] rounded-lg transition-colors disabled:opacity-35 hover:enabled:bg-[var(--ash-light)] focus-visible:outline focus-visible:outline-2"
                         style={{ border: '1px solid var(--border)', color: 'var(--jet)' }}
                       >
                         <ArrowDown size={15} />
@@ -328,7 +350,7 @@ export function OrdenadorMateriasPanel({
                         disabled={saving}
                         aria-label={`Ocultar ${m.nombre} del boletín`}
                         title="Ocultar del boletín"
-                        className="inline-flex items-center justify-center min-w-9 min-h-9 rounded-lg transition-colors disabled:opacity-35 hover:enabled:bg-[var(--red-light)] focus-visible:outline focus-visible:outline-2"
+                        className="inline-flex items-center justify-center min-w-[40px] min-h-[40px] rounded-lg transition-colors disabled:opacity-35 hover:enabled:bg-[var(--red-light)] focus-visible:outline focus-visible:outline-2"
                         style={{ border: '1px solid var(--border)', color: 'var(--ash)' }}
                       >
                         <EyeOff size={15} />
@@ -353,7 +375,9 @@ export function OrdenadorMateriasPanel({
               e.preventDefault();
               aplicarDrop('ocultas', null);
             }}
-            className="space-y-2 min-h-[120px]"
+            className={`space-y-2 min-h-[120px] rounded-xl transition-all ${
+              dropTarget?.lista === 'ocultas' ? 'ring-2 ring-[var(--pb)]/50 p-1.5 bg-[var(--pb-light)]/30' : ''
+            }`}
           >
             {ocultas.length === 0 ? (
               <li
@@ -365,10 +389,13 @@ export function OrdenadorMateriasPanel({
             ) : (
               ocultas.map((m, idx) => {
                 const esDestino = dropTarget?.lista === 'ocultas' && dropTarget?.indice === idx;
+                const esArrastrado = dragInfo?.lista === 'ocultas' && dragInfo?.materiaId === m.materia_id;
                 return (
                   <li
                     key={m.materia_id}
                     draggable
+                    tabIndex={0}
+                    aria-label={`${m.nombre} (oculta del boletín).`}
                     onDragStart={(e) => handleDragStart(e, 'ocultas', idx, m.materia_id)}
                     onDragOver={(e) => handleDragOverItem(e, 'ocultas', idx)}
                     onDrop={(e) => {
@@ -380,11 +407,13 @@ export function OrdenadorMateriasPanel({
                       setDragInfo(null);
                       setDropTarget(null);
                     }}
-                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-xl transition-colors"
+                    className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-xl transition-all outline-none focus-visible:ring-2 focus-visible:ring-[var(--pb)]/50 ${
+                      esArrastrado ? 'opacity-50' : ''
+                    }`}
                     style={{
                       background: esDestino ? 'var(--pb-light)' : 'var(--bg)',
                       border: `1px solid ${esDestino ? 'var(--pb)' : 'var(--border)'}`,
-                      opacity: 0.9,
+                      opacity: esArrastrado ? undefined : 0.9,
                     }}
                   >
                     <div className="flex items-start gap-2.5 min-w-0 flex-1">
@@ -424,7 +453,7 @@ export function OrdenadorMateriasPanel({
                       onClick={() => mostrarMateria(m.materia_id)}
                       disabled={saving}
                       aria-label={`Mostrar ${m.nombre} en el boletín`}
-                      className="inline-flex items-center justify-center gap-1.5 px-3 min-h-9 rounded-lg text-xs font-medium shrink-0 self-end sm:self-center transition-colors disabled:opacity-40 hover:enabled:bg-[var(--pb-light)]"
+                      className="inline-flex items-center justify-center gap-1.5 px-3 min-w-[40px] min-h-[40px] rounded-lg text-xs font-medium shrink-0 self-end sm:self-center transition-colors disabled:opacity-40 hover:enabled:bg-[var(--pb-light)]"
                       style={{ border: '1px solid var(--border-md)', color: 'var(--pb)' }}
                     >
                       <Eye size={14} />
@@ -438,20 +467,45 @@ export function OrdenadorMateriasPanel({
         </Card>
       </div>
 
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-xs" style={{ color: 'var(--ash)' }}>
-          El indicador de promedio se lee desde la configuración de cada materia y no se modifica aquí.
-        </p>
-        <button
-          type="button"
-          onClick={handleGuardarOrden}
-          disabled={saving || !gradoId}
-          className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 min-h-[44px] rounded-lg text-sm font-medium text-white transition-all disabled:opacity-50 outline-none focus-visible:ring-2 focus-visible:ring-[var(--pb)]/40"
-          style={{ background: 'var(--pb)' }}
-        >
-          {saving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
-          {saving ? 'Guardando...' : 'Guardar orden'}
-        </button>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap items-center gap-2">
+          {hayCambios && (
+            <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+              Cambios sin guardar
+            </span>
+          )}
+          <p className="text-xs" style={{ color: 'var(--ash)' }}>
+            El indicador de promedio se lee desde la configuración de cada materia y no se modifica aquí.
+          </p>
+        </div>
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+          {hayCambios && (
+            <button
+              type="button"
+              onClick={handleRestablecer}
+              disabled={saving}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[44px] rounded-lg text-sm font-medium transition-colors disabled:opacity-50"
+              style={{
+                background: 'var(--surface)',
+                border: '1px solid var(--border-md)',
+                color: 'var(--jet)',
+              }}
+            >
+              <RotateCcw size={15} aria-hidden="true" />
+              Restablecer
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleGuardarOrden}
+            disabled={saving || !gradoId || materias.length === 0}
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 min-h-[44px] rounded-lg text-sm font-medium text-white transition-all disabled:opacity-50 outline-none focus-visible:ring-2 focus-visible:ring-[var(--pb)]/40"
+            style={{ background: 'var(--pb)' }}
+          >
+            {saving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
+            {saving ? 'Guardando...' : 'Guardar orden'}
+          </button>
+        </div>
       </div>
     </div>
   );

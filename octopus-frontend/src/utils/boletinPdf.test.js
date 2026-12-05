@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   construirFilasBoletinMediaGeneral,
+  construirNombreArchivoBoletin,
   construirTablaBoletin,
   generarLoteBoletinesPDF,
 } from './boletinPdf';
@@ -182,5 +183,33 @@ describe('generarLoteBoletinesPDF', () => {
     expect(doc.getNumberOfPages()).toBe(2);
     expect(Math.round(doc.internal.pageSize.getWidth())).toBe(210);
     expect(Math.round(doc.internal.pageSize.getHeight())).toBe(297);
+  });
+
+  it('mantiene 1 sola página A4 con 20 materias, 5 indicadores activos, título de 150 chars y pie largo, usando nombre singular para 1 estudiante', () => {
+    const datos = crearDatosLote(20, 1);
+    datos.estudiantes[0].nombre_completo = 'Valentina Alejandra Rodríguez-Castellanos de la Santísima Trinidad';
+    datos.configuracion.titulo_encabezado =
+      'BOLETÍN INFORMATIVO OFICIAL DE RENDIMIENTO ACADÉMICO Y EVALUACIÓN CONTINUA PARA ESTUDIANTES DE EDUCACIÓN MEDIA GENERAL DEL PLANTEL EDUCATIVO OCTOPUS';
+    datos.configuracion.subtitulo_encabezado = '';
+    datos.configuracion.pie_pagina =
+      'Este documento oficial certifica las calificaciones parciales y definitivas registradas en el sistema académico institucional sin enmendaduras ni tachaduras válidas.';
+    datos.configuracion.indicadores = {
+      mostrar_inasistencias: true,
+      mostrar_retardos: true,
+      mostrar_observaciones: true,
+      mostrar_posicion_seccion: true,
+      mostrar_promedio_seccion: true,
+    };
+
+    const doc = generarLoteBoletinesPDF(datos, { descargar: false });
+    expect(doc.getNumberOfPages()).toBe(1);
+    expect(Math.round(doc.internal.pageSize.getWidth())).toBe(210);
+    expect(Math.round(doc.internal.pageSize.getHeight())).toBe(297);
+    expect(construirNombreArchivoBoletin(datos)).toBe(
+      'boletin_valentina_alejandra_rodríguez-castellanos_de_la_santísima_trinidad_1er_lapso.pdf',
+    );
+    expect(construirNombreArchivoBoletin(crearDatosLote(10, 3))).toBe(
+      'boletines_3er_año_a_1er_lapso.pdf',
+    );
   });
 });

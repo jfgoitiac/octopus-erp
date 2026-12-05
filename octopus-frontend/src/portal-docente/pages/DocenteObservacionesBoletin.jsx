@@ -529,9 +529,14 @@ export default function DocenteObservacionesBoletin() {
                       </p>
                     </div>
                     {!puedeEditar && (
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-700 self-start sm:self-auto">
-                        Solo lectura
-                      </span>
+                      <div className="flex flex-col sm:items-end gap-0.5 self-start sm:self-auto">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-700">
+                          Solo lectura
+                        </span>
+                        <span className="text-[11px]" style={{ color: 'var(--ash)' }}>
+                          La edición está cerrada para este lapso o sección.
+                        </span>
+                      </div>
                     )}
                   </div>
 
@@ -779,11 +784,49 @@ export default function DocenteObservacionesBoletin() {
                               className="w-full rounded-lg px-3 py-2.5 text-sm outline-none resize-y disabled:opacity-60 focus-visible:ring-2 focus-visible:ring-[var(--pb)]/40"
                               style={INPUT_STYLE}
                             />
+                            <div className="mt-1 flex justify-end">
+                              <span
+                                className="text-[11px] tabular-nums"
+                                style={{
+                                  color: fila.texto.length > 450 ? '#b45309' : 'var(--ash)',
+                                }}
+                              >
+                                {fila.texto.length} / 450 recomendado
+                              </span>
+                            </div>
                           </div>
                         </div>
                       </Card>
                     );
                   })}
+                </div>
+              )}
+
+              {/* Barra sticky inferior de cambios sin guardar */}
+              {puedeEditar && metricas.modificadas > 0 && (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="sticky bottom-3 z-20 rounded-xl border border-amber-200 bg-white/95 backdrop-blur px-4 py-3 shadow-lg flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <p className="text-xs sm:text-sm font-medium text-amber-800">
+                    {metricas.modificadas} {metricas.modificadas === 1 ? 'cambio' : 'cambios'} sin guardar
+                  </p>
+                  <button
+                    type="button"
+                    aria-label="Guardar cambios pendientes como borrador"
+                    onClick={() => enviarGuardado({ marcarListo: false })}
+                    disabled={guardando}
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2 min-h-[40px] rounded-lg text-sm font-semibold text-white transition-colors disabled:opacity-60"
+                    style={{ background: 'var(--pb)' }}
+                  >
+                    {savingMode === 'borrador' ? (
+                      <Loader2 size={15} className="animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Save size={15} aria-hidden="true" />
+                    )}
+                    Guardar borrador
+                  </button>
                 </div>
               )}
             </>

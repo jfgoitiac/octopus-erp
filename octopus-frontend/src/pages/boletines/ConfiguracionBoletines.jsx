@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ListOrdered, ShieldAlert, SlidersHorizontal, Users } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { PageHeader } from '../../components/ui/PageHeader';
@@ -52,20 +52,24 @@ const etiquetaGrado = (grado) => {
 };
 
 export default function ConfiguracionBoletines() {
+  const [searchParams] = useSearchParams();
   const { sedeId, periodos, periodoId, setPeriodoId, loadingPeriodos } = useContextoAcademico();
 
-  const [tabActiva, setTabActiva] = useState('global');
+  const [tabActiva, setTabActiva] = useState(() => {
+    const tabParam = searchParams.get('tab');
+    return TABS.some((t) => t.id === tabParam) ? tabParam : 'global';
+  });
 
   // Catálogos auxiliares
   const [grados, setGrados] = useState([]);
-  const [gradoId, setGradoId] = useState('');
+  const [gradoId, setGradoId] = useState(() => searchParams.get('grado_id') || '');
   const [loadingGrados, setLoadingGrados] = useState(false);
 
   const [docentes, setDocentes] = useState([]);
   const [loadingDocentes, setLoadingDocentes] = useState(false);
 
   const [lapsos, setLapsos] = useState([]);
-  const [lapsoId, setLapsoId] = useState('');
+  const [lapsoId, setLapsoId] = useState(() => searchParams.get('lapso_id') || '');
   const [loadingLapsos, setLoadingLapsos] = useState(false);
 
   // Estado Tab 1: Configuración global

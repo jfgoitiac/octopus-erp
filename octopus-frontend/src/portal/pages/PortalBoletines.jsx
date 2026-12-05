@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   Download,
   FileText,
+  Loader2,
   RefreshCw,
 } from 'lucide-react';
 import {
@@ -145,6 +146,10 @@ const PortalBoletines = () => {
     setDescargandoMapa((prev) => ({ ...prev, [clave]: true }));
     try {
       const res = await getBoletinDetallePortal(boletin.version_id, boletin.alumno_id);
+      if (!Array.isArray(res.data?.estudiantes) || res.data.estudiantes.length === 0) {
+        toast.error('No se encontraron datos del boletín para generar el PDF.');
+        return;
+      }
       generarLoteBoletinesPDF(res.data, { descargar: true });
       toast.success('Boletín descargado en PDF.');
     } catch (err) {
@@ -319,7 +324,11 @@ const PortalBoletines = () => {
                       className="inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
                       style={{ background: 'var(--portal-primary)' }}
                     >
-                      <Download size={16} className="shrink-0" aria-hidden="true" />
+                      {descargando ? (
+                        <Loader2 size={16} className="shrink-0 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <Download size={16} className="shrink-0" aria-hidden="true" />
+                      )}
                       <span>{descargando ? 'Descargando...' : 'Descargar PDF'}</span>
                     </button>
                   </div>

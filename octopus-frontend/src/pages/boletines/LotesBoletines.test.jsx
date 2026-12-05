@@ -345,7 +345,7 @@ describe('LotesBoletines', () => {
     expect(screen.getByText('Matemática')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /autorizar n\/e en configuración/i })).toHaveAttribute(
       'href',
-      '/boletines/configuracion',
+      '/boletines/configuracion?tab=excepciones&grado_id=12&lapso_id=101',
     );
 
     // Cambiar a pestaña Vista previa y PDF

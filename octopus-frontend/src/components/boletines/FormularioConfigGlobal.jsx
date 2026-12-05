@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { FileText, Loader2, Save, ShieldCheck, SlidersHorizontal, UserCheck } from 'lucide-react';
@@ -103,16 +103,16 @@ function SkeletonConfigGlobal() {
 }
 
 export function FormularioConfigGlobal({ config, loading, saving, sedeId, onGuardar }) {
+  const [ultimoConfig, setUltimoConfig] = useState(config);
   const [form, setForm] = useState(() => normalizarFormulario(config));
   const [errorValidacion, setErrorValidacion] = useState('');
   const [confirmOpen, setConfirmOpen] = useState(false);
 
-  useEffect(() => {
-    if (config) {
-      setForm(normalizarFormulario(config));
-      setErrorValidacion('');
-    }
-  }, [config]);
+  if (config && config !== ultimoConfig) {
+    setUltimoConfig(config);
+    setForm(normalizarFormulario(config));
+    setErrorValidacion('');
+  }
 
   if (loading) {
     return <SkeletonConfigGlobal />;
@@ -226,16 +226,22 @@ export function FormularioConfigGlobal({ config, loading, saving, sedeId, onGuar
         </div>
 
         <div className="mt-4">
-          <label
-            htmlFor="boletin-pie-pagina"
-            className="block text-xs font-medium mb-1.5"
-            style={{ color: 'var(--jet-mid)' }}
-          >
-            Pie de página
-          </label>
+          <div className="flex items-center justify-between gap-2 mb-1.5">
+            <label
+              htmlFor="boletin-pie-pagina"
+              className="block text-xs font-medium"
+              style={{ color: 'var(--jet-mid)' }}
+            >
+              Pie de página
+            </label>
+            <span className="text-[11px] tabular-nums" style={{ color: 'var(--ash)' }}>
+              {form.pie_pagina.length} / 180
+            </span>
+          </div>
           <textarea
             id="boletin-pie-pagina"
             rows={3}
+            maxLength={180}
             value={form.pie_pagina}
             onChange={(e) => actualizarCampo('pie_pagina', e.target.value)}
             className="w-full px-3 py-2 rounded-lg text-sm outline-none focus-visible:ring-2 focus-visible:ring-[var(--pb)]/40"

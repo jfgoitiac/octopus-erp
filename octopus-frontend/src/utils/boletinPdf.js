@@ -224,12 +224,13 @@ const perfilDensidadMediaGeneral = (cantidadMaterias) => {
     return {
       fontSize: 8.5,
       headFontSize: 8.5,
-      cellPadding: 2.5,
-      headerH: 28,
+      cellPadding: 2.4,
       cardH: 21,
       gap: 5,
       obsFontSize: 8.5,
       obsLineH: 4.1,
+      schoolFontSize: 12,
+      titleFontSize: 9.5,
     };
   }
   if (cantidadMaterias <= 13) {
@@ -237,24 +238,88 @@ const perfilDensidadMediaGeneral = (cantidadMaterias) => {
       fontSize: 7.8,
       headFontSize: 7.8,
       cellPadding: 1.85,
-      headerH: 25,
       cardH: 19,
       gap: 4,
       obsFontSize: 8,
       obsLineH: 3.7,
+      schoolFontSize: 11.5,
+      titleFontSize: 9.0,
+    };
+  }
+  if (cantidadMaterias <= 18) {
+    return {
+      fontSize: 7.0,
+      headFontSize: 7.2,
+      cellPadding: 1.3,
+      cardH: 18,
+      gap: 3.2,
+      obsFontSize: 7.5,
+      obsLineH: 3.4,
+      schoolFontSize: 11,
+      titleFontSize: 8.8,
     };
   }
   return {
-    fontSize: 7.0,
-    headFontSize: 7.2,
-    cellPadding: 1.25,
-    headerH: 23,
-    cardH: 18,
-    gap: 3,
-    obsFontSize: 7.5,
-    obsLineH: 3.4,
+    fontSize: 6.4,
+    headFontSize: 6.6,
+    cellPadding: 0.95,
+    cardH: 17,
+    gap: 2.8,
+    obsFontSize: 7.2,
+    obsLineH: 3.2,
+    schoolFontSize: 10.5,
+    titleFontSize: 8.5,
   };
 };
+
+const truncarUnaLinea = (doc, texto, maxWidth) => {
+  const limpio = String(texto ?? '').replace(/\s+/g, ' ').trim();
+  if (!limpio) return '';
+  if (doc.getTextWidth(limpio) <= maxWidth) return limpio;
+  const elipsis = '…';
+  let lo = 0;
+  let hi = limpio.length;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    const candidato = `${limpio.slice(0, mid).trimEnd()}${elipsis}`;
+    if (doc.getTextWidth(candidato) <= maxWidth) {
+      lo = mid;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return lo > 0 ? `${limpio.slice(0, lo).trimEnd()}${elipsis}` : elipsis;
+};
+
+const limitarLineas = (doc, texto, maxWidth, maxLineas) => {
+  const limpio = String(texto ?? '').replace(/\s+/g, ' ').trim();
+  if (!limpio) return [];
+  const lineas = doc.splitTextToSize(limpio, maxWidth);
+  if (lineas.length <= maxLineas) return lineas;
+  const visibles = lineas.slice(0, maxLineas);
+  const ultimaOriginal = visibles[maxLineas - 1] || '';
+  visibles[maxLineas - 1] = truncarUnaLinea(doc, `${ultimaOriginal}…`, maxWidth);
+  return visibles;
+};
+
+const slugArchivo = (texto, fallback) =>
+  String(texto || fallback)
+    .trim()
+    .replace(/\s+/g, '_')
+    .toLowerCase();
+
+export function construirNombreArchivoBoletin(datosLote = {}) {
+  const estudiantes = Array.isArray(datosLote?.estudiantes) ? datosLote.estudiantes : [];
+  const lote = datosLote?.lote || {};
+  const slugLapso = slugArchivo(lote.lapso_nombre, 'lapso');
+  if (estudiantes.length === 1) {
+    const nombreUnico =
+      estudiantes[0]?.nombre_completo || estudiantes[0]?.alumno_nombre || 'estudiante';
+    return `boletin_${slugArchivo(nombreUnico, 'estudiante')}_${slugLapso}.pdf`;
+  }
+  const slugGrado = slugArchivo(lote.grado_nombre, 'seccion');
+  return `boletines_${slugGrado}_${slugLapso}.pdf`;
+}
 
 export function generarLoteBoletinesPDF(datosLote = {}, { descargar = true } = {}) {
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
@@ -284,8 +349,8 @@ export function generarLoteBoletinesPDF(datosLote = {}, { descargar = true } = {
   const tituloEncabezado =
     configuracion.titulo_encabezado || 'BOLETÍN INFORMATIVO DE RENDIMIENTO ACADÉMICO';
   const subtituloEncabezado =
-    configuracion.subtitulo_encabezado || 'Educación Media General';
-  const piePagina = configuracion.pie_pagina || '';
+    configuracion.subtitulo_encabezado ?? 'Educación Media General';
+  const piePagina = (configuracion.pie_pagina || '').trim();
 
   const fechaGenerado = format(new Date(), "dd 'de' MMMM yyyy", { locale: es });
 
@@ -297,39 +362,98 @@ export function generarLoteBoletinesPDF(datosLote = {}, { descargar = true } = {
     const materias = Array.isArray(est?.materias) ? est.materias : [];
     const densidad = perfilDensidadMediaGeneral(materias.length);
 
-    // ── 1. Membrete institucional ──
-    doc.setFillColor(BRAND);
-    doc.rect(0, 0, pageW, densidad.headerH, 'F');
+    // ── 1. Membrete editorial moderno y ahorrador de tinta (posicionamiento dinámico) ──
+    const bloquesMembrete = [];
+    let yMembrete = 3 + 4.8; // debajo de banda superior de acento (3 mm)
 
-    doc.setTextColor(255, 255, 255);
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(12);
-    doc.text(nombreColegio, pageW / 2, 7.5, { align: 'center', maxWidth: contentW });
+    doc.setFontSize(densidad.schoolFontSize);
+    const lineasColegio = limitarLineas(doc, nombreColegio, contentW, 2);
+    const schoolLineH = densidad.schoolFontSize * 0.39;
+    bloquesMembrete.push({
+      lineas: lineasColegio,
+      startY: yMembrete,
+      lineH: schoolLineH,
+      fontStyle: 'bold',
+      fontSize: densidad.schoolFontSize,
+      color: [0, 51, 102],
+    });
+    yMembrete += lineasColegio.length * schoolLineH;
 
     if (lineaMetaColegio) {
+      yMembrete += 0.6;
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(7);
-      doc.text(lineaMetaColegio, pageW / 2, 12, { align: 'center', maxWidth: contentW });
+      const lineasMeta = limitarLineas(doc, lineaMetaColegio, contentW, 2);
+      const metaLineH = 3.0;
+      bloquesMembrete.push({
+        lineas: lineasMeta,
+        startY: yMembrete,
+        lineH: metaLineH,
+        fontStyle: 'normal',
+        fontSize: 7,
+        color: [100, 116, 139],
+      });
+      yMembrete += lineasMeta.length * metaLineH;
     }
 
+    yMembrete += 1.4;
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9.5);
-    doc.text(tituloEncabezado, pageW / 2, densidad.headerH - 6.5, {
-      align: 'center',
-      maxWidth: contentW,
+    doc.setFontSize(densidad.titleFontSize);
+    const lineasTitulo = limitarLineas(doc, tituloEncabezado, contentW, 3);
+    const titleLineH = densidad.titleFontSize * 0.4;
+    bloquesMembrete.push({
+      lineas: lineasTitulo,
+      startY: yMembrete,
+      lineH: titleLineH,
+      fontStyle: 'bold',
+      fontSize: densidad.titleFontSize,
+      color: [15, 23, 42],
+    });
+    yMembrete += lineasTitulo.length * titleLineH;
+
+    const subtituloLimpio = String(subtituloEncabezado || '').trim();
+    if (subtituloLimpio) {
+      yMembrete += 0.5;
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.8);
+      const lineasSub = limitarLineas(doc, subtituloLimpio, contentW, 2);
+      const subLineH = 3.2;
+      bloquesMembrete.push({
+        lineas: lineasSub,
+        startY: yMembrete,
+        lineH: subLineH,
+        fontStyle: 'normal',
+        fontSize: 7.8,
+        color: [71, 85, 105],
+      });
+      yMembrete += lineasSub.length * subLineH;
+    }
+
+    const headerH = yMembrete + 1.5;
+
+    // Fondo sutil #f8fafc + banda superior fina 3 mm en BRAND + borde inferior #cbd5e1
+    doc.setFillColor(248, 250, 252);
+    doc.rect(0, 3, pageW, Math.max(0, headerH - 3), 'F');
+
+    doc.setFillColor(BRAND);
+    doc.rect(0, 0, pageW, 3, 'F');
+
+    doc.setDrawColor(203, 213, 225);
+    doc.setLineWidth(0.35);
+    doc.line(0, headerH, pageW, headerH);
+
+    bloquesMembrete.forEach((bloque) => {
+      doc.setFont('helvetica', bloque.fontStyle);
+      doc.setFontSize(bloque.fontSize);
+      doc.setTextColor(...bloque.color);
+      bloque.lineas.forEach((linea, lIdx) => {
+        doc.text(linea, pageW / 2, bloque.startY + lIdx * bloque.lineH, { align: 'center' });
+      });
     });
 
-    if (subtituloEncabezado) {
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(8);
-      doc.text(subtituloEncabezado, pageW / 2, densidad.headerH - 2.3, {
-        align: 'center',
-        maxWidth: contentW,
-      });
-    }
-
     // ── 2. Tarjeta de datos del estudiante ──
-    let cursorY = densidad.headerH + densidad.gap;
+    let cursorY = headerH + densidad.gap;
     doc.setDrawColor(210, 218, 226);
     doc.setFillColor(248, 250, 252);
     doc.roundedRect(marginX, cursorY, contentW, densidad.cardH, 2, 2, 'FD');
@@ -341,9 +465,10 @@ export function generarLoteBoletinesPDF(datosLote = {}, { descargar = true } = {
 
     const col1X = marginX + 4;
     const col2X = marginX + contentW * 0.56;
-    const fila1Y = cursorY + 5.5;
-    const fila2Y = cursorY + 11.2;
-    const fila3Y = cursorY + 16.5;
+    const filaStep = densidad.cardH <= 17 ? 5.0 : densidad.cardH <= 19 ? 5.4 : 5.7;
+    const fila1Y = cursorY + 5.0;
+    const fila2Y = fila1Y + filaStep;
+    const fila3Y = fila2Y + filaStep;
 
     doc.setTextColor(90, 100, 112);
     doc.setFont('helvetica', 'bold');
@@ -357,11 +482,21 @@ export function generarLoteBoletinesPDF(datosLote = {}, { descargar = true } = {
     doc.setTextColor(25, 30, 38);
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8.2);
-    doc.text(est?.nombre_completo || 'Sin nombre', col1X + 20, fila1Y, { maxWidth: 74 });
-    doc.text(String(cedulaTexto), col2X + 14, fila1Y, { maxWidth: 60 });
-    doc.text(String(gradoTexto), col1X + 25, fila2Y, { maxWidth: 68 });
-    doc.text(String(periodoTexto), col2X + 25, fila2Y, { maxWidth: 50 });
-    doc.text(String(lapsoTexto), col1X + 25, fila3Y, { maxWidth: 140 });
+    const maxWCol1Nombre = col2X - (col1X + 20) - 3;
+    const maxWCol1Grado = col2X - (col1X + 25) - 3;
+    const maxWCol2Cedula = marginX + contentW - (col2X + 14) - 3;
+    const maxWCol2Periodo = marginX + contentW - (col2X + 25) - 3;
+    const maxWLapso = marginX + contentW - (col1X + 25) - 3;
+
+    doc.text(
+      truncarUnaLinea(doc, est?.nombre_completo || est?.alumno_nombre || 'Sin nombre', maxWCol1Nombre),
+      col1X + 20,
+      fila1Y,
+    );
+    doc.text(truncarUnaLinea(doc, String(cedulaTexto), maxWCol2Cedula), col2X + 14, fila1Y);
+    doc.text(truncarUnaLinea(doc, String(gradoTexto), maxWCol1Grado), col1X + 25, fila2Y);
+    doc.text(truncarUnaLinea(doc, String(periodoTexto), maxWCol2Periodo), col2X + 25, fila2Y);
+    doc.text(truncarUnaLinea(doc, String(lapsoTexto), maxWLapso), col1X + 25, fila3Y);
 
     cursorY += densidad.cardH + densidad.gap;
 
@@ -397,7 +532,22 @@ export function generarLoteBoletinesPDF(datosLote = {}, { descargar = true } = {
         3: { cellWidth: 20, halign: 'center' },
         4: { cellWidth: 20, halign: 'center', fontStyle: 'bold' },
       },
-      margin: { left: marginX, right: marginX, bottom: 10 },
+      didParseCell: (data) => {
+        if (data.section !== 'body') return;
+        const raw = String(data.cell.raw ?? '').trim();
+        if (data.column.index === 4) {
+          data.cell.styles.fillColor = [240, 245, 250];
+          data.cell.styles.textColor = [0, 51, 102];
+          data.cell.styles.fontStyle = 'bold';
+        }
+        if (raw === 'N/E') {
+          data.cell.styles.textColor = [180, 83, 9];
+          data.cell.styles.fontStyle = 'bold';
+        } else if (raw === '—') {
+          data.cell.styles.textColor = [148, 163, 184];
+        }
+      },
+      margin: { left: marginX, right: marginX, bottom: 42 },
     });
 
     cursorY = (doc.lastAutoTable?.finalY || cursorY) + densidad.gap;
@@ -406,12 +556,14 @@ export function generarLoteBoletinesPDF(datosLote = {}, { descargar = true } = {
     const tarjetas = [
       {
         label: 'Promedio Estudiante',
+        shortLabel: 'PROM. ESTUDIANTE',
         valor: formatearDecimal2(est?.promedio_estudiante),
       },
     ];
     if (indicadores.mostrar_promedio_seccion !== false) {
       tarjetas.push({
         label: 'Promedio Sección',
+        shortLabel: 'PROM. SECCIÓN',
         valor: formatearDecimal2(resumenSeccion.promedio_seccion),
       });
     }
@@ -422,30 +574,34 @@ export function generarLoteBoletinesPDF(datosLote = {}, { descargar = true } = {
           : '—';
       tarjetas.push({
         label: 'Posición',
+        shortLabel: 'POSICIÓN',
         valor: posTexto,
       });
     }
     if (indicadores.mostrar_inasistencias !== false) {
       tarjetas.push({
         label: 'Inasistencias',
+        shortLabel: 'INASISTENCIAS',
         valor: est?.asistencia?.inasistencias ?? '—',
       });
     }
     if (indicadores.mostrar_retardos === true) {
       tarjetas.push({
         label: 'Retardos',
+        shortLabel: 'RETARDOS',
         valor: est?.asistencia?.retardos ?? '—',
       });
     }
 
     const cardGap = 2.5;
     const totalCards = tarjetas.length;
+    const usaEtiquetaCorta = totalCards >= 5;
     const cardW = (contentW - cardGap * (totalCards - 1)) / totalCards;
-    const kpiH = 14;
+    const kpiH = 15.5;
 
-    const sigTopY = pageH - 35;
+    const sigTopY = pageH - 36;
 
-    if (cursorY + kpiH <= sigTopY - 4) {
+    if (cursorY + kpiH <= sigTopY - 3) {
       tarjetas.forEach((tarjeta, tIdx) => {
         const x = marginX + tIdx * (cardW + cardGap);
         doc.setDrawColor(210, 218, 226);
@@ -453,17 +609,17 @@ export function generarLoteBoletinesPDF(datosLote = {}, { descargar = true } = {
         doc.roundedRect(x, cursorY, cardW, kpiH, 1.5, 1.5, 'FD');
 
         doc.setFont('helvetica', 'bold');
-        doc.setFontSize(6.8);
+        doc.setFontSize(usaEtiquetaCorta ? 6 : 6.8);
         doc.setTextColor(95, 105, 118);
-        doc.text(tarjeta.label.toUpperCase(), x + cardW / 2, cursorY + 4.8, {
+        const etiquetaKpi = usaEtiquetaCorta ? tarjeta.shortLabel : tarjeta.label.toUpperCase();
+        doc.text(truncarUnaLinea(doc, etiquetaKpi, cardW - 2.5), x + cardW / 2, cursorY + 5.2, {
           align: 'center',
-          maxWidth: cardW - 2,
         });
 
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(10);
         doc.setTextColor(0, 51, 102);
-        doc.text(String(tarjeta.valor), x + cardW / 2, cursorY + 11, {
+        doc.text(String(tarjeta.valor), x + cardW / 2, cursorY + 12.2, {
           align: 'center',
           maxWidth: cardW - 2,
         });
@@ -474,14 +630,14 @@ export function generarLoteBoletinesPDF(datosLote = {}, { descargar = true } = {
 
     // ── 5. Observaciones del profesor guía (con truncamiento seguro) ──
     if (indicadores.mostrar_observaciones !== false) {
-      const espacioDisponible = sigTopY - 4 - cursorY;
+      const espacioDisponible = sigTopY - 3 - cursorY;
       if (espacioDisponible >= 14) {
         const textoObs = (est?.observacion || '').trim() || 'Sin observaciones registradas.';
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(densidad.obsFontSize);
         const lineas = doc.splitTextToSize(textoObs, contentW - 8);
         const maxLineas = Math.max(1, Math.floor((espacioDisponible - 8.5) / densidad.obsLineH));
-        let lineasVisibles = lineas.slice(0, maxLineas);
+        const lineasVisibles = lineas.slice(0, maxLineas);
         if (lineas.length > maxLineas && lineasVisibles.length > 0) {
           const ultima = lineasVisibles[lineasVisibles.length - 1];
           lineasVisibles[lineasVisibles.length - 1] =
@@ -508,7 +664,7 @@ export function generarLoteBoletinesPDF(datosLote = {}, { descargar = true } = {
     }
 
     // ── 6. Bloque de firmas y sello físico ──
-    const sigLineY = pageH - 23;
+    const sigLineY = pageH - 25;
     doc.setDrawColor(100, 110, 120);
     doc.setLineWidth(0.3);
 
@@ -533,10 +689,12 @@ export function generarLoteBoletinesPDF(datosLote = {}, { descargar = true } = {
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(7.8);
     doc.setTextColor(35, 40, 48);
-    doc.text(nombreFirmante || cargoFirmante, rightSigMid, sigLineY + 4, {
-      align: 'center',
-      maxWidth: 74,
-    });
+    doc.text(
+      truncarUnaLinea(doc, nombreFirmante || cargoFirmante, 74),
+      rightSigMid,
+      sigLineY + 4,
+      { align: 'center' },
+    );
 
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(7.2);
@@ -547,25 +705,30 @@ export function generarLoteBoletinesPDF(datosLote = {}, { descargar = true } = {
     ]
       .filter(Boolean)
       .join(' · ');
-    doc.text(detalleFirmante || 'Firma y Sello del Plantel', rightSigMid, sigLineY + 7.8, {
-      align: 'center',
-      maxWidth: 74,
-    });
+    doc.text(
+      truncarUnaLinea(doc, detalleFirmante || 'Firma y Sello del Plantel', 74),
+      rightSigMid,
+      sigLineY + 7.8,
+      { align: 'center' },
+    );
 
-    // ── 7. Pie de página ──
+    // ── 7. Pie de página (máximo 2 líneas, posicionado dinámicamente arriba del borde A4) ──
     const footerTexto = piePagina
       ? `${piePagina} — Emitido el ${fechaGenerado}`
       : `Emitido el ${fechaGenerado} — Octopus ERP`;
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(6.8);
     doc.setTextColor(135, 145, 155);
-    doc.text(footerTexto, pageW / 2, pageH - 7, { align: 'center', maxWidth: contentW });
+    const lineasFooter = limitarLineas(doc, footerTexto, contentW, 2);
+    const footerLineH = 3.0;
+    const footerStartY = pageH - 5 - (lineasFooter.length - 1) * footerLineH;
+    lineasFooter.forEach((linea, fIdx) => {
+      doc.text(linea, pageW / 2, footerStartY + fIdx * footerLineH, { align: 'center' });
+    });
   });
 
   if (descargar) {
-    const slugGrado = (lote.grado_nombre || 'seccion').replace(/\s+/g, '_').toLowerCase();
-    const slugLapso = (lote.lapso_nombre || 'lapso').replace(/\s+/g, '_').toLowerCase();
-    doc.save(`boletines_${slugGrado}_${slugLapso}.pdf`);
+    doc.save(construirNombreArchivoBoletin(datosLote));
   }
 
   return doc;
