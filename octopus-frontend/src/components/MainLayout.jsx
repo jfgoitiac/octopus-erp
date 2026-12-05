@@ -43,6 +43,7 @@ const PAGE_TITLES = {
   '/notas':              'Registro de Notas',
   '/boletin':            'Boletines',
   '/boletines/configuracion': 'Parámetros del Boletín',
+  '/boletines/lotes':    'Lotes de Boletines',
   '/asistencia':         'Asistencia',
   '/horarios':           'Horarios',
   '/materias':           'Materias',

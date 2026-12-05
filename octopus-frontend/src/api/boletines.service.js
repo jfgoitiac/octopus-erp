@@ -81,3 +81,48 @@ export const getChecklistBoletin = ({ periodo_id, grado_id, lapso_id } = {}, sig
     conQuery('academico/boletines/checklist/', { periodo_id, grado_id, lapso_id }),
     signal ? { signal } : undefined,
   );
+
+// Fase 3 — Lotes de boletines, exclusión de estudiantes y datos PDF
+export const getLotesBoletin = (
+  { periodo_id, lapso_id, grado_id, estado } = {},
+  signal,
+) =>
+  apiClient.get(
+    conQuery('academico/boletines/lotes/', {
+      periodo_id,
+      lapso_id,
+      grado_id,
+      estado,
+    }),
+    signal ? { signal } : undefined,
+  );
+
+export const createLoteBoletin = ({
+  periodo_id,
+  grado_id,
+  lapso_id,
+  nivel = 'media_general',
+}) =>
+  apiClient.post('academico/boletines/lotes/', {
+    periodo_id,
+    grado_id,
+    lapso_id,
+    nivel,
+  });
+
+export const getLoteBoletinDetalle = (loteId, signal) =>
+  apiClient.get(
+    `academico/boletines/lotes/${loteId}/`,
+    signal ? { signal } : undefined,
+  );
+
+export const updateLoteBoletinEstudiantes = (loteId, cambios) =>
+  apiClient.patch(`academico/boletines/lotes/${loteId}/estudiantes/`, {
+    cambios,
+  });
+
+export const getLoteBoletinDatosPdf = (loteId, signal) =>
+  apiClient.get(
+    `academico/boletines/lotes/${loteId}/datos-pdf/`,
+    signal ? { signal } : undefined,
+  );
