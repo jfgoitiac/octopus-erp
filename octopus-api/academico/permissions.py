@@ -102,6 +102,30 @@ class CanAprobarPublicarBoletines(permissions.BasePermission):
         )
 
 
+def es_profesor_guia_seccion(user, periodo_id, grado_id) -> bool:
+    """True si ``user`` es un profesor guía activo para ``(periodo_id, grado_id)``."""
+    if not user or not user.is_authenticated or not periodo_id or not grado_id:
+        return False
+    from .models import ProfesorGuiaSeccion
+
+    return ProfesorGuiaSeccion.objects.filter(
+        periodo_id=periodo_id,
+        grado_id=grado_id,
+        docente__user=user,
+        docente__activo=True,
+        activo=True,
+    ).exists()
+
+
+class CanObservacionesBoletin(permissions.BasePermission):
+    """Permite acceso autenticado; la vista valida guía activo / rol gestión y sede."""
+    message = 'No tiene permisos para realizar esta acción.'
+
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(user and user.is_authenticated)
+
+
 def materia_queryset_para(user, queryset):
     qs = filtrar_sedes_academicas(user, queryset, 'sede')
     if rol_usuario(user) == 'docente' and not user.is_superuser:

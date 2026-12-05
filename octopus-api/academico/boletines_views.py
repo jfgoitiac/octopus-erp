@@ -1,4 +1,4 @@
-from datetime import timezone as dt_timezone
+from datetime import timedelta, timezone as dt_timezone
 
 from django.db import transaction
 from django.db.models import Q
@@ -12,25 +12,41 @@ from multisede.models import Sede
 
 from .boletines_serializers import (
     ConfiguracionBoletinPatchSerializer,
+    ExcepcionNoEvaluadoCreateSerializer,
+    ExcepcionNoEvaluadoRevokeSerializer,
+    ObservacionesBoletinPutSerializer,
     OrdenMateriaBoletinPutSerializer,
     ProfesoresGuiaPutSerializer,
     aplanar_errores_serializer,
     nombre_usuario,
     serializar_configuracion_boletin,
+    serializar_excepcion_ne,
+)
+from .boletines_services import (
+    evaluar_completitud_seccion,
+    obtener_alumnos_seccion,
+    obtener_materias_activas_grado,
 )
 from .models import (
     ConfiguracionBoletin,
     Docente,
+    ExcepcionNoEvaluado,
     GradoSeccion,
+    Lapso,
     Materia,
+    ObservacionBoletin,
     OrdenMateriaBoletin,
     PeriodoEscolar,
     ProfesorGuiaSeccion,
 )
 from .permissions import (
     CanGestionBoletines,
+    CanObservacionesBoletin,
+    ROLES_BOLETINES_GESTION,
+    es_profesor_guia_seccion,
     sede_permitida,
     sedes_academicas_ids,
+    tiene_rol,
 )
 
 
@@ -386,8 +402,13 @@ class ConfiguracionBoletinView(APIView):
                     if campo in indicadores:
                         setattr(config, campo, indicadores[campo])
 
+            prev_actualizado_en = config.actualizado_en if config.pk else None
             config.actualizado_por = request.user
             config.save()
+            if prev_actualizado_en is not None and config.actualizado_en <= prev_actualizado_en:
+                nuevo_ts = prev_actualizado_en + timedelta(microseconds=1)
+                ConfiguracionBoletin.objects.filter(pk=config.pk).update(actualizado_en=nuevo_ts)
+                config.actualizado_en = nuevo_ts
 
         config.refresh_from_db()
         return Response(
@@ -652,3 +673,532 @@ class ProfesoresGuiaBoletinView(APIView):
                     reg.save()
 
         return Response(_construir_respuesta_profesores_guia(periodo, grado))
+
+
+# ─────────────────────────────────────────────
+# BOLETINES DE MEDIA GENERAL — FASE 2
+# ─────────────────────────────────────────────
+def _resolver_periodo_grado_lapso(user, periodo_id, grado_id, lapso_id):
+    """Resuelve ``(periodo, grado, lapso)`` verificando pertenencia y sede."""
+    periodo, grado, err = _resolver_periodo_y_grado(
+        user, periodo_id, grado_id, grado_requerido=True
+    )
+    if err:
+        return None, None, None, err
+
+    lapso = Lapso.objects.filter(pk=lapso_id).first()
+    if lapso is None:
+        return None, None, None, _error_404('Lapso no encontrado.')
+
+    if lapso.periodo_id is not None and lapso.periodo_id != periodo.id:
+        return None, None, None, _error_400(
+            'El lapso no pertenece al período escolar seleccionado.',
+            {'lapso_id': 'El lapso no corresponde al período indicado.'},
+        )
+    if lapso.periodo_id is None and lapso.periodo_escolar != periodo.nombre:
+        return None, None, None, _error_400(
+            'El lapso no pertenece al período escolar seleccionado.',
+            {'lapso_id': 'El lapso no corresponde al período indicado.'},
+        )
+
+    return periodo, grado, lapso, None
+
+
+def _construir_respuesta_observaciones(periodo, grado, lapso, *, puede_editar):
+    alumnos = list(obtener_alumnos_seccion(periodo, grado))
+    existentes = {
+        obs.alumno_id: obs
+        for obs in ObservacionBoletin.objects.filter(
+            periodo=periodo,
+            grado=grado,
+            lapso=lapso,
+            alumno_id__in=[a.id for a in alumnos],
+        ).select_related('actualizado_por')
+    }
+
+    observaciones = []
+    con_observacion = 0
+    en_borrador = 0
+    listas = 0
+
+    for alumno in alumnos:
+        obs = existentes.get(alumno.id)
+        texto = obs.texto if obs is not None else ''
+        estado = obs.estado if obs is not None else 'borrador'
+        if texto.strip():
+            con_observacion += 1
+        if obs is not None and estado == 'listo':
+            listas += 1
+        elif obs is not None and estado == 'borrador':
+            en_borrador += 1
+
+        observaciones.append({
+            'id': obs.id if obs is not None else None,
+            'alumno_id': alumno.id,
+            'alumno_nombre': f'{alumno.apellido}, {alumno.nombre}',
+            'cedula_escolar': alumno.cedula_escolar or '',
+            'texto': texto,
+            'estado': estado,
+            'version': obs.version if obs is not None else 0,
+            'actualizado_por_nombre': (
+                nombre_usuario(obs.actualizado_por) if obs is not None else None
+            ),
+            'actualizado_en': (
+                obs.actualizado_en.isoformat()
+                if (obs is not None and obs.actualizado_en)
+                else None
+            ),
+        })
+
+    total_estudiantes = len(alumnos)
+    faltantes = total_estudiantes - listas
+    porcentaje_listo = (
+        round(listas / total_estudiantes * 100, 2) if total_estudiantes else 0.0
+    )
+
+    return {
+        'periodo_id': periodo.id,
+        'grado_id': grado.id,
+        'grado_nombre': grado.nombre,
+        'lapso_id': lapso.id,
+        'lapso_nombre': lapso.nombre,
+        'puede_editar': puede_editar,
+        'resumen': {
+            'total_estudiantes': total_estudiantes,
+            'con_observacion': con_observacion,
+            'en_borrador': en_borrador,
+            'listas': listas,
+            'faltantes': faltantes,
+            'porcentaje_listo': porcentaje_listo,
+        },
+        'observaciones': observaciones,
+    }
+
+
+class MisSeccionesGuiaView(APIView):
+    permission_classes = [CanObservacionesBoletin]
+
+    def get(self, request):
+        qs = (
+            ProfesorGuiaSeccion.objects.filter(
+                docente__user=request.user,
+                docente__activo=True,
+                activo=True,
+            )
+            .select_related('periodo', 'grado')
+            .order_by('-periodo__fecha_inicio', 'grado__nombre', 'id')
+        )
+
+        raw_periodo = request.query_params.get('periodo_id')
+        if raw_periodo not in (None, ''):
+            periodo_id, err = _parse_int_param(raw_periodo, 'periodo_id')
+            if err:
+                return err
+            qs = qs.filter(periodo_id=periodo_id)
+
+        registros = [
+            pg for pg in qs if sede_permitida(request.user, pg.periodo.sede_id)
+        ]
+
+        periodo_ids = {pg.periodo_id for pg in registros}
+        lapsos_por_periodo = {}
+        if periodo_ids:
+            for lapso in Lapso.objects.filter(periodo_id__in=periodo_ids).order_by(
+                'fecha_inicio', 'id'
+            ):
+                lapsos_por_periodo.setdefault(lapso.periodo_id, []).append({
+                    'id': lapso.id,
+                    'nombre': lapso.nombre,
+                    'activo': lapso.activo,
+                })
+
+        secciones = []
+        for pg in registros:
+            lapsos = lapsos_por_periodo.get(pg.periodo_id)
+            if lapsos is None:
+                lapsos = [
+                    {'id': lap.id, 'nombre': lap.nombre, 'activo': lap.activo}
+                    for lap in Lapso.objects.filter(
+                        periodo__isnull=True, periodo_escolar=pg.periodo.nombre
+                    ).order_by('fecha_inicio', 'id')
+                ]
+            secciones.append({
+                'periodo_id': pg.periodo_id,
+                'periodo_nombre': pg.periodo.nombre,
+                'grado_id': pg.grado_id,
+                'grado_nombre': pg.grado.nombre,
+                'es_principal': pg.es_principal,
+                'lapsos': lapsos,
+            })
+
+        return Response({'secciones': secciones})
+
+
+class ObservacionesBoletinView(APIView):
+    permission_classes = [CanObservacionesBoletin]
+
+    def get(self, request):
+        periodo_id, err = _parse_int_param(request.query_params.get('periodo_id'), 'periodo_id')
+        if err:
+            return err
+        grado_id, err = _parse_int_param(request.query_params.get('grado_id'), 'grado_id')
+        if err:
+            return err
+        lapso_id, err = _parse_int_param(request.query_params.get('lapso_id'), 'lapso_id')
+        if err:
+            return err
+
+        periodo, grado, lapso, err = _resolver_periodo_grado_lapso(
+            request.user, periodo_id, grado_id, lapso_id
+        )
+        if err:
+            return err
+
+        es_guia = es_profesor_guia_seccion(request.user, periodo.id, grado.id)
+        es_gestion = tiene_rol(request.user, ROLES_BOLETINES_GESTION)
+        if not es_guia and not es_gestion:
+            return _error_403()
+
+        return Response(
+            _construir_respuesta_observaciones(
+                periodo, grado, lapso, puede_editar=es_guia
+            )
+        )
+
+    def put(self, request):
+        serializer = ObservacionesBoletinPutSerializer(data=request.data)
+        if not serializer.is_valid():
+            return _error_400(
+                'Datos de observaciones inválidos.',
+                aplanar_errores_serializer(serializer.errors),
+            )
+
+        data = serializer.validated_data
+        periodo, grado, lapso, err = _resolver_periodo_grado_lapso(
+            request.user, data['periodo_id'], data['grado_id'], data['lapso_id']
+        )
+        if err:
+            return err
+
+        # Exclusivamente profesor guía activo de esta sección
+        if not es_profesor_guia_seccion(request.user, periodo.id, grado.id):
+            return _error_403()
+
+        items = data['observaciones']
+        marcar_listo = bool(data.get('marcar_listo', False))
+
+        vistos = set()
+        for item in items:
+            aid = item['alumno_id']
+            if aid in vistos:
+                return _error_400(
+                    'No se permiten alumnos duplicados en la solicitud.',
+                    {'observaciones': f'El alumno {aid} está repetido.'},
+                )
+            vistos.add(aid)
+
+        alumnos_seccion = {a.id: a for a in obtener_alumnos_seccion(periodo, grado)}
+        ajenos = [aid for aid in vistos if aid not in alumnos_seccion]
+        if ajenos:
+            return _error_400(
+                'Uno o más estudiantes no pertenecen a la sección seleccionada.',
+                {'observaciones': f'IDs inválidos para la sección: {sorted(ajenos)}'},
+            )
+
+        # Validar que ninguna observación marcada como lista esté vacía
+        vacios = []
+        for item in items:
+            estado_objetivo = 'listo' if marcar_listo else item.get('estado', 'borrador')
+            texto = item.get('texto', '')
+            if estado_objetivo == 'listo' and not texto.strip():
+                vacios.append(item['alumno_id'])
+        if vacios:
+            return _error_400(
+                'No se pueden marcar como listas observaciones vacías.',
+                {
+                    'observaciones': (
+                        f'Debe escribir una observación para los estudiantes: {sorted(vacios)}'
+                    )
+                },
+            )
+
+        with transaction.atomic():
+            existentes = {
+                obs.alumno_id: obs
+                for obs in ObservacionBoletin.objects.select_for_update()
+                .select_related('actualizado_por')
+                .filter(periodo=periodo, grado=grado, lapso=lapso)
+            }
+
+            conflictos = []
+            for item in items:
+                aid = item['alumno_id']
+                existente = existentes.get(aid)
+                version_actual = existente.version if existente is not None else 0
+                version_enviada = item.get('version', 0)
+                if version_enviada != version_actual:
+                    alumno = alumnos_seccion[aid]
+                    conflictos.append({
+                        'alumno_id': aid,
+                        'alumno_nombre': f'{alumno.apellido}, {alumno.nombre}',
+                        'version_enviada': version_enviada,
+                        'version_actual': version_actual,
+                        'texto_actual': existente.texto if existente is not None else '',
+                        'estado_actual': existente.estado if existente is not None else 'borrador',
+                        'actualizado_por_nombre': (
+                            nombre_usuario(existente.actualizado_por)
+                            if existente is not None
+                            else None
+                        ),
+                        'actualizado_en': (
+                            existente.actualizado_en.isoformat()
+                            if (existente is not None and existente.actualizado_en)
+                            else None
+                        ),
+                    })
+
+            if conflictos:
+                return Response(
+                    {
+                        'error': (
+                            'Se detectaron conflictos de versión en una o más observaciones. '
+                            'Recargue los cambios más recientes antes de guardar.'
+                        ),
+                        'codigo': 'VERSION_CONFLICT',
+                        'conflictos': conflictos,
+                    },
+                    status=status.HTTP_409_CONFLICT,
+                )
+
+            for item in items:
+                aid = item['alumno_id']
+                texto = item.get('texto', '')
+                estado_objetivo = 'listo' if marcar_listo else item.get('estado', 'borrador')
+                existente = existentes.get(aid)
+
+                if existente is None:
+                    if texto.strip() != '' or estado_objetivo == 'listo':
+                        ObservacionBoletin.objects.create(
+                            sede_id=periodo.sede_id,
+                            periodo=periodo,
+                            grado=grado,
+                            lapso=lapso,
+                            alumno_id=aid,
+                            texto=texto,
+                            estado=estado_objetivo,
+                            version=1,
+                            creado_por=request.user,
+                            actualizado_por=request.user,
+                        )
+                else:
+                    if existente.texto != texto or existente.estado != estado_objetivo:
+                        existente.sede_id = periodo.sede_id
+                        existente.texto = texto
+                        existente.estado = estado_objetivo
+                        existente.version += 1
+                        existente.actualizado_por = request.user
+                        existente.save()
+
+        return Response(
+            _construir_respuesta_observaciones(
+                periodo, grado, lapso, puede_editar=True
+            )
+        )
+
+
+class ExcepcionesNoEvaluadoView(APIView):
+    permission_classes = [CanGestionBoletines]
+
+    def get(self, request):
+        periodo_id, err = _parse_int_param(request.query_params.get('periodo_id'), 'periodo_id')
+        if err:
+            return err
+        grado_id, err = _parse_int_param(request.query_params.get('grado_id'), 'grado_id')
+        if err:
+            return err
+        lapso_id, err = _parse_int_param(request.query_params.get('lapso_id'), 'lapso_id')
+        if err:
+            return err
+
+        periodo, grado, lapso, err = _resolver_periodo_grado_lapso(
+            request.user, periodo_id, grado_id, lapso_id
+        )
+        if err:
+            return err
+
+        solo_activas_raw = (request.query_params.get('solo_activas') or 'true').strip().lower()
+        solo_activas = solo_activas_raw not in ('false', '0', 'no')
+
+        qs = (
+            ExcepcionNoEvaluado.objects.filter(
+                periodo=periodo,
+                grado=grado,
+                lapso=lapso,
+            )
+            .select_related('materia', 'alumno', 'autorizado_por', 'revocado_por')
+            .order_by('-autorizado_en', 'id')
+        )
+        if solo_activas:
+            qs = qs.filter(activa=True)
+
+        return Response({
+            'periodo_id': periodo.id,
+            'grado_id': grado.id,
+            'lapso_id': lapso.id,
+            'excepciones': [serializar_excepcion_ne(exc) for exc in qs],
+        })
+
+    def post(self, request):
+        serializer = ExcepcionNoEvaluadoCreateSerializer(data=request.data)
+        if not serializer.is_valid():
+            return _error_400(
+                'Datos de excepción N/E inválidos.',
+                aplanar_errores_serializer(serializer.errors),
+            )
+
+        data = serializer.validated_data
+        motivo = (data.get('motivo') or '').strip()
+        if len(motivo) < 5:
+            return _error_400(
+                'Debe indicar un motivo válido de al menos 5 caracteres.',
+                {'motivo': 'El motivo debe tener al menos 5 caracteres.'},
+            )
+
+        periodo, grado, lapso, err = _resolver_periodo_grado_lapso(
+            request.user, data['periodo_id'], data['grado_id'], data['lapso_id']
+        )
+        if err:
+            return err
+
+        materia_id = data['materia_id']
+        materias_validas_ids = set(
+            obtener_materias_activas_grado(periodo, grado).values_list('id', flat=True)
+        )
+        if materia_id not in materias_validas_ids:
+            mat = Materia.objects.filter(pk=materia_id).only('id', 'sede_id').first()
+            if mat is not None and mat.sede_id is not None and not sede_permitida(request.user, mat.sede_id):
+                return _error_403()
+            return _error_400(
+                'La materia no pertenece al grado y período seleccionados.',
+                {'materia_id': 'Materia inválida para esta sección.'},
+            )
+
+        alumno_id = data.get('alumno_id')
+        if alumno_id is not None:
+            alumnos_validos_ids = set(
+                obtener_alumnos_seccion(periodo, grado).values_list('id', flat=True)
+            )
+            if alumno_id not in alumnos_validos_ids:
+                from secretaria.models import Alumno
+
+                alu = Alumno.todos.filter(pk=alumno_id).only('id', 'sede_id').first()
+                if alu is not None and alu.sede_id is not None and not sede_permitida(request.user, alu.sede_id):
+                    return _error_403()
+                return _error_400(
+                    'El estudiante no pertenece a la sección seleccionada.',
+                    {'alumno_id': 'Estudiante inválido para esta sección.'},
+                )
+
+        with transaction.atomic():
+            duplicada = ExcepcionNoEvaluado.objects.filter(
+                periodo=periodo,
+                grado=grado,
+                lapso=lapso,
+                materia_id=materia_id,
+                alumno_id=alumno_id,
+                activa=True,
+            ).exists()
+            if duplicada:
+                return Response(
+                    {
+                        'error': 'Ya existe una excepción N/E activa para la selección indicada.',
+                        'codigo': 'DUPLICATE_EXCEPCION_NE',
+                    },
+                    status=status.HTTP_409_CONFLICT,
+                )
+
+            exc = ExcepcionNoEvaluado.objects.create(
+                sede_id=periodo.sede_id,
+                periodo=periodo,
+                grado=grado,
+                lapso=lapso,
+                materia_id=materia_id,
+                alumno_id=alumno_id,
+                motivo=motivo,
+                activa=True,
+                autorizado_por=request.user,
+            )
+
+        exc = ExcepcionNoEvaluado.objects.select_related(
+            'materia', 'alumno', 'autorizado_por', 'revocado_por'
+        ).get(pk=exc.pk)
+        return Response(serializar_excepcion_ne(exc), status=status.HTTP_201_CREATED)
+
+
+class ExcepcionNoEvaluadoDetailView(APIView):
+    permission_classes = [CanGestionBoletines]
+
+    def delete(self, request, pk):
+        exc = (
+            ExcepcionNoEvaluado.objects.select_related(
+                'periodo', 'materia', 'alumno', 'autorizado_por', 'revocado_por'
+            )
+            .filter(pk=pk)
+            .first()
+        )
+        if exc is None:
+            return _error_404('Excepción N/E no encontrada.')
+        if not sede_permitida(request.user, exc.periodo.sede_id):
+            return _error_403()
+        if not exc.activa:
+            return Response(
+                {
+                    'error': 'La excepción N/E ya se encuentra revocada.',
+                    'codigo': 'ESTADO_INVALIDO',
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        serializer = ExcepcionNoEvaluadoRevokeSerializer(data=request.data or {})
+        if not serializer.is_valid():
+            return _error_400(
+                'Datos de revocación inválidos.',
+                aplanar_errores_serializer(serializer.errors),
+            )
+
+        motivo_revocacion = (
+            serializer.validated_data.get('motivo_revocacion')
+            or request.query_params.get('motivo_revocacion')
+            or ''
+        ).strip()
+
+        exc.activa = False
+        exc.revocado_por = request.user
+        exc.revocado_en = timezone.now()
+        exc.motivo_revocacion = motivo_revocacion
+        exc.save()
+
+        return Response(serializar_excepcion_ne(exc), status=status.HTTP_200_OK)
+
+
+class ChecklistBoletinView(APIView):
+    permission_classes = [CanGestionBoletines]
+
+    def get(self, request):
+        periodo_id, err = _parse_int_param(request.query_params.get('periodo_id'), 'periodo_id')
+        if err:
+            return err
+        grado_id, err = _parse_int_param(request.query_params.get('grado_id'), 'grado_id')
+        if err:
+            return err
+        lapso_id, err = _parse_int_param(request.query_params.get('lapso_id'), 'lapso_id')
+        if err:
+            return err
+
+        periodo, grado, lapso, err = _resolver_periodo_grado_lapso(
+            request.user, periodo_id, grado_id, lapso_id
+        )
+        if err:
+            return err
+
+        return Response(evaluar_completitud_seccion(periodo, grado, lapso))

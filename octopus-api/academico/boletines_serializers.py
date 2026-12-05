@@ -146,3 +146,61 @@ class ProfesoresGuiaPutSerializer(serializers.Serializer):
         required=False,
         default=list,
     )
+
+
+def serializar_excepcion_ne(exc):
+    alumno_nombre = (
+        f'{exc.alumno.apellido}, {exc.alumno.nombre}'
+        if exc.alumno_id and exc.alumno is not None
+        else None
+    )
+    return {
+        'id': exc.id,
+        'periodo_id': exc.periodo_id,
+        'grado_id': exc.grado_id,
+        'lapso_id': exc.lapso_id,
+        'materia_id': exc.materia_id,
+        'materia_nombre': exc.materia.nombre if exc.materia_id else None,
+        'alumno_id': exc.alumno_id,
+        'alumno_nombre': alumno_nombre,
+        'alcance': 'seccion' if exc.alumno_id is None else 'alumno',
+        'motivo': exc.motivo,
+        'activa': exc.activa,
+        'autorizado_por_nombre': nombre_usuario(exc.autorizado_por),
+        'autorizado_en': exc.autorizado_en.isoformat() if exc.autorizado_en else None,
+        'revocado_por_nombre': nombre_usuario(exc.revocado_por) if exc.revocado_por_id else None,
+        'revocado_en': exc.revocado_en.isoformat() if exc.revocado_en else None,
+        'motivo_revocacion': exc.motivo_revocacion,
+    }
+
+
+class ObservacionItemInputSerializer(serializers.Serializer):
+    alumno_id = serializers.IntegerField()
+    texto = serializers.CharField(required=False, allow_blank=True, default='')
+    estado = serializers.ChoiceField(
+        choices=('borrador', 'listo'),
+        required=False,
+        default='borrador',
+    )
+    version = serializers.IntegerField(required=False, min_value=0, default=0)
+
+
+class ObservacionesBoletinPutSerializer(serializers.Serializer):
+    periodo_id = serializers.IntegerField()
+    grado_id = serializers.IntegerField()
+    lapso_id = serializers.IntegerField()
+    marcar_listo = serializers.BooleanField(required=False, default=False)
+    observaciones = ObservacionItemInputSerializer(many=True)
+
+
+class ExcepcionNoEvaluadoCreateSerializer(serializers.Serializer):
+    periodo_id = serializers.IntegerField()
+    grado_id = serializers.IntegerField()
+    lapso_id = serializers.IntegerField()
+    materia_id = serializers.IntegerField()
+    alumno_id = serializers.IntegerField(required=False, allow_null=True, default=None)
+    motivo = serializers.CharField(allow_blank=True)
+
+
+class ExcepcionNoEvaluadoRevokeSerializer(serializers.Serializer):
+    motivo_revocacion = serializers.CharField(required=False, allow_blank=True, default='')

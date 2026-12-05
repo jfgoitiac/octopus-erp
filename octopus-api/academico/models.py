@@ -1454,3 +1454,160 @@ class ProfesorGuiaSeccion(models.Model):
     def __str__(self):
         rol_label = 'Principal' if self.es_principal else 'Adicional'
         return f"{self.grado.nombre} — {self.docente} ({rol_label})"
+
+
+# ─────────────────────────────────────────────
+# BOLETINES DE MEDIA GENERAL (Fase 2)
+# ─────────────────────────────────────────────
+class ObservacionBoletin(models.Model):
+    ESTADO_CHOICES = (
+        ('borrador', 'Borrador'),
+        ('listo', 'Listo'),
+    )
+
+    sede = models.ForeignKey(
+        'multisede.Sede',
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='observaciones_boletin',
+    )
+    periodo = models.ForeignKey(
+        PeriodoEscolar,
+        on_delete=models.CASCADE,
+        related_name='observaciones_boletin',
+    )
+    grado = models.ForeignKey(
+        GradoSeccion,
+        on_delete=models.CASCADE,
+        related_name='observaciones_boletin',
+    )
+    lapso = models.ForeignKey(
+        Lapso,
+        on_delete=models.CASCADE,
+        related_name='observaciones_boletin',
+    )
+    alumno = models.ForeignKey(
+        'secretaria.Alumno',
+        on_delete=models.CASCADE,
+        related_name='observaciones_boletin',
+    )
+    texto = models.TextField(blank=True, default='')
+    estado = models.CharField(
+        max_length=12,
+        choices=ESTADO_CHOICES,
+        default='borrador',
+    )
+    version = models.PositiveIntegerField(default=1)
+    creado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='observaciones_boletin_creadas',
+    )
+    actualizado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='observaciones_boletin_actualizadas',
+    )
+    creado_en = models.DateTimeField(auto_now_add=True)
+    actualizado_en = models.DateTimeField(auto_now=True)
+
+    history = HistoricalRecords()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=['periodo', 'grado', 'lapso', 'alumno'],
+                name='uniq_observacion_boletin_alumno',
+            ),
+        ]
+        ordering = ['alumno__apellido', 'alumno__nombre']
+        verbose_name = 'Observación de Boletín'
+        verbose_name_plural = 'Observaciones de Boletín'
+
+    def __str__(self):
+        return f"{self.alumno} — {self.lapso.nombre} ({self.estado} v{self.version})"
+
+
+class ExcepcionNoEvaluado(models.Model):
+    sede = models.ForeignKey(
+        'multisede.Sede',
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='excepciones_ne_boletin',
+    )
+    periodo = models.ForeignKey(
+        PeriodoEscolar,
+        on_delete=models.CASCADE,
+        related_name='excepciones_ne',
+    )
+    grado = models.ForeignKey(
+        GradoSeccion,
+        on_delete=models.CASCADE,
+        related_name='excepciones_ne',
+    )
+    lapso = models.ForeignKey(
+        Lapso,
+        on_delete=models.CASCADE,
+        related_name='excepciones_ne',
+    )
+    materia = models.ForeignKey(
+        Materia,
+        on_delete=models.CASCADE,
+        related_name='excepciones_ne',
+    )
+    alumno = models.ForeignKey(
+        'secretaria.Alumno',
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='excepciones_ne',
+    )
+    motivo = models.TextField()
+    activa = models.BooleanField(default=True)
+    autorizado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='excepciones_ne_autorizadas',
+    )
+    autorizado_en = models.DateTimeField(auto_now_add=True)
+    revocado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='excepciones_ne_revocadas',
+    )
+    revocado_en = models.DateTimeField(null=True, blank=True)
+    motivo_revocacion = models.TextField(blank=True, default='')
+
+    history = HistoricalRecords()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=['periodo', 'grado', 'lapso', 'materia', 'alumno'],
+                condition=models.Q(activa=True, alumno__isnull=False),
+                name='uniq_excepcion_ne_activa_alumno',
+            ),
+            models.UniqueConstraint(
+                fields=['periodo', 'grado', 'lapso', 'materia'],
+                condition=models.Q(activa=True, alumno__isnull=True),
+                name='uniq_excepcion_ne_activa_seccion',
+            ),
+        ]
+        ordering = ['-autorizado_en', 'materia__nombre']
+        verbose_name = 'Excepción No Evaluado (N/E)'
+        verbose_name_plural = 'Excepciones No Evaluado (N/E)'
+
+    def __str__(self):
+        alcance = str(self.alumno) if self.alumno_id else 'Toda la sección'
+        estado = 'Activa' if self.activa else 'Revocada'
+        return f"N/E {self.materia.nombre} — {alcance} ({estado})"

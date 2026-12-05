@@ -58,7 +58,12 @@ from .views import (
     IncidenciasMigracionAcademicaView,
 )
 from .boletines_views import (
+    ChecklistBoletinView,
     ConfiguracionBoletinView,
+    ExcepcionNoEvaluadoDetailView,
+    ExcepcionesNoEvaluadoView,
+    MisSeccionesGuiaView,
+    ObservacionesBoletinView,
     OrdenMateriasBoletinView,
     ProfesoresGuiaBoletinView,
 )
@@ -103,6 +108,11 @@ urlpatterns = [
     path('boletines/configuracion/', ConfiguracionBoletinView.as_view()),
     path('boletines/orden-materias/', OrdenMateriasBoletinView.as_view()),
     path('boletines/profesores-guia/', ProfesoresGuiaBoletinView.as_view()),
+    path('boletines/mis-secciones-guia/', MisSeccionesGuiaView.as_view()),
+    path('boletines/observaciones/', ObservacionesBoletinView.as_view()),
+    path('boletines/excepciones-ne/', ExcepcionesNoEvaluadoView.as_view()),
+    path('boletines/excepciones-ne/<int:pk>/', ExcepcionNoEvaluadoDetailView.as_view()),
+    path('boletines/checklist/', ChecklistBoletinView.as_view()),
     path('notas/<int:nota_id>/historial/', HistorialNotaView.as_view()),
     path('incidentes/',            IncidentesListCreateView.as_view()),
     path('incidentes/<int:pk>/',   IncidenteDetailView.as_view()),
