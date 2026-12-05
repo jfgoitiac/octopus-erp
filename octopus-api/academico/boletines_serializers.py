@@ -204,3 +204,63 @@ class ExcepcionNoEvaluadoCreateSerializer(serializers.Serializer):
 
 class ExcepcionNoEvaluadoRevokeSerializer(serializers.Serializer):
     motivo_revocacion = serializers.CharField(required=False, allow_blank=True, default='')
+
+
+def serializar_lote_boletin_resumen(lote, *, total_incluidos=None, total_excluidos=None):
+    if total_incluidos is None:
+        total_incluidos = lote.estudiantes.filter(incluido=True).count()
+    if total_excluidos is None:
+        total_excluidos = lote.estudiantes.filter(incluido=False).count()
+    return {
+        'id': lote.id,
+        'sede_id': lote.sede_id,
+        'periodo_id': lote.periodo_id,
+        'periodo_nombre': lote.periodo.nombre,
+        'grado_id': lote.grado_id,
+        'grado_nombre': lote.grado.nombre,
+        'lapso_id': lote.lapso_id,
+        'lapso_nombre': lote.lapso.nombre,
+        'nivel': lote.nivel,
+        'estado': lote.estado,
+        'version_actual': lote.version_actual,
+        'total_incluidos': total_incluidos,
+        'total_excluidos': total_excluidos,
+        'creado_por_nombre': nombre_usuario(lote.creado_por),
+        'actualizado_por_nombre': nombre_usuario(lote.actualizado_por),
+        'creado_en': lote.creado_en.isoformat() if lote.creado_en else None,
+        'actualizado_en': lote.actualizado_en.isoformat() if lote.actualizado_en else None,
+    }
+
+
+def serializar_lote_boletin_estudiante(est):
+    return {
+        'id': est.id,
+        'alumno_id': est.alumno_id,
+        'nombre': est.alumno.nombre,
+        'apellido': est.alumno.apellido,
+        'nombre_completo': f'{est.alumno.apellido}, {est.alumno.nombre}',
+        'cedula_escolar': est.alumno.cedula_escolar or '',
+        'incluido': est.incluido,
+        'motivo_exclusion': est.motivo_exclusion,
+        'excluido_por_nombre': (
+            nombre_usuario(est.excluido_por) if est.excluido_por_id else None
+        ),
+        'excluido_en': est.excluido_en.isoformat() if est.excluido_en else None,
+    }
+
+
+class LoteBoletinCreateSerializer(serializers.Serializer):
+    periodo_id = serializers.IntegerField()
+    grado_id = serializers.IntegerField()
+    lapso_id = serializers.IntegerField()
+    nivel = serializers.CharField(max_length=20, required=False, default='media_general')
+
+
+class LoteBoletinEstudiantePatchItemSerializer(serializers.Serializer):
+    alumno_id = serializers.IntegerField()
+    incluido = serializers.BooleanField()
+    motivo_exclusion = serializers.CharField(required=False, allow_blank=True, default='')
+
+
+class LoteBoletinEstudiantesPatchSerializer(serializers.Serializer):
+    estudiantes = LoteBoletinEstudiantePatchItemSerializer(many=True)

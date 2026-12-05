@@ -1611,3 +1611,124 @@ class ExcepcionNoEvaluado(models.Model):
         alcance = str(self.alumno) if self.alumno_id else 'Toda la sección'
         estado = 'Activa' if self.activa else 'Revocada'
         return f"N/E {self.materia.nombre} — {alcance} ({estado})"
+
+
+# ─────────────────────────────────────────────
+# BOLETINES DE MEDIA GENERAL (Fase 3)
+# ─────────────────────────────────────────────
+class LoteBoletin(models.Model):
+    ESTADO_CHOICES = (
+        ('borrador', 'Borrador'),
+        ('incompleto', 'Incompleto'),
+        ('listo', 'Listo'),
+        ('aprobado', 'Aprobado'),
+        ('publicado', 'Publicado'),
+        ('reabierto', 'Reabierto'),
+    )
+    NIVEL_CHOICES = ConfiguracionBoletin.NIVEL_CHOICES
+
+    sede = models.ForeignKey(
+        'multisede.Sede',
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='lotes_boletin',
+    )
+    periodo = models.ForeignKey(
+        PeriodoEscolar,
+        on_delete=models.CASCADE,
+        related_name='lotes_boletin',
+    )
+    grado = models.ForeignKey(
+        GradoSeccion,
+        on_delete=models.CASCADE,
+        related_name='lotes_boletin',
+    )
+    lapso = models.ForeignKey(
+        Lapso,
+        on_delete=models.CASCADE,
+        related_name='lotes_boletin',
+    )
+    nivel = models.CharField(
+        max_length=20,
+        choices=NIVEL_CHOICES,
+        default='media_general',
+    )
+    estado = models.CharField(
+        max_length=20,
+        choices=ESTADO_CHOICES,
+        default='borrador',
+    )
+    version_actual = models.PositiveIntegerField(default=0)
+    creado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='lotes_boletin_creados',
+    )
+    actualizado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='lotes_boletin_actualizados',
+    )
+    creado_en = models.DateTimeField(auto_now_add=True)
+    actualizado_en = models.DateTimeField(auto_now=True)
+
+    history = HistoricalRecords()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=['periodo', 'grado', 'lapso', 'nivel'],
+                name='uniq_lote_boletin_periodo_grado_lapso_nivel',
+            ),
+        ]
+        ordering = ['-creado_en', 'id']
+        verbose_name = 'Lote de Boletines'
+        verbose_name_plural = 'Lotes de Boletines'
+
+    def __str__(self):
+        return f"Lote {self.grado.nombre} — {self.lapso.nombre} ({self.estado})"
+
+
+class LoteBoletinEstudiante(models.Model):
+    lote = models.ForeignKey(
+        LoteBoletin,
+        on_delete=models.CASCADE,
+        related_name='estudiantes',
+    )
+    alumno = models.ForeignKey(
+        'secretaria.Alumno',
+        on_delete=models.CASCADE,
+        related_name='lotes_boletin',
+    )
+    incluido = models.BooleanField(default=True)
+    motivo_exclusion = models.TextField(blank=True, default='')
+    excluido_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='+',
+    )
+    excluido_en = models.DateTimeField(null=True, blank=True)
+
+    history = HistoricalRecords()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=['lote', 'alumno'],
+                name='uniq_lote_boletin_estudiante',
+            ),
+        ]
+        ordering = ['alumno__apellido', 'alumno__nombre', 'id']
+        verbose_name = 'Estudiante de Lote de Boletín'
+        verbose_name_plural = 'Estudiantes de Lote de Boletín'
+
+    def __str__(self):
+        marca = 'Incluido' if self.incluido else 'Excluido'
+        return f"{self.alumno} — Lote #{self.lote_id} ({marca})"

@@ -1,7 +1,7 @@
 from datetime import timedelta, timezone as dt_timezone
 
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from rest_framework import status
@@ -14,6 +14,8 @@ from .boletines_serializers import (
     ConfiguracionBoletinPatchSerializer,
     ExcepcionNoEvaluadoCreateSerializer,
     ExcepcionNoEvaluadoRevokeSerializer,
+    LoteBoletinCreateSerializer,
+    LoteBoletinEstudiantesPatchSerializer,
     ObservacionesBoletinPutSerializer,
     OrdenMateriaBoletinPutSerializer,
     ProfesoresGuiaPutSerializer,
@@ -21,11 +23,15 @@ from .boletines_serializers import (
     nombre_usuario,
     serializar_configuracion_boletin,
     serializar_excepcion_ne,
+    serializar_lote_boletin_estudiante,
+    serializar_lote_boletin_resumen,
 )
 from .boletines_services import (
+    construir_datos_pdf_lote,
     evaluar_completitud_seccion,
     obtener_alumnos_seccion,
     obtener_materias_activas_grado,
+    recalcular_estado_lote,
 )
 from .models import (
     ConfiguracionBoletin,
@@ -33,6 +39,8 @@ from .models import (
     ExcepcionNoEvaluado,
     GradoSeccion,
     Lapso,
+    LoteBoletin,
+    LoteBoletinEstudiante,
     Materia,
     ObservacionBoletin,
     OrdenMateriaBoletin,
@@ -1202,3 +1210,288 @@ class ChecklistBoletinView(APIView):
             return err
 
         return Response(evaluar_completitud_seccion(periodo, grado, lapso))
+
+
+# ─────────────────────────────────────────────
+# BOLETINES DE MEDIA GENERAL — FASE 3 (LOTES)
+# ─────────────────────────────────────────────
+def _construir_detalle_lote(lote, checklist):
+    estudiantes = list(
+        lote.estudiantes.select_related('alumno', 'excluido_por').order_by(
+            'alumno__apellido', 'alumno__nombre', 'id'
+        )
+    )
+    total_incluidos = sum(1 for est in estudiantes if est.incluido)
+    total_excluidos = len(estudiantes) - total_incluidos
+    resumen = serializar_lote_boletin_resumen(
+        lote,
+        total_incluidos=total_incluidos,
+        total_excluidos=total_excluidos,
+    )
+    resumen['checklist'] = checklist
+    resumen['estudiantes'] = [
+        serializar_lote_boletin_estudiante(est) for est in estudiantes
+    ]
+    return resumen
+
+
+def _obtener_lote_con_permiso(user, pk, *, select_sede_config=False):
+    related = ['periodo', 'grado', 'lapso', 'sede', 'creado_por', 'actualizado_por']
+    if select_sede_config:
+        related.append('sede__configuracion')
+    lote = LoteBoletin.objects.select_related(*related).filter(pk=pk).first()
+    if lote is None:
+        return None, _error_404('Lote de boletines no encontrado.')
+    if not sede_permitida(user, lote.periodo.sede_id):
+        return None, _error_403()
+    return lote, None
+
+
+class LotesBoletinView(APIView):
+    permission_classes = [CanGestionBoletines]
+
+    def get(self, request):
+        qs = (
+            LoteBoletin.objects.select_related(
+                'periodo', 'grado', 'lapso', 'sede', 'creado_por', 'actualizado_por'
+            )
+            .annotate(
+                _incluidos=Count('estudiantes', filter=Q(estudiantes__incluido=True)),
+                _excluidos=Count('estudiantes', filter=Q(estudiantes__incluido=False)),
+            )
+            .order_by('-creado_en', 'id')
+        )
+
+        ids_sede = sedes_academicas_ids(request.user)
+        if ids_sede is not None:
+            if not ids_sede:
+                return Response({'lotes': []})
+            qs = qs.filter(periodo__sede_id__in=ids_sede)
+
+        raw_periodo = request.query_params.get('periodo_id')
+        if raw_periodo not in (None, ''):
+            periodo_id, err = _parse_int_param(raw_periodo, 'periodo_id')
+            if err:
+                return err
+            periodo = PeriodoEscolar.objects.filter(pk=periodo_id).only('id', 'sede_id').first()
+            if periodo is not None and not sede_permitida(request.user, periodo.sede_id):
+                return _error_403()
+            qs = qs.filter(periodo_id=periodo_id)
+
+        raw_grado = request.query_params.get('grado_id')
+        if raw_grado not in (None, ''):
+            grado_id, err = _parse_int_param(raw_grado, 'grado_id')
+            if err:
+                return err
+            qs = qs.filter(grado_id=grado_id)
+
+        raw_lapso = request.query_params.get('lapso_id')
+        if raw_lapso not in (None, ''):
+            lapso_id, err = _parse_int_param(raw_lapso, 'lapso_id')
+            if err:
+                return err
+            qs = qs.filter(lapso_id=lapso_id)
+
+        raw_estado = (request.query_params.get('estado') or '').strip()
+        if raw_estado:
+            qs = qs.filter(estado=raw_estado)
+
+        raw_nivel = (request.query_params.get('nivel') or '').strip()
+        if raw_nivel:
+            qs = qs.filter(nivel=raw_nivel)
+
+        lotes = [
+            serializar_lote_boletin_resumen(
+                lote,
+                total_incluidos=lote._incluidos,
+                total_excluidos=lote._excluidos,
+            )
+            for lote in qs
+        ]
+        return Response({'lotes': lotes})
+
+    def post(self, request):
+        serializer = LoteBoletinCreateSerializer(data=request.data)
+        if not serializer.is_valid():
+            return _error_400(
+                'Datos de lote inválidos.',
+                aplanar_errores_serializer(serializer.errors),
+            )
+
+        data = serializer.validated_data
+        nivel = (data.get('nivel') or NIVEL_HABILITADO).strip()
+        if nivel != NIVEL_HABILITADO:
+            return _error_400(
+                "Solo el nivel 'media_general' está habilitado en esta fase.",
+                {'nivel': 'Nivel no habilitado para lotes de boletines.'},
+            )
+
+        periodo, grado, lapso, err = _resolver_periodo_grado_lapso(
+            request.user, data['periodo_id'], data['grado_id'], data['lapso_id']
+        )
+        if err:
+            return err
+
+        with transaction.atomic():
+            existente = LoteBoletin.objects.filter(
+                periodo=periodo,
+                grado=grado,
+                lapso=lapso,
+                nivel=nivel,
+            ).first()
+            if existente is not None:
+                return Response(
+                    {
+                        'error': 'Ya existe un lote de boletines para esta sección y lapso.',
+                        'codigo': 'DUPLICATE_LOTE',
+                        'lote_id': existente.id,
+                    },
+                    status=status.HTTP_409_CONFLICT,
+                )
+
+            lote = LoteBoletin.objects.create(
+                sede_id=periodo.sede_id,
+                periodo=periodo,
+                grado=grado,
+                lapso=lapso,
+                nivel=nivel,
+                estado='borrador',
+                creado_por=request.user,
+                actualizado_por=request.user,
+            )
+
+            alumnos = list(obtener_alumnos_seccion(periodo, grado))
+            for alumno in alumnos:
+                LoteBoletinEstudiante.objects.create(
+                    lote=lote,
+                    alumno=alumno,
+                    incluido=True,
+                )
+
+            checklist = recalcular_estado_lote(lote)
+
+        lote = LoteBoletin.objects.select_related(
+            'periodo', 'grado', 'lapso', 'sede', 'creado_por', 'actualizado_por'
+        ).get(pk=lote.pk)
+        return Response(
+            _construir_detalle_lote(lote, checklist),
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class LoteBoletinDetailView(APIView):
+    permission_classes = [CanGestionBoletines]
+
+    def get(self, request, pk):
+        lote, err = _obtener_lote_con_permiso(request.user, pk)
+        if err:
+            return err
+
+        checklist = recalcular_estado_lote(lote)
+        return Response(_construir_detalle_lote(lote, checklist))
+
+
+class LoteBoletinEstudiantesView(APIView):
+    permission_classes = [CanGestionBoletines]
+
+    def patch(self, request, pk):
+        lote, err = _obtener_lote_con_permiso(request.user, pk)
+        if err:
+            return err
+
+        if lote.estado in ('aprobado', 'publicado'):
+            return Response(
+                {
+                    'error': 'No se pueden modificar los estudiantes de un lote aprobado o publicado.',
+                    'codigo': 'ESTADO_INVALIDO',
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        serializer = LoteBoletinEstudiantesPatchSerializer(data=request.data)
+        if not serializer.is_valid():
+            return _error_400(
+                'Datos de estudiantes inválidos.',
+                aplanar_errores_serializer(serializer.errors),
+            )
+
+        items = serializer.validated_data['estudiantes']
+        vistos = set()
+        for item in items:
+            aid = item['alumno_id']
+            if aid in vistos:
+                return _error_400(
+                    'No se permiten estudiantes duplicados en la solicitud.',
+                    {'estudiantes': f'El alumno {aid} está repetido.'},
+                )
+            vistos.add(aid)
+
+            if not item['incluido']:
+                motivo = (item.get('motivo_exclusion') or '').strip()
+                if len(motivo) < 5:
+                    return _error_400(
+                        'Debe indicar un motivo de exclusión de al menos 5 caracteres.',
+                        {
+                            'motivo_exclusion': (
+                                'El motivo de exclusión es obligatorio (mínimo 5 caracteres).'
+                            )
+                        },
+                    )
+
+        with transaction.atomic():
+            lote = LoteBoletin.objects.select_for_update().select_related(
+                'periodo', 'grado', 'lapso', 'sede', 'creado_por', 'actualizado_por'
+            ).get(pk=lote.pk)
+            if lote.estado in ('aprobado', 'publicado'):
+                return Response(
+                    {
+                        'error': 'No se pueden modificar los estudiantes de un lote aprobado o publicado.',
+                        'codigo': 'ESTADO_INVALIDO',
+                    },
+                    status=status.HTTP_409_CONFLICT,
+                )
+
+            registros = {
+                est.alumno_id: est
+                for est in LoteBoletinEstudiante.objects.select_for_update().filter(lote=lote)
+            }
+            ajenos = [aid for aid in vistos if aid not in registros]
+            if ajenos:
+                return _error_400(
+                    'Uno o más estudiantes no pertenecen al lote seleccionado.',
+                    {'estudiantes': f'IDs no presentes en el lote: {sorted(ajenos)}'},
+                )
+
+            ahora = timezone.now()
+            for item in items:
+                est = registros[item['alumno_id']]
+                if item['incluido']:
+                    est.incluido = True
+                    est.motivo_exclusion = ''
+                    est.excluido_por = None
+                    est.excluido_en = None
+                else:
+                    est.incluido = False
+                    est.motivo_exclusion = (item.get('motivo_exclusion') or '').strip()
+                    est.excluido_por = request.user
+                    est.excluido_en = ahora
+                est.save()
+
+            lote.actualizado_por = request.user
+            lote.save(update_fields=['actualizado_por', 'actualizado_en'])
+            checklist = recalcular_estado_lote(lote)
+
+        return Response(_construir_detalle_lote(lote, checklist))
+
+
+class LoteBoletinDatosPdfView(APIView):
+    permission_classes = [CanGestionBoletines]
+
+    def get(self, request, pk):
+        lote, err = _obtener_lote_con_permiso(request.user, pk, select_sede_config=True)
+        if err:
+            return err
+
+        recalcular_estado_lote(lote)
+        datos = construir_datos_pdf_lote(lote)
+        return Response(datos)
