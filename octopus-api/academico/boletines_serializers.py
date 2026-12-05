@@ -1,0 +1,148 @@
+from rest_framework import serializers
+
+from .models import ConfiguracionBoletin
+
+
+def aplanar_errores_serializer(errors, prefijo=''):
+    """Convierte errores anidados de DRF en dict plano ``campo: mensaje``."""
+    plano = {}
+    if isinstance(errors, dict):
+        for clave, valor in errors.items():
+            ruta = f'{prefijo}.{clave}' if prefijo else str(clave)
+            if isinstance(valor, dict):
+                plano.update(aplanar_errores_serializer(valor, ruta))
+            elif isinstance(valor, list):
+                mensajes = []
+                for idx, item in enumerate(valor):
+                    if isinstance(item, dict):
+                        plano.update(aplanar_errores_serializer(item, f'{ruta}[{idx}]'))
+                    else:
+                        mensajes.append(str(item))
+                if mensajes:
+                    plano[ruta] = ' '.join(mensajes)
+            else:
+                plano[ruta] = str(valor)
+    elif isinstance(errors, list):
+        plano[prefijo or 'detail'] = ' '.join(str(x) for x in errors)
+    else:
+        plano[prefijo or 'detail'] = str(errors)
+    return plano
+
+
+def nombre_usuario(user):
+    if not user:
+        return None
+    completo = f'{user.first_name} {user.last_name}'.strip()
+    return completo or user.username
+
+
+def serializar_configuracion_boletin(config, *, sede_id, nivel='media_general'):
+    """Serializa ``ConfiguracionBoletin`` (o valores por defecto si no persiste aún)."""
+    if config is None:
+        defaults = ConfiguracionBoletin(sede_id=sede_id, nivel=nivel)
+        return {
+            'id': None,
+            'persistida': False,
+            'sede_id': sede_id,
+            'nivel': nivel,
+            'titulo_encabezado': defaults.titulo_encabezado,
+            'subtitulo_encabezado': defaults.subtitulo_encabezado,
+            'pie_pagina': defaults.pie_pagina,
+            'firmante': {
+                'cargo': defaults.firmante_cargo,
+                'nombres': defaults.firmante_nombres,
+                'apellidos': defaults.firmante_apellidos,
+                'cedula': defaults.firmante_cedula,
+            },
+            'indicadores': {
+                'mostrar_inasistencias': defaults.mostrar_inasistencias,
+                'mostrar_retardos': defaults.mostrar_retardos,
+                'mostrar_observaciones': defaults.mostrar_observaciones,
+                'mostrar_posicion_seccion': defaults.mostrar_posicion_seccion,
+                'mostrar_promedio_seccion': defaults.mostrar_promedio_seccion,
+            },
+            'actualizado_por_nombre': None,
+            'actualizado_en': None,
+            'version_timestamp': None,
+        }
+
+    actualizado_iso = config.actualizado_en.isoformat() if config.actualizado_en else None
+    return {
+        'id': config.id,
+        'persistida': True,
+        'sede_id': config.sede_id,
+        'nivel': config.nivel,
+        'titulo_encabezado': config.titulo_encabezado,
+        'subtitulo_encabezado': config.subtitulo_encabezado,
+        'pie_pagina': config.pie_pagina,
+        'firmante': {
+            'cargo': config.firmante_cargo,
+            'nombres': config.firmante_nombres,
+            'apellidos': config.firmante_apellidos,
+            'cedula': config.firmante_cedula,
+        },
+        'indicadores': {
+            'mostrar_inasistencias': config.mostrar_inasistencias,
+            'mostrar_retardos': config.mostrar_retardos,
+            'mostrar_observaciones': config.mostrar_observaciones,
+            'mostrar_posicion_seccion': config.mostrar_posicion_seccion,
+            'mostrar_promedio_seccion': config.mostrar_promedio_seccion,
+        },
+        'actualizado_por_nombre': nombre_usuario(config.actualizado_por),
+        'actualizado_en': actualizado_iso,
+        'version_timestamp': actualizado_iso,
+    }
+
+
+class FirmanteBoletinInputSerializer(serializers.Serializer):
+    cargo = serializers.CharField(max_length=120, required=False, allow_blank=True)
+    nombres = serializers.CharField(max_length=120, required=False, allow_blank=True)
+    apellidos = serializers.CharField(max_length=120, required=False, allow_blank=True)
+    cedula = serializers.CharField(max_length=30, required=False, allow_blank=True)
+
+
+class IndicadoresBoletinInputSerializer(serializers.Serializer):
+    mostrar_inasistencias = serializers.BooleanField(required=False)
+    mostrar_retardos = serializers.BooleanField(required=False)
+    mostrar_observaciones = serializers.BooleanField(required=False)
+    mostrar_posicion_seccion = serializers.BooleanField(required=False)
+    mostrar_promedio_seccion = serializers.BooleanField(required=False)
+
+
+class ConfiguracionBoletinPatchSerializer(serializers.Serializer):
+    sede_id = serializers.IntegerField(required=False, allow_null=True)
+    sede = serializers.IntegerField(required=False, allow_null=True)
+    nivel = serializers.CharField(max_length=20, required=False, default='media_general')
+    titulo_encabezado = serializers.CharField(max_length=200, required=False, allow_blank=True)
+    subtitulo_encabezado = serializers.CharField(max_length=255, required=False, allow_blank=True)
+    pie_pagina = serializers.CharField(required=False, allow_blank=True)
+    firmante = FirmanteBoletinInputSerializer(required=False)
+    indicadores = IndicadoresBoletinInputSerializer(required=False)
+    actualizado_en_esperado = serializers.CharField(
+        required=False, allow_null=True, allow_blank=True
+    )
+
+
+class OrdenMateriaItemInputSerializer(serializers.Serializer):
+    materia_id = serializers.IntegerField()
+    orden = serializers.IntegerField(required=False, min_value=0)
+    visible = serializers.BooleanField(required=False, default=True)
+
+
+class OrdenMateriaBoletinPutSerializer(serializers.Serializer):
+    periodo_id = serializers.IntegerField()
+    grado_id = serializers.IntegerField()
+    materias = OrdenMateriaItemInputSerializer(many=True)
+
+
+class ProfesoresGuiaPutSerializer(serializers.Serializer):
+    periodo_id = serializers.IntegerField()
+    grado_id = serializers.IntegerField()
+    principal_docente_id = serializers.IntegerField(
+        required=False, allow_null=True, default=None
+    )
+    adicionales_docente_ids = serializers.ListField(
+        child=serializers.IntegerField(),
+        required=False,
+        default=list,
+    )

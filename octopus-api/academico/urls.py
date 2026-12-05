@@ -57,6 +57,11 @@ from .views import (
     GradosSeccionesView,
     IncidenciasMigracionAcademicaView,
 )
+from .boletines_views import (
+    ConfiguracionBoletinView,
+    OrdenMateriasBoletinView,
+    ProfesoresGuiaBoletinView,
+)
 
 urlpatterns = [
     path('periodos-escolares/', PeriodosEscolaresView.as_view()),
@@ -95,6 +100,9 @@ urlpatterns = [
     path('docentes/<int:pk>/disponibilidad/',              DocenteDisponibilidadView.as_view()),
     path('docentes/<int:pk>/disponibilidad/<int:disp_pk>/', DocenteDisponibilidadDetailView.as_view()),
     path('boletin/',               BoletinView.as_view()),
+    path('boletines/configuracion/', ConfiguracionBoletinView.as_view()),
+    path('boletines/orden-materias/', OrdenMateriasBoletinView.as_view()),
+    path('boletines/profesores-guia/', ProfesoresGuiaBoletinView.as_view()),
     path('notas/<int:nota_id>/historial/', HistorialNotaView.as_view()),
     path('incidentes/',            IncidentesListCreateView.as_view()),
     path('incidentes/<int:pk>/',   IncidenteDetailView.as_view()),

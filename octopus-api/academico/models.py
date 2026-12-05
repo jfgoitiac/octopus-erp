@@ -1271,3 +1271,186 @@ class GeneracionHorarioSnapshot(models.Model):
 
     def __str__(self):
         return f"Snapshot #{self.pk} — {self.paquete.nombre} ({self.creado_en:%Y-%m-%d %H:%M})"
+
+
+# ─────────────────────────────────────────────
+# BOLETINES DE MEDIA GENERAL (Fase 1)
+# ─────────────────────────────────────────────
+class ConfiguracionBoletin(models.Model):
+    NIVEL_CHOICES = (
+        ('media_general', 'Media General'),
+        ('primaria', 'Primaria'),
+    )
+
+    sede = models.ForeignKey(
+        'multisede.Sede',
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='configuraciones_boletin',
+    )
+    nivel = models.CharField(
+        max_length=20,
+        choices=NIVEL_CHOICES,
+        default='media_general',
+    )
+    titulo_encabezado = models.CharField(
+        max_length=200,
+        blank=True,
+        default='BOLETÍN INFORMATIVO DE RENDIMIENTO ACADÉMICO',
+    )
+    subtitulo_encabezado = models.CharField(
+        max_length=255,
+        blank=True,
+        default='Educación Media General',
+    )
+    pie_pagina = models.TextField(blank=True, default='')
+    firmante_cargo = models.CharField(max_length=120, default='Director(a)')
+    firmante_nombres = models.CharField(max_length=120, blank=True, default='')
+    firmante_apellidos = models.CharField(max_length=120, blank=True, default='')
+    firmante_cedula = models.CharField(max_length=30, blank=True, default='')
+    mostrar_inasistencias = models.BooleanField(default=True)
+    mostrar_retardos = models.BooleanField(default=False)
+    mostrar_observaciones = models.BooleanField(default=True)
+    mostrar_posicion_seccion = models.BooleanField(default=True)
+    mostrar_promedio_seccion = models.BooleanField(default=True)
+    actualizado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='configuraciones_boletin_actualizadas',
+    )
+    creado_en = models.DateTimeField(auto_now_add=True)
+    actualizado_en = models.DateTimeField(auto_now=True)
+
+    history = HistoricalRecords()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=['sede', 'nivel'],
+                condition=models.Q(sede__isnull=False),
+                name='uniq_config_boletin_sede_nivel',
+            ),
+            models.UniqueConstraint(
+                fields=['nivel'],
+                condition=models.Q(sede__isnull=True),
+                name='uniq_config_boletin_global_nivel',
+            ),
+        ]
+        verbose_name = 'Configuración de Boletín'
+        verbose_name_plural = 'Configuraciones de Boletín'
+
+    def __str__(self):
+        sede_label = self.sede.nombre if self.sede_id else 'Global'
+        return f"Boletín {self.get_nivel_display()} — {sede_label}"
+
+
+class OrdenMateriaBoletin(models.Model):
+    sede = models.ForeignKey(
+        'multisede.Sede',
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='ordenes_materias_boletin',
+    )
+    periodo = models.ForeignKey(
+        PeriodoEscolar,
+        on_delete=models.CASCADE,
+        related_name='ordenes_materias_boletin',
+    )
+    grado = models.ForeignKey(
+        GradoSeccion,
+        on_delete=models.CASCADE,
+        related_name='ordenes_materias_boletin',
+    )
+    materia = models.ForeignKey(
+        Materia,
+        on_delete=models.CASCADE,
+        related_name='ordenes_boletin',
+    )
+    orden = models.PositiveIntegerField(default=0)
+    visible = models.BooleanField(default=True)
+    actualizado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='+',
+    )
+    actualizado_en = models.DateTimeField(auto_now=True)
+
+    history = HistoricalRecords()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=['periodo', 'grado', 'materia'],
+                name='uniq_orden_materia_boletin',
+            ),
+        ]
+        ordering = ['orden', 'materia__nombre']
+        verbose_name = 'Orden de Materia en Boletín'
+        verbose_name_plural = 'Órdenes de Materias en Boletín'
+
+    def __str__(self):
+        return f"{self.grado.nombre} — #{self.orden} {self.materia.nombre}"
+
+
+class ProfesorGuiaSeccion(models.Model):
+    sede = models.ForeignKey(
+        'multisede.Sede',
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='profesores_guia_boletin',
+    )
+    periodo = models.ForeignKey(
+        PeriodoEscolar,
+        on_delete=models.CASCADE,
+        related_name='profesores_guia',
+    )
+    grado = models.ForeignKey(
+        GradoSeccion,
+        on_delete=models.CASCADE,
+        related_name='profesores_guia',
+    )
+    docente = models.ForeignKey(
+        Docente,
+        on_delete=models.CASCADE,
+        related_name='secciones_guia',
+    )
+    es_principal = models.BooleanField(default=False)
+    activo = models.BooleanField(default=True)
+    asignado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='+',
+    )
+    creado_en = models.DateTimeField(auto_now_add=True)
+    actualizado_en = models.DateTimeField(auto_now=True)
+
+    history = HistoricalRecords()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=['periodo', 'grado', 'docente'],
+                name='uniq_profesor_guia_seccion_docente',
+            ),
+            models.UniqueConstraint(
+                fields=['periodo', 'grado'],
+                condition=models.Q(es_principal=True, activo=True),
+                name='uniq_profesor_guia_principal_activo',
+            ),
+        ]
+        ordering = ['-es_principal', 'docente__user__first_name', 'docente__user__last_name']
+        verbose_name = 'Profesor Guía de Sección'
+        verbose_name_plural = 'Profesores Guía de Sección'
+
+    def __str__(self):
+        rol_label = 'Principal' if self.es_principal else 'Adicional'
+        return f"{self.grado.nombre} — {self.docente} ({rol_label})"
