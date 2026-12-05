@@ -155,7 +155,8 @@ test('Fase 1: configuración global, orden de materias y profesores guía en los
   await btnConfirmarConfig.click();
   const toastConfig = page.getByText('Configuración del boletín guardada correctamente.');
   await expect(toastConfig).toBeVisible();
-  await toastConfig.click();
+  await page.locator('.Toastify__toast').evaluateAll((els) => els.forEach((el) => el.click()));
+  await expect(page.locator('.Toastify__toast')).toHaveCount(0);
 
   // 3. Pestaña 2: Orden de materias (mover múltiples antes de guardar en un solo PUT)
   await page.getByRole('tab', { name: 'Orden de materias' }).click();
@@ -171,7 +172,8 @@ test('Fase 1: configuración global, orden de materias y profesores guía en los
   await btnGuardarOrden.click();
   const toastOrden = page.getByText('Orden de materias guardado correctamente.');
   await expect(toastOrden).toBeVisible();
-  await toastOrden.click();
+  await page.locator('.Toastify__toast').evaluateAll((els) => els.forEach((el) => el.click()));
+  await expect(page.locator('.Toastify__toast')).toHaveCount(0);
   expect(putsOrden).toBe(1);
   expect(materiasEstado.map((m) => m.materia_id)).toEqual([42, 41, 43]);
   expect(materiasEstado.every((m) => m.visible)).toBe(true);

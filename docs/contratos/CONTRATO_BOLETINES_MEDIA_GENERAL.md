@@ -351,3 +351,18 @@ Guarda en una sola operación atómica el profesor guía principal y los guías 
 4. En `useBoletin.js`, cambiar `periodoId`/`sedeId` no resetea `alumnoSeleccionado` y `buscarAlumnos` no filtra por `periodo_id`/`sede`.
 5. En `portal-docente/`, las listas de navegación están duplicadas entre `DocenteLayout.jsx` y `DesktopRail.jsx`.
 6. En `portal/`, `useRendimientoPortal.js` re-invoca `getDashboard()` en lugar de leer `dashboardData` del `Outlet` context.
+
+
+---
+
+## 8. Registro Final de Ejecución y Certificación (Fase 6 — 2026-12-04)
+
+| Fase | Estado | Commits | Evidencia principal |
+|---|---|---|---|
+| 0 — Contratos y línea base | **APROBADA** | `f6debb95` | Contrato API, matriz de permisos, deuda técnica y línea base |
+| 1 — Configuración global, materias y guías | **APROBADA** | `9efc7757`, `b7beb962` | `ConfiguracionBoletin`, `OrdenMateriaBoletin`, `ProfesorGuiaSeccion`, UI responsive 4 viewports |
+| 2 — Observaciones docentes y `N/E` | **APROBADA** | `f8cbc1ad`, `f40beb7f` | `ObservacionBoletin`, `ExcepcionNoEvaluado`, conflicto `409`, checklist, portal docente + `ModalExcepcionNE` |
+| 3 — Lotes y PDF moderno A4 | **APROBADA** | `4ae9ad6e`, `07ae8dc8` | `LoteBoletin`, `LoteBoletinEstudiante`, redondeo `ROUND_HALF_UP`, posición competitiva `1, 1, 3`, PDF A4 1 pág./estudiante |
+| 4 — Aprobación, snapshot, versiones y publicación | **APROBADA** | `d5e14c8f`, `1cbe9d99` | `VersionLoteBoletin` inmutable, `AuditoriaLoteBoletin`, ciclo exclusivo Director, corte inmediato al reabrir |
+| 5 — Portal de representantes | **APROBADA** | `cc0b092a`, `3fd34376` | `PortalJWTAuthentication`, aislamiento estricto `404`, `PortalBoletines` mobile-first, navegación condicional |
+| 6 — Integración final, regresión y cierre | **APROBADA** | *(commit de cierre)* | `101/101` Django PASS + `0` migraciones pendientes + suite completa Vitest PASS + `vite build` (`7.95s`) + `40/40` Playwright en 4 viewports + `graphify update .` |
