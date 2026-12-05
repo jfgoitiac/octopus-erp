@@ -13,6 +13,7 @@ import RepresentanteRail from './RepresentanteRail';
 import BannerInstalarApp from './BannerInstalarApp';
 import useAccionInstalar from '../hooks/useAccionInstalar';
 import { getDashboard } from '../api/portal.service';
+import { getBoletinesPortal } from '../api/academico.service';
 import { NAV_PORTAL, iniciales } from './navPortal';
 
 const NAV_PRINCIPAL = NAV_PORTAL.filter(item => item.principal);
@@ -28,7 +29,13 @@ const PortalLayout = () => {
   const [menuAbierto, setMenuAbierto] = useState(false);
   const menuRef = useRef(null);
   const botonMasRef = useRef(null);
-  const masActivo = NAV_SECUNDARIA.some(item => item.to === location.pathname);
+  const [tieneBoletines, setTieneBoletines] = useState(false);
+  const [boletinesPortal, setBoletinesPortal] = useState([]);
+  const [loadingBoletinesPortal, setLoadingBoletinesPortal] = useState(true);
+  const [errorBoletinesPortal, setErrorBoletinesPortal] = useState(false);
+  const abortBoletinesRef = useRef(null);
+  const navSecundariaVisible = NAV_SECUNDARIA.filter(item => !item.condicionalBoletines || tieneBoletines);
+  const masActivo = navSecundariaVisible.some(item => item.to === location.pathname);
   const nombre = [user?.nombre, user?.apellido].filter(Boolean).join(' ') || 'Representante';
   // Solo la primera letra en mayúscula ("Miércoles 21 de octubre"); la clase
   // `capitalize` ponía "21 De Octubre".
@@ -100,6 +107,47 @@ const PortalLayout = () => {
     };
   }, [cargarResumen]);
 
+  const cargarBoletinesPortal = useCallback((signal) => {
+    let controller = null;
+    if (!signal) {
+      abortBoletinesRef.current?.abort();
+      controller = new AbortController();
+      abortBoletinesRef.current = controller;
+    }
+    const effectiveSignal = signal || controller.signal;
+    setLoadingBoletinesPortal(true);
+    return getBoletinesPortal(effectiveSignal)
+      .then((res) => {
+        if (effectiveSignal?.aborted) return null;
+        const data = res.data ?? {};
+        const lista = Array.isArray(data.boletines) ? data.boletines : [];
+        const tiene = Boolean(data.tiene_boletines ?? lista.length > 0);
+        setBoletinesPortal(lista);
+        setTieneBoletines(tiene);
+        setErrorBoletinesPortal(false);
+        return data;
+      })
+      .catch((err) => {
+        if (err.name === 'CanceledError' || err.code === 'ERR_CANCELED') return null;
+        setErrorBoletinesPortal(true);
+        return null;
+      })
+      .finally(() => {
+        if (!effectiveSignal?.aborted) {
+          setLoadingBoletinesPortal(false);
+        }
+      });
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    cargarBoletinesPortal(controller.signal);
+    return () => {
+      controller.abort();
+      abortBoletinesRef.current?.abort();
+    };
+  }, [cargarBoletinesPortal]);
+
   // Sincronización automática: al volver a la pestaña/PWA, recuperar señal,
   // recibir un push/aviso nuevo o periódicamente mientras esté visible.
   useEffect(() => {
@@ -167,6 +215,7 @@ const PortalLayout = () => {
         resumen={resumen}
         loadingResumen={loadingResumen}
         errorResumen={errorResumen}
+        tieneBoletines={tieneBoletines}
       />
 
       <div className="md:pl-20 lg:pl-64">
@@ -220,6 +269,11 @@ const PortalLayout = () => {
               actualizadoEn,
               resumenFinanciero: resumen,
               recargarResumen: cargarResumen,
+              tieneBoletines,
+              boletinesPortal,
+              loadingBoletinesPortal,
+              errorBoletinesPortal,
+              recargarBoletinesPortal: cargarBoletinesPortal,
             }} />
           </AlumnoActivoProvider>
         </main>
@@ -261,7 +315,7 @@ const PortalLayout = () => {
           className="portal-card fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 mx-auto max-w-xl p-2 md:hidden"
         >
           <ul className="grid grid-cols-2 gap-1">
-            {NAV_SECUNDARIA.map(({ to, icon: Icon, label }) => (
+            {navSecundariaVisible.map(({ to, icon: Icon, label }) => (
               <li key={to}>
                 <NavLink
                   to={to}

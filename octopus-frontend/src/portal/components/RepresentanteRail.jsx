@@ -44,9 +44,10 @@ const TarjetaSaldo = ({ resumen, loading, error }) => {
  * Riel lateral blanco (md+). En tablet solo íconos; desde lg muestra el
  * colegio, la tarjeta de saldo, la navegación con texto y Salir al pie.
  */
-const RepresentanteRail = ({ puedeInstalar = false, onInstalar, resumen, loadingResumen, errorResumen }) => {
+const RepresentanteRail = ({ puedeInstalar = false, onInstalar, resumen, loadingResumen, errorResumen, tieneBoletines = false }) => {
   const { nombreColegio, logoUrl } = useBranding();
   const { logout } = usePortalAuth();
+  const navItems = NAV_PORTAL.filter(item => !item.condicionalBoletines || tieneBoletines);
 
   return (
     <nav
@@ -69,7 +70,7 @@ const RepresentanteRail = ({ puedeInstalar = false, onInstalar, resumen, loading
       <TarjetaSaldo resumen={resumen} loading={loadingResumen} error={errorResumen} />
 
       <ul className="flex flex-col gap-0.5">
-        {NAV_PORTAL.map(({ to, end, icon: Icon, label }) => (
+        {navItems.map(({ to, end, icon: Icon, label }) => (
           <li key={to}>
             <NavLink
               to={to}
