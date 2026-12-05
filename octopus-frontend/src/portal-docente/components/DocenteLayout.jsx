@@ -1,6 +1,6 @@
 import { useContext, useEffect } from 'react';
 import { Outlet, useNavigate, useLocation, NavLink, Link } from 'react-router-dom';
-import { LogOut, GraduationCap, LayoutDashboard, Home, ArrowLeft, BookOpen, MessageCircle, UserCircle, ClipboardCheck } from 'lucide-react';
+import { LogOut, GraduationCap, LayoutDashboard, Home, ArrowLeft, BookOpen, MessageCircle, UserCircle, ClipboardCheck, FileText } from 'lucide-react';
 import { AuthContext } from '../../context/AuthContext';
 import { useConfigColegio } from '../hooks/useConfigColegio';
 import BotonNotificacionesPush from '../../components/BotonNotificacionesPush';
@@ -10,6 +10,7 @@ import { enviarPendientes } from '../utils/colaAsistencia';
 const NAV_ITEMS = [
   { to: '/portal-docente', end: true, icon: LayoutDashboard, label: 'Inicio' },
   { to: '/portal-docente/materias', icon: BookOpen, label: 'Materias' },
+  { to: '/portal-docente/observaciones-boletin', icon: FileText, label: 'Boletines' },
   { to: '/portal-docente/consejo-evaluacion', icon: ClipboardCheck, label: 'Consejo' },
   { to: '/portal-docente/mensajes', icon: MessageCircle, label: 'Mensajes' },
   { to: '/portal-docente/perfil', icon: UserCircle, label: 'Perfil' },
@@ -106,11 +107,11 @@ const DocenteLayout = () => {
               to={to}
               end={end}
               className={({ isActive }) =>
-                `flex flex-1 flex-col items-center gap-0.5 py-2 px-1 min-h-[56px] justify-center transition-colors ${isActive ? 'text-[var(--docente-primary)]' : 'text-[var(--ash)]'}`
+                `flex flex-1 min-w-0 flex-col items-center gap-0.5 py-2 px-0.5 min-h-[56px] justify-center transition-colors ${isActive ? 'text-[var(--docente-primary)]' : 'text-[var(--ash)]'}`
               }
             >
-              <Icon size={22} />
-              <span className="text-[11px] font-medium">{label}</span>
+              <Icon size={20} className="shrink-0" />
+              <span className="text-[10px] sm:text-[11px] font-medium truncate max-w-full">{label}</span>
             </NavLink>
           ))}
         </div>

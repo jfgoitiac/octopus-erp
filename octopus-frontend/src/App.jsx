@@ -22,6 +22,7 @@ const PortalCambiarContrasena  = lazy(() => import('./portal/pages/PortalCambiar
 const PortalComunicaciones     = lazy(() => import('./portal/pages/PortalComunicaciones'));
 const PortalMensajes           = lazy(() => import('./portal/pages/PortalMensajes'));
 const PortalRendimiento        = lazy(() => import('./portal/pages/PortalRendimiento'));
+const PortalBoletines          = lazy(() => import('./portal/pages/PortalBoletines'));
 const PortalPlanEvaluacion     = lazy(() => import('./portal/pages/PortalPlanEvaluacion'));
 const PortalPerfil             = lazy(() => import('./portal/pages/PortalPerfil'));
 const PortalCantina            = lazy(() => import('./portal/pages/PortalCantina'));
@@ -82,6 +83,8 @@ const CobrosConstancias        = lazy(() => import('./pages/constancias/CobrosCo
 // ── Módulo Académico ──────────────────────────────────────────────────────────
 const Notas                    = lazy(() => import('./pages/Notas'));
 const Boletin                  = lazy(() => import('./pages/Boletin'));
+const ConfiguracionBoletines   = lazy(() => import('./pages/boletines/ConfiguracionBoletines'));
+const LotesBoletines           = lazy(() => import('./pages/boletines/LotesBoletines'));
 const Asistencia               = lazy(() => import('./pages/Asistencia'));
 const Horarios                 = lazy(() => import('./pages/Horarios'));
 const PaquetesHorario           = lazy(() => import('./pages/PaquetesHorario'));
@@ -104,6 +107,7 @@ const DocenteIncidentes        = lazy(() => import('./portal-docente/pages/Docen
 const DocenteCambiarContrasena = lazy(() => import('./portal-docente/pages/DocenteCambiarContrasena'));
 const DocentePerfil            = lazy(() => import('./portal-docente/pages/DocentePerfil'));
 const DocenteConsejoEvaluacion = lazy(() => import('./portal-docente/pages/DocenteConsejoEvaluacion'));
+const DocenteObservacionesBoletin = lazy(() => import('./portal-docente/pages/DocenteObservacionesBoletin'));
 
 // ── Módulo Cantina (login unificado con el resto del staff — ver /login) ──────
 const CantinaPOS               = lazy(() => import('./cantina/pages/CantinaPOS'));
@@ -162,6 +166,7 @@ function App() {
               <Route path="comunicaciones" element={<PortalComunicaciones />} />
               <Route path="mensajes" element={<PortalMensajes />} />
               <Route path="rendimiento" element={<PortalRendimiento />} />
+              <Route path="boletines" element={<PortalBoletines />} />
               <Route path="plan-evaluacion" element={<PortalPlanEvaluacion />} />
               <Route path="perfil" element={<PortalPerfil />} />
               <Route path="cantina" element={<PortalCantina />} />
@@ -184,6 +189,7 @@ function App() {
               <Route path="cambiar-contrasena" element={<DocenteCambiarContrasena />} />
               <Route path="perfil" element={<DocentePerfil />} />
               <Route path="consejo-evaluacion" element={<DocenteConsejoEvaluacion />} />
+              <Route path="observaciones-boletin" element={<DocenteObservacionesBoletin />} />
             </Route>
 
             {/* ── Cantina (login unificado — ver /login) ── */}
@@ -493,6 +499,16 @@ function App() {
               <Route path="boletin" element={
                 <ProtectedRoute allowedRoles={ROLE_GROUPS.ACADEMICO_LECTURA}>
                   <Boletin />
+                </ProtectedRoute>
+              } />
+              <Route path="boletines/configuracion" element={
+                <ProtectedRoute allowedRoles={ROLE_GROUPS.ACADEMICO_LECTURA}>
+                  <ConfiguracionBoletines />
+                </ProtectedRoute>
+              } />
+              <Route path="boletines/lotes" element={
+                <ProtectedRoute allowedRoles={ROLE_GROUPS.ACADEMICO_LECTURA}>
+                  <LotesBoletines />
                 </ProtectedRoute>
               } />
               <Route path="asistencia" element={

@@ -79,7 +79,7 @@ const navSections = [
     label: 'Académico',
     items: [
       { name: 'Notas',      path: '/notas',      icon: BookOpen,      roles: ROLE_GROUPS.ACADEMICO_LECTURA },
-      { name: 'Boletines',  path: '/boletin',    icon: FileText,      roles: ROLE_GROUPS.ACADEMICO_LECTURA },
+      { name: 'Boletines',  path: '/boletin',    match: ['/boletin', '/boletines'], icon: FileText,      roles: ROLE_GROUPS.ACADEMICO_LECTURA },
       { name: 'Asistencia', path: '/asistencia', icon: CalendarCheck, roles: ROLE_GROUPS.ACADEMICO_LECTURA },
       { name: 'Incidentes', path: '/incidentes', icon: ShieldAlert,   roles: ROLE_GROUPS.ACADEMICO_LECTURA },
       { name: 'Horarios',   path: '/horarios',   icon: Clock,         roles: ROLE_GROUPS.ACADEMICO_LECTURA },

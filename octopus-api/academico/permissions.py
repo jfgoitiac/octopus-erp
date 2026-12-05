@@ -20,6 +20,9 @@ ROLES_ACADEMICOS_GESTION = frozenset({
     'director', 'directivo_red', 'sistemas', 'administrador', 'coordinador',
 })
 ROLES_SECRETARIA_O_SUPERIOR = ROLES_ACADEMICOS_GESTION | {'secretaria'}
+ROLES_BOLETINES_GESTION = frozenset({
+    'director', 'directivo_red', 'sistemas', 'administrador', 'coordinador', 'secretaria',
+})
 
 
 def rol_usuario(user):
@@ -79,6 +82,48 @@ class IsAdminOrAbove(permissions.BasePermission):
 class IsSecretariaOrAbove(permissions.BasePermission):
     def has_permission(self, request, view):
         return tiene_rol(request.user, ROLES_SECRETARIA_O_SUPERIOR)
+
+
+class CanGestionBoletines(permissions.BasePermission):
+    message = 'No tiene permisos para realizar esta acción.'
+
+    def has_permission(self, request, view):
+        return tiene_rol(request.user, ROLES_BOLETINES_GESTION)
+
+
+class CanAprobarPublicarBoletines(permissions.BasePermission):
+    message = 'No tiene permisos para realizar esta acción.'
+
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(
+            user and user.is_authenticated
+            and (user.is_superuser or rol_usuario(user) == 'director')
+        )
+
+
+def es_profesor_guia_seccion(user, periodo_id, grado_id) -> bool:
+    """True si ``user`` es un profesor guía activo para ``(periodo_id, grado_id)``."""
+    if not user or not user.is_authenticated or not periodo_id or not grado_id:
+        return False
+    from .models import ProfesorGuiaSeccion
+
+    return ProfesorGuiaSeccion.objects.filter(
+        periodo_id=periodo_id,
+        grado_id=grado_id,
+        docente__user=user,
+        docente__activo=True,
+        activo=True,
+    ).exists()
+
+
+class CanObservacionesBoletin(permissions.BasePermission):
+    """Permite acceso autenticado; la vista valida guía activo / rol gestión y sede."""
+    message = 'No tiene permisos para realizar esta acción.'
+
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(user and user.is_authenticated)
 
 
 def materia_queryset_para(user, queryset):

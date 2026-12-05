@@ -666,3 +666,18 @@ el usuario; el resto sigue solo anotado.
   (`CajerosAuditoriaView`, exclusivo del Director) y se conectó en
   `AuditoriaReportes.jsx` y `AuditoriaCierres.jsx` para precargar el selector
   de cajeros al montar.
+
+
+---
+
+## Deuda técnica detectada en Fase 0 — Boletines de Media General (2026-12-04)
+
+> Registrada fuera de alcance durante el mapeo y línea base de `fase_cero_boletines`:
+
+1. **Pruebas preexistentes de asistencia docente fallando en línea base (`fff29a86`)**: 5 errores en `academico.tests.AsistenciaEdicionRetroactivaRolesTests` (`rol='docente'`) y `AsistenciaSincroniaPanelDocenteTests` (`IndexError: list index out of range` al leer asistencia como docente).
+2. **`BoletinView` y `construir_snapshot_cierre` en multi-sede**: ambos usan `ConfiguracionSistema.objects.first()` en vez de resolver `alumno.sede.configuracion` (con fallback).
+3. **Scoping docente en `BoletinView` con lapso cerrado**: el retorno temprano desde `CierreLapso.snapshot` omite `materia_queryset_para` cuando consulta un docente.
+4. **`multisede.models.PermisoSede.ROLES`**: no incluye `'coordinador'` ni `'docente'` en `choices`, aunque `academico/permissions.py` exige `PermisoSede` activo en instalaciones multi-sede.
+5. **`useBoletin.js`**: cambiar `periodoId` o `sedeId` no resetea `alumnoSeleccionado` y `buscarAlumnos` no filtra por `periodo_id`/`sede`.
+6. **Duplicación de navegación en `portal-docente/`**: `NAV_ITEMS` (`DocenteLayout.jsx`) e `ITEMS` (`DesktopRail.jsx`) mantienen listas separadas.
+7. **`useRendimientoPortal.js`**: re-invoca `getDashboard()` en vez de consumir `dashboardData` del `Outlet` context de `PortalLayout`.
