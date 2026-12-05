@@ -37,3 +37,47 @@ export const getProfesoresGuiaBoletin = ({ periodo_id, grado_id } = {}, signal) 
 
 export const saveProfesoresGuiaBoletin = (payload) =>
   apiClient.put('academico/boletines/profesores-guia/', payload);
+
+// Fase 2 — Observaciones docentes, Excepciones N/E y Checklist
+export const getMisSeccionesGuia = (signal) =>
+  apiClient.get(
+    'academico/boletines/mis-secciones-guia/',
+    signal ? { signal } : undefined,
+  );
+
+export const getObservacionesBoletin = ({ periodo_id, grado_id, lapso_id } = {}, signal) =>
+  apiClient.get(
+    conQuery('academico/boletines/observaciones/', { periodo_id, grado_id, lapso_id }),
+    signal ? { signal } : undefined,
+  );
+
+export const saveObservacionesBoletin = (payload) =>
+  apiClient.put('academico/boletines/observaciones/', payload);
+
+export const getExcepcionesNE = (
+  { periodo_id, grado_id, lapso_id, solo_activas } = {},
+  signal,
+) =>
+  apiClient.get(
+    conQuery('academico/boletines/excepciones-ne/', {
+      periodo_id,
+      grado_id,
+      lapso_id,
+      solo_activas,
+    }),
+    signal ? { signal } : undefined,
+  );
+
+export const createExcepcionNE = (payload) =>
+  apiClient.post('academico/boletines/excepciones-ne/', payload);
+
+export const revokeExcepcionNE = (id, motivo = '') =>
+  apiClient.delete(`academico/boletines/excepciones-ne/${id}/`, {
+    data: { motivo },
+  });
+
+export const getChecklistBoletin = ({ periodo_id, grado_id, lapso_id } = {}, signal) =>
+  apiClient.get(
+    conQuery('academico/boletines/checklist/', { periodo_id, grado_id, lapso_id }),
+    signal ? { signal } : undefined,
+  );

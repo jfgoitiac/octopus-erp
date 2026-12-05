@@ -22,10 +22,15 @@ vi.mock('../../api/boletines.service', () => ({
   saveOrdenMateriasBoletin: vi.fn(),
   getProfesoresGuiaBoletin: vi.fn(),
   saveProfesoresGuiaBoletin: vi.fn(),
+  getChecklistBoletin: vi.fn(),
+  getExcepcionesNE: vi.fn(),
+  createExcepcionNE: vi.fn(),
+  revokeExcepcionNE: vi.fn(),
 }));
 
 vi.mock('../../api/academico.service', () => ({
   getGradosSecciones: vi.fn(),
+  getLapsos: vi.fn(),
   listarDocentes: vi.fn(),
 }));
 
@@ -132,6 +137,66 @@ const GUIAS_MOCK = {
   ],
 };
 
+const LAPSOS_MOCK = [
+  { id: 101, nombre: '1er Lapso', activo: true },
+  { id: 102, nombre: '2do Lapso', activo: false },
+];
+
+const CHECKLIST_MOCK = {
+  periodo_id: 5,
+  grado_id: 12,
+  grado_nombre: '1er Año A',
+  lapso_id: 101,
+  lapso_nombre: '1er Lapso',
+  listo_para_boletin: false,
+  notas: {
+    total_requeridas: 10,
+    completas: 9,
+    con_excepcion_ne: 1,
+    faltantes_count: 1,
+    faltantes: [
+      {
+        alumno_id: 20,
+        alumno_nombre: 'Mateo Silva',
+        materia_id: 41,
+        materia_nombre: 'Matemática',
+        estado_calificacion: 'Sin calificación',
+      },
+    ],
+  },
+  observaciones: {
+    total_estudiantes: 5,
+    listas: 4,
+    en_borrador: 1,
+    faltantes_count: 0,
+    faltantes: [],
+  },
+  excepciones_activas_count: 1,
+};
+
+const EXCEPCIONES_MOCK = {
+  periodo_id: 5,
+  grado_id: 12,
+  lapso_id: 101,
+  excepciones: [
+    {
+      id: 77,
+      alcance: 'estudiante',
+      materia_id: 42,
+      materia_nombre: 'Física',
+      alumno_id: 21,
+      alumno_nombre: 'Camila León',
+      motivo: 'Reposo médico certificado durante el lapso.',
+      activa: true,
+      autorizado_por_nombre: 'María Pérez',
+      autorizado_en: '2026-12-04T10:00:00-04:00',
+      revocado_por_nombre: null,
+      revocado_en: null,
+      motivo_revocacion: '',
+    },
+  ],
+};
+
 const renderPage = () =>
   render(
     <MemoryRouter>
@@ -152,6 +217,9 @@ describe('ConfiguracionBoletines', () => {
     academicoService.getGradosSecciones.mockResolvedValue({
       data: [{ id: 12, nombre: '1er Año A', grado_seccion: '1er Año A' }],
     });
+    academicoService.getLapsos.mockResolvedValue({
+      data: LAPSOS_MOCK,
+    });
     academicoService.listarDocentes.mockResolvedValue({
       data: DOCENTES_MOCK,
     });
@@ -161,6 +229,10 @@ describe('ConfiguracionBoletines', () => {
     boletinesService.saveOrdenMateriasBoletin.mockResolvedValue({ data: MATERIAS_MOCK });
     boletinesService.getProfesoresGuiaBoletin.mockResolvedValue({ data: GUIAS_MOCK });
     boletinesService.saveProfesoresGuiaBoletin.mockResolvedValue({ data: GUIAS_MOCK });
+    boletinesService.getChecklistBoletin.mockResolvedValue({ data: CHECKLIST_MOCK });
+    boletinesService.getExcepcionesNE.mockResolvedValue({ data: EXCEPCIONES_MOCK });
+    boletinesService.createExcepcionNE.mockResolvedValue({ data: { id: 78 } });
+    boletinesService.revokeExcepcionNE.mockResolvedValue({ data: { revocada: true } });
   });
 
   afterEach(() => {
@@ -312,7 +384,9 @@ describe('ConfiguracionBoletines', () => {
     fireEvent.click(screen.getByRole('tab', { name: /profesores guía/i }));
 
     const selectPrincipal = await screen.findByLabelText(/profesor guía principal/i);
-    expect(selectPrincipal).toHaveValue('3');
+    await waitFor(() => {
+      expect(selectPrincipal).toHaveValue('3');
+    });
 
     // Ana Ruiz (id 3) es principal, no debe aparecer como adicional
     expect(screen.queryByLabelText(/guía adicional: ana ruiz/i)).not.toBeInTheDocument();
@@ -359,5 +433,59 @@ describe('ConfiguracionBoletines', () => {
 
     // El texto editado por el usuario debe permanecer intacto
     expect(screen.getByLabelText(/^título del encabezado$/i)).toHaveValue('TÍTULO EDITADO SIN PERDER');
+  });
+
+  it('permite abrir la pestaña Excepciones N/E, autorizar N/E desde un faltante y revocar una excepción activa', async () => {
+    renderPage();
+    await screen.findByDisplayValue('María Elena');
+
+    fireEvent.click(screen.getByRole('tab', { name: /excepciones n\/e/i }));
+
+    // Verifica checklist y faltante cargado
+    expect(await screen.findByText('Mateo Silva')).toBeInTheDocument();
+    expect(screen.getByText(/camila león/i)).toBeInTheDocument();
+    expect(screen.getByText(/reposo médico certificado durante el lapso/i)).toBeInTheDocument();
+
+    // Abrir ModalExcepcionNE desde el botón "Autorizar N/E" del faltante
+    fireEvent.click(screen.getByRole('button', { name: /autorizar n\/e/i }));
+
+    const dialogCrear = await screen.findByRole('dialog');
+    expect(within(dialogCrear).getByLabelText(/^materia$/i)).toHaveValue('41');
+    expect(within(dialogCrear).getByLabelText(/^estudiante$/i)).toHaveValue('20');
+    expect(within(dialogCrear).getByText(/no se convierte en cero/i)).toBeInTheDocument();
+
+    fireEvent.change(within(dialogCrear).getByLabelText(/motivo de la autorización/i), {
+      target: { value: 'Ingreso tardío al plantel autorizado por Dirección.' },
+    });
+    fireEvent.click(within(dialogCrear).getByRole('button', { name: /autorizar n\/e/i }));
+
+    await waitFor(() => {
+      expect(boletinesService.createExcepcionNE).toHaveBeenCalledTimes(1);
+    });
+    expect(boletinesService.createExcepcionNE).toHaveBeenCalledWith({
+      periodo_id: 5,
+      grado_id: 12,
+      lapso_id: 101,
+      materia_id: 41,
+      alumno_id: 20,
+      motivo: 'Ingreso tardío al plantel autorizado por Dirección.',
+    });
+    expect(toast.success).toHaveBeenCalled();
+
+    // Revocar la excepción activa de Camila León
+    fireEvent.click(screen.getByRole('button', { name: /^revocar$/i }));
+    const dialogRevocar = await screen.findByRole('dialog');
+    fireEvent.change(within(dialogRevocar).getByLabelText(/motivo de revocación/i), {
+      target: { value: 'Ya se cargó la calificación.' },
+    });
+    fireEvent.click(within(dialogRevocar).getByRole('button', { name: /confirmar revocación/i }));
+
+    await waitFor(() => {
+      expect(boletinesService.revokeExcepcionNE).toHaveBeenCalledTimes(1);
+    });
+    expect(boletinesService.revokeExcepcionNE).toHaveBeenCalledWith(
+      77,
+      'Ya se cargó la calificación.',
+    );
   });
 });

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, ListOrdered, SlidersHorizontal, Users } from 'lucide-react';
+import { ArrowLeft, ListOrdered, ShieldAlert, SlidersHorizontal, Users } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Card } from '../../components/ui/Card';
@@ -8,12 +8,17 @@ import { PeriodoEscolarSelect } from '../../components/academico/PeriodoEscolarS
 import { FormularioConfigGlobal } from '../../components/boletines/FormularioConfigGlobal';
 import { OrdenadorMateriasPanel } from '../../components/boletines/OrdenadorMateriasPanel';
 import { ProfesoresGuiaPanel } from '../../components/boletines/ProfesoresGuiaPanel';
+import { ExcepcionesNEPanel } from '../../components/boletines/ExcepcionesNEPanel';
 import { useContextoAcademico } from '../../hooks/useContextoAcademico';
-import { getGradosSecciones, listarDocentes } from '../../api/academico.service';
+import { getGradosSecciones, getLapsos, listarDocentes } from '../../api/academico.service';
 import {
+  createExcepcionNE,
+  getChecklistBoletin,
   getConfiguracionBoletin,
+  getExcepcionesNE,
   getOrdenMateriasBoletin,
   getProfesoresGuiaBoletin,
+  revokeExcepcionNE,
   saveOrdenMateriasBoletin,
   saveProfesoresGuiaBoletin,
   updateConfiguracionBoletin,
@@ -24,6 +29,7 @@ const TABS = [
   { id: 'global', label: 'Formato y firmante', icon: SlidersHorizontal },
   { id: 'orden', label: 'Orden de materias', icon: ListOrdered },
   { id: 'guias', label: 'Profesores guía', icon: Users },
+  { id: 'excepciones', label: 'Excepciones N/E', icon: ShieldAlert },
 ];
 
 const extraerMensajeError = (error, fallback) => {
@@ -58,6 +64,10 @@ export default function ConfiguracionBoletines() {
   const [docentes, setDocentes] = useState([]);
   const [loadingDocentes, setLoadingDocentes] = useState(false);
 
+  const [lapsos, setLapsos] = useState([]);
+  const [lapsoId, setLapsoId] = useState('');
+  const [loadingLapsos, setLoadingLapsos] = useState(false);
+
   // Estado Tab 1: Configuración global
   const [configGlobal, setConfigGlobal] = useState(null);
   const [loadingConfig, setLoadingConfig] = useState(true);
@@ -72,6 +82,12 @@ export default function ConfiguracionBoletines() {
   const [guiasData, setGuiasData] = useState({ guias: [] });
   const [loadingGuias, setLoadingGuias] = useState(false);
   const [savingGuias, setSavingGuias] = useState(false);
+
+  // Estado Tab 4: Excepciones N/E y checklist
+  const [checklistData, setChecklistData] = useState(null);
+  const [excepcionesData, setExcepcionesData] = useState([]);
+  const [loadingExcepciones, setLoadingExcepciones] = useState(false);
+  const [savingExcepcion, setSavingExcepcion] = useState(false);
 
   const tabRefs = useRef({});
 
@@ -204,9 +220,94 @@ export default function ConfiguracionBoletines() {
     return () => controller.abort();
   }, [tabActiva, periodoId, gradoId]);
 
+  // Cargar lapsos del período seleccionado (usado en Excepciones N/E)
+  useEffect(() => {
+    if (!periodoId) {
+      setLapsos([]);
+      setLapsoId('');
+      return undefined;
+    }
+    const controller = new AbortController();
+    setLoadingLapsos(true);
+    getLapsos(
+      { periodo_escolar: periodoId, ...(sedeId ? { sede: sedeId } : {}) },
+      controller.signal,
+    )
+      .then((res) => {
+        if (controller.signal.aborted) return;
+        const lista = res.data?.results || res.data || [];
+        setLapsos(lista);
+        setLapsoId((actual) => {
+          if (lista.some((l) => String(l.id) === String(actual))) return actual;
+          const activo = lista.find((l) => l.activo);
+          return activo ? String(activo.id) : lista[0] ? String(lista[0].id) : '';
+        });
+      })
+      .catch((error) => {
+        if (error.code !== 'ERR_CANCELED' && !controller.signal.aborted) {
+          setLapsos([]);
+          setLapsoId('');
+          toast.error(extraerMensajeError(error, 'No se pudieron cargar los lapsos del período.'));
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoadingLapsos(false);
+      });
+    return () => controller.abort();
+  }, [periodoId, sedeId]);
+
+  // Cargar checklist y excepciones N/E cuando la pestaña está activa
+  const cargarExcepcionesYChecklist = useCallback(async (signal) => {
+    if (!periodoId || !gradoId || !lapsoId) {
+      setChecklistData(null);
+      setExcepcionesData([]);
+      return;
+    }
+    setLoadingExcepciones(true);
+    try {
+      const [resChecklist, resExcepciones, resOrden] = await Promise.all([
+        getChecklistBoletin({ periodo_id: periodoId, grado_id: gradoId, lapso_id: lapsoId }, signal),
+        getExcepcionesNE(
+          { periodo_id: periodoId, grado_id: gradoId, lapso_id: lapsoId, solo_activas: 'true' },
+          signal,
+        ),
+        getOrdenMateriasBoletin({ periodo_id: periodoId, grado_id: gradoId }, signal).catch(() => null),
+      ]);
+      if (signal?.aborted) return;
+      setChecklistData(resChecklist.data || null);
+      setExcepcionesData(resExcepciones.data?.excepciones || []);
+      if (resOrden?.data?.materias) {
+        setOrdenData((prev) => ({
+          grado_nombre: resOrden.data?.grado_nombre || prev.grado_nombre,
+          materias: resOrden.data?.materias || prev.materias,
+        }));
+      }
+    } catch (error) {
+      if (error.code !== 'ERR_CANCELED' && !signal?.aborted) {
+        setChecklistData(null);
+        setExcepcionesData([]);
+        toast.error(extraerMensajeError(error, 'No se pudo cargar el checklist y las excepciones N/E.'));
+      }
+    } finally {
+      if (!signal?.aborted) setLoadingExcepciones(false);
+    }
+  }, [periodoId, gradoId, lapsoId]);
+
+  useEffect(() => {
+    if (tabActiva !== 'excepciones') return undefined;
+    const controller = new AbortController();
+    cargarExcepcionesYChecklist(controller.signal);
+    return () => controller.abort();
+  }, [tabActiva, cargarExcepcionesYChecklist]);
+
   const gradoSeleccionado = useMemo(
     () => grados.find((g) => String(g.id) === String(gradoId)) || null,
     [grados, gradoId],
+  );
+
+  const lapsoSeleccionado = useMemo(
+    () => lapsos.find((l) => String(l.id) === String(lapsoId)) || null,
+    [lapsos, lapsoId],
   );
 
   const handleGuardarConfigGlobal = async (payload) => {
@@ -266,6 +367,36 @@ export default function ConfiguracionBoletines() {
     }
   };
 
+  const handleCrearExcepcionNE = async (payload) => {
+    setSavingExcepcion(true);
+    try {
+      await createExcepcionNE(payload);
+      toast.success('Excepción N/E autorizada correctamente.');
+      await cargarExcepcionesYChecklist();
+      return true;
+    } catch (error) {
+      toast.error(extraerMensajeError(error, 'No se pudo autorizar la excepción N/E.'));
+      return false;
+    } finally {
+      setSavingExcepcion(false);
+    }
+  };
+
+  const handleRevocarExcepcionNE = async (id, motivo = '') => {
+    setSavingExcepcion(true);
+    try {
+      await revokeExcepcionNE(id, motivo);
+      toast.success('Excepción N/E revocada correctamente.');
+      await cargarExcepcionesYChecklist();
+      return true;
+    } catch (error) {
+      toast.error(extraerMensajeError(error, 'No se pudo revocar la excepción N/E.'));
+      return false;
+    } finally {
+      setSavingExcepcion(false);
+    }
+  };
+
   const handleTabKeyDown = (e, idx) => {
     if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
     e.preventDefault();
@@ -302,7 +433,7 @@ export default function ConfiguracionBoletines() {
       <div
         role="tablist"
         aria-label="Secciones de configuración de boletines"
-        className="grid grid-cols-1 sm:grid-cols-3 gap-2 p-1.5 rounded-xl mb-5"
+        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 p-1.5 rounded-xl mb-5"
         style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}
       >
         {TABS.map((tab, idx) => {
@@ -337,7 +468,7 @@ export default function ConfiguracionBoletines() {
       {/* Filtros compartidos para pestañas por sección */}
       {tabActiva !== 'global' && (
         <Card className="mb-5">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className={`grid grid-cols-1 sm:grid-cols-2 ${tabActiva === 'excepciones' ? 'lg:grid-cols-3' : ''} gap-4`}>
             <PeriodoEscolarSelect
               id="config-boletin-periodo"
               periodos={periodos}
@@ -371,6 +502,34 @@ export default function ConfiguracionBoletines() {
                 ))}
               </select>
             </div>
+            {tabActiva === 'excepciones' && (
+              <div>
+                <label
+                  htmlFor="config-boletin-lapso"
+                  className="mb-1.5 block text-xs font-medium"
+                  style={{ color: 'var(--jet-mid)' }}
+                >
+                  Lapso
+                </label>
+                <select
+                  id="config-boletin-lapso"
+                  value={lapsoId}
+                  onChange={(e) => setLapsoId(e.target.value)}
+                  disabled={loadingLapsos || !periodoId}
+                  className="w-full min-h-11 rounded-lg bg-white px-3 py-2 text-sm outline-none disabled:cursor-wait disabled:opacity-60 focus-visible:ring-2 focus-visible:ring-[var(--pb)]/40"
+                  style={INPUT_STYLE}
+                >
+                  <option value="">
+                    {loadingLapsos ? 'Cargando lapsos...' : 'Seleccionar lapso...'}
+                  </option>
+                  {lapsos.map((lapso) => (
+                    <option key={lapso.id} value={lapso.id}>
+                      {lapso.nombre}{lapso.activo ? ' (Activo)' : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
         </Card>
       )}
@@ -413,6 +572,26 @@ export default function ConfiguracionBoletines() {
             loading={loadingGuias || loadingDocentes || loadingGrados}
             saving={savingGuias}
             onGuardar={handleGuardarProfesoresGuia}
+          />
+        </div>
+      )}
+
+      {/* Panel 4: Excepciones N/E */}
+      {tabActiva === 'excepciones' && (
+        <div role="tabpanel" id="panel-excepciones" aria-labelledby="tab-excepciones">
+          <ExcepcionesNEPanel
+            periodoId={periodoId}
+            gradoId={gradoId}
+            gradoNombre={etiquetaGrado(gradoSeleccionado)}
+            lapsoId={lapsoId}
+            lapsoNombre={lapsoSeleccionado?.nombre || ''}
+            checklist={checklistData}
+            excepciones={excepcionesData}
+            materias={ordenData.materias}
+            loading={loadingExcepciones || loadingGrados || loadingLapsos}
+            saving={savingExcepcion}
+            onCrearExcepcion={handleCrearExcepcionNE}
+            onRevocarExcepcion={handleRevocarExcepcionNE}
           />
         </div>
       )}

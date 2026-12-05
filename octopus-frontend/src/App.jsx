@@ -105,6 +105,7 @@ const DocenteIncidentes        = lazy(() => import('./portal-docente/pages/Docen
 const DocenteCambiarContrasena = lazy(() => import('./portal-docente/pages/DocenteCambiarContrasena'));
 const DocentePerfil            = lazy(() => import('./portal-docente/pages/DocentePerfil'));
 const DocenteConsejoEvaluacion = lazy(() => import('./portal-docente/pages/DocenteConsejoEvaluacion'));
+const DocenteObservacionesBoletin = lazy(() => import('./portal-docente/pages/DocenteObservacionesBoletin'));
 
 // ── Módulo Cantina (login unificado con el resto del staff — ver /login) ──────
 const CantinaPOS               = lazy(() => import('./cantina/pages/CantinaPOS'));
@@ -184,6 +185,7 @@ function App() {
               <Route path="cambiar-contrasena" element={<DocenteCambiarContrasena />} />
               <Route path="perfil" element={<DocentePerfil />} />
               <Route path="consejo-evaluacion" element={<DocenteConsejoEvaluacion />} />
+              <Route path="observaciones-boletin" element={<DocenteObservacionesBoletin />} />
             </Route>
 
             {/* ── Cantina (login unificado — ver /login) ── */}
