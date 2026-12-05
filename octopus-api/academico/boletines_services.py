@@ -6,6 +6,7 @@ excepciones ``N/E`` (No Evaluado) sin transformarlas jamás en cero.
 from decimal import Decimal, ROUND_HALF_UP
 
 from django.db.models import Q
+from django.utils import timezone
 
 from multisede.models import Sede
 from secretaria.models import ConfiguracionSistema
@@ -19,11 +20,15 @@ from .models import (
     ExcepcionNoEvaluado,
     Lapso,
     LoteBoletin,
+    LoteBoletinEstudiante,
     Materia,
     ObservacionBoletin,
     OrdenMateriaBoletin,
     VersionLoteBoletin,
 )
+
+
+ESTADOS_LOTE_EDITABLES = frozenset({'borrador', 'incompleto', 'listo', 'reabierto'})
 
 
 def redondear_entero_half_up(valor: Decimal) -> int:
@@ -148,6 +153,25 @@ def obtener_alumnos_seccion(periodo, grado):
     )
 
 
+def _construir_indice_excepciones_ne(excepciones_activas) -> set[tuple]:
+    """Construye índice ``set`` de ``(materia_id, alumno_id)`` para lookup O(1)."""
+    indice: set[tuple] = set()
+    for exc in excepciones_activas:
+        if isinstance(exc, dict):
+            if not exc.get('activa', True):
+                continue
+            indice.add((exc.get('materia_id'), exc.get('alumno_id')))
+        else:
+            if not getattr(exc, 'activa', True):
+                continue
+            indice.add((getattr(exc, 'materia_id', None), getattr(exc, 'alumno_id', None)))
+    return indice
+
+
+def _tiene_excepcion_en_indice(indice_ne: set[tuple], materia_id, alumno_id) -> bool:
+    return (materia_id, alumno_id) in indice_ne or (materia_id, None) in indice_ne
+
+
 def tiene_excepcion_ne(excepciones_activas, materia_id, alumno_id) -> bool:
     """True si existe una excepción N/E activa para ``(materia_id, alumno_id)`` o ``(materia_id, None)``."""
     for exc in excepciones_activas:
@@ -216,8 +240,20 @@ def _resultado_calificacion_completo(resultado):
     )
 
 
-def evaluar_completitud_seccion(periodo, grado, lapso, *, alumnos_override=None) -> dict:
-    """Evalúa completitud de notas (con excepciones N/E) y observaciones para la sección."""
+def evaluar_completitud_seccion(
+    periodo,
+    grado,
+    lapso,
+    *,
+    alumnos_override=None,
+    devolver_cache: bool = False,
+):
+    """Evalúa completitud de notas (con excepciones N/E) y observaciones para la sección.
+
+    Cuando ``devolver_cache=True`` retorna ``(checklist, cache_resultados)`` donde
+    ``cache_resultados[(alumno_id, materia_id)]`` guarda el resultado canónico ya
+    calculado para el lapso actual, evitando recálculos redundantes.
+    """
     alumnos = (
         list(alumnos_override)
         if alumnos_override is not None
@@ -232,21 +268,25 @@ def evaluar_completitud_seccion(periodo, grado, lapso, *, alumnos_override=None)
             activa=True,
         ).only('id', 'materia_id', 'alumno_id', 'activa')
     )
+    indice_ne = _construir_indice_excepciones_ne(excepciones_activas)
 
     total_estudiantes = len(alumnos)
     total_esperadas = total_estudiantes * len(materias)
     completas = 0
     con_excepcion_ne = 0
     notas_faltantes = []
+    cache_resultados: dict[tuple[int, int], dict] = {}
 
     for alumno in alumnos:
         alumno_nombre = f'{alumno.apellido}, {alumno.nombre}'
         for materia in materias:
-            if tiene_excepcion_ne(excepciones_activas, materia.id, alumno.id):
+            if _tiene_excepcion_en_indice(indice_ne, materia.id, alumno.id):
                 con_excepcion_ne += 1
                 continue
 
             resultado = calificaciones.calcular_calificacion(alumno, materia, lapso)
+            if devolver_cache:
+                cache_resultados[(alumno.id, materia.id)] = resultado
             if _resultado_calificacion_completo(resultado):
                 completas += 1
             else:
@@ -262,7 +302,7 @@ def evaluar_completitud_seccion(periodo, grado, lapso, *, alumnos_override=None)
     porcentaje_notas = (
         round((completas + con_excepcion_ne) / total_esperadas * 100, 2)
         if total_esperadas
-        else (100.0 if total_estudiantes > 0 else 0.0)
+        else (100.0 if (total_estudiantes > 0 and len(materias) > 0) else 0.0)
     )
 
     observaciones_map = {
@@ -302,9 +342,10 @@ def evaluar_completitud_seccion(periodo, grado, lapso, *, alumnos_override=None)
         len(notas_faltantes) == 0
         and len(obs_faltantes) == 0
         and total_estudiantes > 0
+        and len(materias) > 0
     )
 
-    return {
+    checklist = {
         'periodo_id': periodo.id,
         'grado_id': grado.id,
         'grado_nombre': grado.nombre,
@@ -331,26 +372,78 @@ def evaluar_completitud_seccion(periodo, grado, lapso, *, alumnos_override=None)
             'faltantes': obs_faltantes,
         },
     }
+    if devolver_cache:
+        return checklist, cache_resultados
+    return checklist
+
+
+def sincronizar_estudiantes_lote(lote: LoteBoletin) -> None:
+    """Sincroniza la matrícula de un lote editable con los alumnos activos de la sección.
+
+    - No modifica lotes aprobados o publicados (preserva inmutabilidad).
+    - Agrega nuevos alumnos activos de la sección con ``incluido=True``.
+    - Excluye automáticamente filas ``incluido=True`` cuyo ``alumno.activo`` pasó a ``False``.
+    """
+    if lote.estado not in ESTADOS_LOTE_EDITABLES:
+        return
+
+    alumnos_activos = list(obtener_alumnos_seccion(lote.periodo, lote.grado))
+    existentes = list(
+        LoteBoletinEstudiante.objects.filter(lote=lote).select_related('alumno')
+    )
+    existentes_ids = {est.alumno_id for est in existentes}
+
+    nuevos = [
+        LoteBoletinEstudiante(lote=lote, alumno=alumno, incluido=True)
+        for alumno in alumnos_activos
+        if alumno.id not in existentes_ids
+    ]
+    if nuevos:
+        LoteBoletinEstudiante.objects.bulk_create(nuevos, ignore_conflicts=True)
+
+    ahora = timezone.now()
+    for est in existentes:
+        if est.incluido and not est.alumno.activo:
+            est.incluido = False
+            if not (est.motivo_exclusion or '').strip():
+                est.motivo_exclusion = 'Estudiante retirado del plantel.'
+            if est.excluido_en is None:
+                est.excluido_en = ahora
+            est.save(update_fields=['incluido', 'motivo_exclusion', 'excluido_en'])
 
 
 def _obtener_alumnos_incluidos_lote(lote: LoteBoletin):
+    qs = lote.estudiantes.filter(incluido=True).select_related('alumno')
+    if lote.estado in ESTADOS_LOTE_EDITABLES:
+        qs = qs.filter(alumno__activo=True)
     return [
         est.alumno
-        for est in lote.estudiantes.filter(incluido=True)
-        .select_related('alumno')
-        .order_by('alumno__apellido', 'alumno__nombre', 'id')
+        for est in qs.order_by('alumno__apellido', 'alumno__nombre', 'id')
     ]
 
 
-def recalcular_estado_lote(lote: LoteBoletin) -> dict:
+def recalcular_estado_lote(lote: LoteBoletin, *, devolver_cache: bool = False):
     """Recalcula el checklist de los estudiantes incluidos y actualiza el estado editable del lote."""
+    if lote.estado in ESTADOS_LOTE_EDITABLES:
+        sincronizar_estudiantes_lote(lote)
+
     alumnos_incluidos = _obtener_alumnos_incluidos_lote(lote)
-    checklist = evaluar_completitud_seccion(
-        lote.periodo,
-        lote.grado,
-        lote.lapso,
-        alumnos_override=alumnos_incluidos,
-    )
+    if devolver_cache:
+        checklist, cache_resultados = evaluar_completitud_seccion(
+            lote.periodo,
+            lote.grado,
+            lote.lapso,
+            alumnos_override=alumnos_incluidos,
+            devolver_cache=True,
+        )
+    else:
+        checklist = evaluar_completitud_seccion(
+            lote.periodo,
+            lote.grado,
+            lote.lapso,
+            alumnos_override=alumnos_incluidos,
+        )
+        cache_resultados = None
 
     if lote.estado in ('borrador', 'incompleto', 'listo'):
         nuevo_estado = (
@@ -362,6 +455,8 @@ def recalcular_estado_lote(lote: LoteBoletin) -> dict:
             lote.estado = nuevo_estado
             lote.save(update_fields=['estado', 'actualizado_en'])
 
+    if devolver_cache:
+        return checklist, cache_resultados
     return checklist
 
 
@@ -453,6 +548,7 @@ def _obtener_ajustes_consejo_lapso(lote: LoteBoletin, lapso_obj, alumno_ids):
         EvaluationCouncil.objects.filter(
             estado='cerrado',
             sede_id=lote.sede_id,
+            periodo=lote.periodo,
             lapso=lapso_obj,
         )
         .filter(Q(grado=lote.grado) | Q(grado__nombre__iexact=lote.grado.nombre))
@@ -506,7 +602,12 @@ def _resumen_asistencia_alumnos(alumno_ids, lapso):
     return resumen
 
 
-def construir_datos_pdf_lote(lote: LoteBoletin) -> dict:
+def construir_datos_pdf_lote(
+    lote: LoteBoletin,
+    *,
+    checklist_override: dict | None = None,
+    cache_lapso_actual: dict | None = None,
+) -> dict:
     """Construye el payload canónico completo para vista previa y generación de PDF del lote."""
     config_boletin = (
         ConfiguracionBoletin.objects.select_related('actualizado_por')
@@ -528,20 +629,26 @@ def construir_datos_pdf_lote(lote: LoteBoletin) -> dict:
 
     alumnos_incluidos = _obtener_alumnos_incluidos_lote(lote)
     alumno_ids = [a.id for a in alumnos_incluidos]
-    checklist = evaluar_completitud_seccion(
-        lote.periodo,
-        lote.grado,
-        lote.lapso,
-        alumnos_override=alumnos_incluidos,
-    )
+    if checklist_override is not None:
+        checklist = checklist_override
+    else:
+        checklist, cache_generada = evaluar_completitud_seccion(
+            lote.periodo,
+            lote.grado,
+            lote.lapso,
+            alumnos_override=alumnos_incluidos,
+            devolver_cache=True,
+        )
+        if cache_lapso_actual is None:
+            cache_lapso_actual = cache_generada
 
-    excepciones_por_lapso = {}
+    excepciones_por_lapso: dict[int, set[tuple]] = {}
     ajustes_por_lapso = {}
     for slot in lapsos_slots:
         if slot['futuro'] or slot['obj'] is None:
             continue
         lap_obj = slot['obj']
-        excepciones_por_lapso[lap_obj.id] = list(
+        excepciones_por_lapso[lap_obj.id] = _construir_indice_excepciones_ne(
             ExcepcionNoEvaluado.objects.filter(
                 periodo=lote.periodo,
                 grado=lote.grado,
@@ -586,13 +693,17 @@ def construir_datos_pdf_lote(lote: LoteBoletin) -> dict:
 
                 cursados_count += 1
                 lap_obj = slot['obj']
-                excepciones_lapso = excepciones_por_lapso.get(lap_obj.id, [])
-                if tiene_excepcion_ne(excepciones_lapso, materia.id, alumno.id):
+                indice_ne = excepciones_por_lapso.get(lap_obj.id, set())
+                if _tiene_excepcion_en_indice(indice_ne, materia.id, alumno.id):
                     celdas[numero] = 'N/E'
                     ne_count += 1
                     continue
 
-                canonico = calificaciones.calcular_calificacion(alumno, materia, lap_obj)
+                canonico = None
+                if cache_lapso_actual is not None and lap_obj.id == lote.lapso_id:
+                    canonico = cache_lapso_actual.get((alumno.id, materia.id))
+                if canonico is None:
+                    canonico = calificaciones.calcular_calificacion(alumno, materia, lap_obj)
                 ajuste = ajustes_por_lapso.get(lap_obj.id, {}).get((alumno.id, materia.id))
 
                 if materia.tipo_evaluacion == 'literal':

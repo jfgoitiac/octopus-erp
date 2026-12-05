@@ -546,3 +546,59 @@ class BoletinesFase5PortalTests(TestCase):
 
         r_staff_det = staff_client.get(self._url_detalle(version.id, self.alumno_a1.id))
         self.assertIn(r_staff_det.status_code, (401, 403))
+
+    def test_sanitizacion_indicadores_ocultos_y_estado_publicado_en_detalle(self):
+        """BoletinPortalDetailView debe fijar lote.estado='publicado' y sanitizar
+        en el payload los indicadores configurados en False sin mutar el snapshot."""
+        from .models import Asistencia
+
+        ConfiguracionBoletin.objects.filter(
+            sede=self.sede, nivel='media_general'
+        ).update(
+            mostrar_posicion_seccion=False,
+            mostrar_promedio_seccion=False,
+            mostrar_observaciones=False,
+            mostrar_inasistencias=False,
+            mostrar_retardos=False,
+        )
+
+        self._cargar_nota_y_obs(
+            self.alumno_a1, self.mat_1a, self.grado_1a, '19.00', obs='Observación confidencial.'
+        )
+        self._cargar_nota_y_obs(
+            self.alumno_b1, self.mat_1a, self.grado_1a, '15.00', obs='Otra observación.'
+        )
+        Asistencia.objects.create(
+            alumno=self.alumno_a1, fecha=date(2026, 10, 2), presente=False, estado='A'
+        )
+        Asistencia.objects.create(
+            alumno=self.alumno_a1, fecha=date(2026, 10, 3), presente=True, estado='R'
+        )
+
+        lote_id = self._crear_lote(self.grado_1a)
+        version = self._aprobar_lote(lote_id)
+        self._publicar_lote(lote_id)
+
+        client_a = self._client_jwt(self.user_rep_a)
+        r_det = client_a.get(self._url_detalle(version.id, self.alumno_a1.id))
+        self.assertEqual(r_det.status_code, 200)
+
+        self.assertEqual(r_det.data['lote']['estado'], 'publicado')
+        self.assertIsNone(r_det.data['resumen_seccion']['promedio_seccion'])
+
+        est = r_det.data['estudiantes'][0]
+        self.assertIsNone(est['posicion'])
+        self.assertEqual(est['observacion'], '')
+        self.assertIsNone(est['asistencia']['inasistencias'])
+        self.assertIsNone(est['asistencia']['retardos'])
+
+        # El snapshot en BD permanece intacto para uso administrativo
+        version.refresh_from_db()
+        est_bd = next(
+            e for e in version.snapshot['estudiantes'] if e['alumno_id'] == self.alumno_a1.id
+        )
+        self.assertEqual(est_bd['posicion'], 1)
+        self.assertEqual(est_bd['observacion'], 'Observación confidencial.')
+        self.assertEqual(est_bd['asistencia']['inasistencias'], 1)
+        self.assertEqual(est_bd['asistencia']['retardos'], 1)
+        self.assertIsNotNone(version.snapshot['resumen_seccion']['promedio_seccion'])

@@ -1,3 +1,5 @@
+import copy
+
 from rest_framework import permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -143,8 +145,10 @@ class BoletinesPortalListView(APIView):
                 publicada=True,
                 suspendida_en__isnull=True,
                 lote__estado='publicado',
+                lote__estudiantes__alumno_id__in=alumnos_por_id.keys(),
             )
             .select_related('lote', 'lote__periodo', 'lote__grado', 'lote__lapso')
+            .distinct()
             .order_by('-publicada_en', '-numero_version')
         )
 
@@ -241,17 +245,38 @@ class BoletinPortalDetailView(APIView):
             )
 
         lote_meta = dict(snapshot.get('lote') or {})
+        lote_meta['estado'] = 'publicado'
         lote_meta['version_id'] = version.id
         lote_meta['numero_version'] = version.numero_version
         lote_meta['publicada_en'] = (
             version.publicada_en.isoformat() if version.publicada_en else None
         )
 
+        configuracion = snapshot.get('configuracion') or {}
+        indicadores = configuracion.get('indicadores') or {}
+
+        est = copy.deepcopy(estudiante_snapshot)
+        resumen_seccion = dict(snapshot.get('resumen_seccion') or {})
+
+        if indicadores.get('mostrar_posicion_seccion') is False:
+            est['posicion'] = None
+        if indicadores.get('mostrar_promedio_seccion') is False:
+            resumen_seccion['promedio_seccion'] = None
+        if indicadores.get('mostrar_observaciones') is False:
+            est['observacion'] = ''
+
+        asistencia = est.get('asistencia')
+        if isinstance(asistencia, dict):
+            if indicadores.get('mostrar_inasistencias') is False:
+                asistencia['inasistencias'] = None
+            if indicadores.get('mostrar_retardos') is False:
+                asistencia['retardos'] = None
+
         return Response({
             'lote': lote_meta,
             'colegio': snapshot.get('colegio') or {},
-            'configuracion': snapshot.get('configuracion') or {},
+            'configuracion': configuracion,
             'lapsos': snapshot.get('lapsos') or [],
-            'resumen_seccion': snapshot.get('resumen_seccion') or {},
-            'estudiantes': [estudiante_snapshot],
+            'resumen_seccion': resumen_seccion,
+            'estudiantes': [est],
         })

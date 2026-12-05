@@ -1,6 +1,6 @@
 from datetime import timedelta, timezone as dt_timezone
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -38,6 +38,7 @@ from .boletines_services import (
     obtener_materias_activas_grado,
     recalcular_estado_lote,
     registrar_auditoria_lote,
+    sincronizar_estudiantes_lote,
 )
 from .models import (
     AuditoriaLoteBoletin,
@@ -176,29 +177,6 @@ def _resolver_periodo_y_grado(user, periodo_id, grado_id=None, *, grado_requerid
     return periodo, grado, None
 
 
-def _obtener_materias_activas_grado(periodo, grado):
-    """Lista materias activas del grado combinando FK ``grado`` y ``grado_seccion`` legacy."""
-    es_multisede = Sede.objects.filter(activa=True).count() > 1
-    q_fk = Q(grado=grado)
-    q_sede_legacy = (
-        Q(sede_id=periodo.sede_id)
-        if es_multisede
-        else (Q(sede_id=periodo.sede_id) | Q(sede__isnull=True))
-    )
-    q_legacy = (
-        Q(grado__isnull=True)
-        & Q(grado_seccion__iexact=grado.nombre)
-        & (Q(periodo=periodo) | Q(periodo__isnull=True))
-        & q_sede_legacy
-    )
-    return (
-        Materia.objects.filter(activa=True)
-        .filter(q_fk | q_legacy)
-        .select_related('docente')
-        .order_by('nombre', 'id')
-    )
-
-
 def _normalizar_dt(dt):
     if dt is None:
         return None
@@ -208,7 +186,7 @@ def _normalizar_dt(dt):
 
 
 def _construir_respuesta_orden_materias(periodo, grado):
-    materias = list(_obtener_materias_activas_grado(periodo, grado))
+    materias = list(obtener_materias_activas_grado(periodo, grado))
     ordenes_map = {
         om.materia_id: om
         for om in OrdenMateriaBoletin.objects.filter(periodo=periodo, grado=grado)
@@ -334,98 +312,107 @@ class ConfiguracionBoletinView(APIView):
             return error
         sede_id = sede.id if sede else None
 
-        with transaction.atomic():
-            config = (
-                ConfiguracionBoletin.objects.select_for_update()
-                .select_related('actualizado_por')
-                .filter(sede_id=sede_id, nivel=nivel)
-                .first()
-            )
-
-            # Control de concurrencia optimista (actualizado_en_esperado -> 409)
-            if 'actualizado_en_esperado' in request.data:
-                esperado_raw = data.get('actualizado_en_esperado')
-                if esperado_raw in (None, ''):
-                    if config is not None:
-                        return Response(
-                            {
-                                'error': 'La configuración fue creada o modificada por otro usuario.',
-                                'codigo': 'VERSION_CONFLICT',
-                                'actualizado_en_actual': config.actualizado_en.isoformat(),
-                            },
-                            status=status.HTTP_409_CONFLICT,
-                        )
-                else:
-                    esperado_dt = parse_datetime(esperado_raw)
-                    if esperado_dt is None:
-                        return _error_400(
-                            'Formato de actualizado_en_esperado inválido.',
-                            {'actualizado_en_esperado': 'Debe ser una fecha ISO-8601 válida.'},
-                        )
-                    if config is None or _normalizar_dt(config.actualizado_en) != _normalizar_dt(esperado_dt):
-                        return Response(
-                            {
-                                'error': 'La configuración fue modificada por otro usuario. Recargue antes de guardar.',
-                                'codigo': 'VERSION_CONFLICT',
-                                'actualizado_en_actual': (
-                                    config.actualizado_en.isoformat() if config else None
-                                ),
-                            },
-                            status=status.HTTP_409_CONFLICT,
-                        )
-
-            if config is None:
-                config = ConfiguracionBoletin(sede_id=sede_id, nivel=nivel)
-
-            for campo in ('titulo_encabezado', 'subtitulo_encabezado', 'pie_pagina'):
-                if campo in data:
-                    setattr(config, campo, data[campo])
-
-            firmante = data.get('firmante')
-            if firmante is not None:
-                if 'cargo' in firmante:
-                    config.firmante_cargo = firmante['cargo']
-                if 'nombres' in firmante:
-                    config.firmante_nombres = firmante['nombres']
-                if 'apellidos' in firmante:
-                    config.firmante_apellidos = firmante['apellidos']
-                if 'cedula' in firmante:
-                    config.firmante_cedula = firmante['cedula']
-
-            # Validar regla de firmante: cargo requerido si hay nombres o apellidos
-            tiene_nombre_firmante = bool(
-                (config.firmante_nombres or '').strip()
-                or (config.firmante_apellidos or '').strip()
-            )
-            if tiene_nombre_firmante and not (config.firmante_cargo or '').strip():
-                return _error_400(
-                    'Datos de firmante inválidos.',
-                    {
-                        'firmante.cargo': (
-                            'El cargo del firmante es obligatorio si se indican nombres o apellidos.'
-                        )
-                    },
+        try:
+            with transaction.atomic():
+                config = (
+                    ConfiguracionBoletin.objects.select_for_update()
+                    .select_related('actualizado_por')
+                    .filter(sede_id=sede_id, nivel=nivel)
+                    .first()
                 )
 
-            indicadores = data.get('indicadores')
-            if indicadores is not None:
-                for campo in (
-                    'mostrar_inasistencias',
-                    'mostrar_retardos',
-                    'mostrar_observaciones',
-                    'mostrar_posicion_seccion',
-                    'mostrar_promedio_seccion',
-                ):
-                    if campo in indicadores:
-                        setattr(config, campo, indicadores[campo])
+                # Control de concurrencia optimista (actualizado_en_esperado -> 409)
+                if 'actualizado_en_esperado' in request.data:
+                    esperado_raw = data.get('actualizado_en_esperado')
+                    if esperado_raw in (None, ''):
+                        if config is not None:
+                            return Response(
+                                {
+                                    'error': 'La configuración fue creada o modificada por otro usuario.',
+                                    'codigo': 'VERSION_CONFLICT',
+                                    'actualizado_en_actual': config.actualizado_en.isoformat(),
+                                },
+                                status=status.HTTP_409_CONFLICT,
+                            )
+                    else:
+                        esperado_dt = parse_datetime(esperado_raw)
+                        if esperado_dt is None:
+                            return _error_400(
+                                'Formato de actualizado_en_esperado inválido.',
+                                {'actualizado_en_esperado': 'Debe ser una fecha ISO-8601 válida.'},
+                            )
+                        if config is None or _normalizar_dt(config.actualizado_en) != _normalizar_dt(esperado_dt):
+                            return Response(
+                                {
+                                    'error': 'La configuración fue modificada por otro usuario. Recargue antes de guardar.',
+                                    'codigo': 'VERSION_CONFLICT',
+                                    'actualizado_en_actual': (
+                                        config.actualizado_en.isoformat() if config else None
+                                    ),
+                                },
+                                status=status.HTTP_409_CONFLICT,
+                            )
 
-            prev_actualizado_en = config.actualizado_en if config.pk else None
-            config.actualizado_por = request.user
-            config.save()
-            if prev_actualizado_en is not None and config.actualizado_en <= prev_actualizado_en:
-                nuevo_ts = prev_actualizado_en + timedelta(microseconds=1)
-                ConfiguracionBoletin.objects.filter(pk=config.pk).update(actualizado_en=nuevo_ts)
-                config.actualizado_en = nuevo_ts
+                if config is None:
+                    config = ConfiguracionBoletin(sede_id=sede_id, nivel=nivel)
+
+                for campo in ('titulo_encabezado', 'subtitulo_encabezado', 'pie_pagina'):
+                    if campo in data:
+                        setattr(config, campo, data[campo])
+
+                firmante = data.get('firmante')
+                if firmante is not None:
+                    if 'cargo' in firmante:
+                        config.firmante_cargo = firmante['cargo']
+                    if 'nombres' in firmante:
+                        config.firmante_nombres = firmante['nombres']
+                    if 'apellidos' in firmante:
+                        config.firmante_apellidos = firmante['apellidos']
+                    if 'cedula' in firmante:
+                        config.firmante_cedula = firmante['cedula']
+
+                # Validar regla de firmante: cargo requerido si hay nombres o apellidos
+                tiene_nombre_firmante = bool(
+                    (config.firmante_nombres or '').strip()
+                    or (config.firmante_apellidos or '').strip()
+                )
+                if tiene_nombre_firmante and not (config.firmante_cargo or '').strip():
+                    return _error_400(
+                        'Datos de firmante inválidos.',
+                        {
+                            'firmante.cargo': (
+                                'El cargo del firmante es obligatorio si se indican nombres o apellidos.'
+                            )
+                        },
+                    )
+
+                indicadores = data.get('indicadores')
+                if indicadores is not None:
+                    for campo in (
+                        'mostrar_inasistencias',
+                        'mostrar_retardos',
+                        'mostrar_observaciones',
+                        'mostrar_posicion_seccion',
+                        'mostrar_promedio_seccion',
+                    ):
+                        if campo in indicadores:
+                            setattr(config, campo, indicadores[campo])
+
+                prev_actualizado_en = config.actualizado_en if config.pk else None
+                config.actualizado_por = request.user
+                config.save()
+                if prev_actualizado_en is not None and config.actualizado_en <= prev_actualizado_en:
+                    nuevo_ts = prev_actualizado_en + timedelta(microseconds=1)
+                    ConfiguracionBoletin.objects.filter(pk=config.pk).update(actualizado_en=nuevo_ts)
+                    config.actualizado_en = nuevo_ts
+        except IntegrityError:
+            return Response(
+                {
+                    'error': 'La configuración fue creada o modificada por otro usuario. Recargue antes de guardar.',
+                    'codigo': 'VERSION_CONFLICT',
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
 
         config.refresh_from_db()
         return Response(
@@ -479,7 +466,7 @@ class OrdenMateriasBoletinView(APIView):
             vistos.add(mid)
 
         materias_validas_ids = set(
-            _obtener_materias_activas_grado(periodo, grado).values_list('id', flat=True)
+            obtener_materias_activas_grado(periodo, grado).values_list('id', flat=True)
         )
         ajenas = [mid for mid in vistos if mid not in materias_validas_ids]
         if ajenas:
@@ -813,9 +800,15 @@ class MisSeccionesGuiaView(APIView):
                 return err
             qs = qs.filter(periodo_id=periodo_id)
 
-        registros = [
-            pg for pg in qs if sede_permitida(request.user, pg.periodo.sede_id)
-        ]
+        ids_sede = sedes_academicas_ids(request.user)
+        if ids_sede is None:
+            registros = list(qs)
+        else:
+            ids_sede_set = set(ids_sede)
+            registros = [
+                pg for pg in qs
+                if pg.periodo.sede_id is not None and pg.periodo.sede_id in ids_sede_set
+            ]
 
         periodo_ids = {pg.periodo_id for pg in registros}
         lapsos_por_periodo = {}
@@ -1116,34 +1109,43 @@ class ExcepcionesNoEvaluadoView(APIView):
                     {'alumno_id': 'Estudiante inválido para esta sección.'},
                 )
 
-        with transaction.atomic():
-            duplicada = ExcepcionNoEvaluado.objects.filter(
-                periodo=periodo,
-                grado=grado,
-                lapso=lapso,
-                materia_id=materia_id,
-                alumno_id=alumno_id,
-                activa=True,
-            ).exists()
-            if duplicada:
-                return Response(
-                    {
-                        'error': 'Ya existe una excepción N/E activa para la selección indicada.',
-                        'codigo': 'DUPLICATE_EXCEPCION_NE',
-                    },
-                    status=status.HTTP_409_CONFLICT,
-                )
+        try:
+            with transaction.atomic():
+                duplicada = ExcepcionNoEvaluado.objects.filter(
+                    periodo=periodo,
+                    grado=grado,
+                    lapso=lapso,
+                    materia_id=materia_id,
+                    alumno_id=alumno_id,
+                    activa=True,
+                ).exists()
+                if duplicada:
+                    return Response(
+                        {
+                            'error': 'Ya existe una excepción N/E activa para la selección indicada.',
+                            'codigo': 'DUPLICATE_EXCEPCION_NE',
+                        },
+                        status=status.HTTP_409_CONFLICT,
+                    )
 
-            exc = ExcepcionNoEvaluado.objects.create(
-                sede_id=periodo.sede_id,
-                periodo=periodo,
-                grado=grado,
-                lapso=lapso,
-                materia_id=materia_id,
-                alumno_id=alumno_id,
-                motivo=motivo,
-                activa=True,
-                autorizado_por=request.user,
+                exc = ExcepcionNoEvaluado.objects.create(
+                    sede_id=periodo.sede_id,
+                    periodo=periodo,
+                    grado=grado,
+                    lapso=lapso,
+                    materia_id=materia_id,
+                    alumno_id=alumno_id,
+                    motivo=motivo,
+                    activa=True,
+                    autorizado_por=request.user,
+                )
+        except IntegrityError:
+            return Response(
+                {
+                    'error': 'Ya existe una excepción N/E activa para la selección indicada.',
+                    'codigo': 'EXCEPCION_DUPLICADA',
+                },
+                status=status.HTTP_409_CONFLICT,
             )
 
         exc = ExcepcionNoEvaluado.objects.select_related(
@@ -1345,51 +1347,60 @@ class LotesBoletinView(APIView):
         if err:
             return err
 
-        with transaction.atomic():
-            existente = LoteBoletin.objects.filter(
-                periodo=periodo,
-                grado=grado,
-                lapso=lapso,
-                nivel=nivel,
-            ).first()
-            if existente is not None:
-                return Response(
-                    {
-                        'error': 'Ya existe un lote de boletines para esta sección y lapso.',
-                        'codigo': 'DUPLICATE_LOTE',
-                        'lote_id': existente.id,
+        try:
+            with transaction.atomic():
+                existente = LoteBoletin.objects.filter(
+                    periodo=periodo,
+                    grado=grado,
+                    lapso=lapso,
+                    nivel=nivel,
+                ).first()
+                if existente is not None:
+                    return Response(
+                        {
+                            'error': 'Ya existe un lote de boletines para esta sección y lapso.',
+                            'codigo': 'DUPLICATE_LOTE',
+                            'lote_id': existente.id,
+                        },
+                        status=status.HTTP_409_CONFLICT,
+                    )
+
+                lote = LoteBoletin.objects.create(
+                    sede_id=periodo.sede_id,
+                    periodo=periodo,
+                    grado=grado,
+                    lapso=lapso,
+                    nivel=nivel,
+                    estado='borrador',
+                    creado_por=request.user,
+                    actualizado_por=request.user,
+                )
+
+                alumnos = list(obtener_alumnos_seccion(periodo, grado))
+                for alumno in alumnos:
+                    LoteBoletinEstudiante.objects.create(
+                        lote=lote,
+                        alumno=alumno,
+                        incluido=True,
+                    )
+
+                checklist = recalcular_estado_lote(lote)
+                registrar_auditoria_lote(
+                    lote,
+                    'creado',
+                    request.user,
+                    detalle={
+                        'total_estudiantes': len(alumnos),
+                        'estado_inicial': lote.estado,
                     },
-                    status=status.HTTP_409_CONFLICT,
                 )
-
-            lote = LoteBoletin.objects.create(
-                sede_id=periodo.sede_id,
-                periodo=periodo,
-                grado=grado,
-                lapso=lapso,
-                nivel=nivel,
-                estado='borrador',
-                creado_por=request.user,
-                actualizado_por=request.user,
-            )
-
-            alumnos = list(obtener_alumnos_seccion(periodo, grado))
-            for alumno in alumnos:
-                LoteBoletinEstudiante.objects.create(
-                    lote=lote,
-                    alumno=alumno,
-                    incluido=True,
-                )
-
-            checklist = recalcular_estado_lote(lote)
-            registrar_auditoria_lote(
-                lote,
-                'creado',
-                request.user,
-                detalle={
-                    'total_estudiantes': len(alumnos),
-                    'estado_inicial': lote.estado,
+        except IntegrityError:
+            return Response(
+                {
+                    'error': 'Ya existe un lote de boletines para esta sección y lapso.',
+                    'codigo': 'LOTE_DUPLICADO',
                 },
+                status=status.HTTP_409_CONFLICT,
             )
 
         lote = LoteBoletin.objects.select_related(
@@ -1410,7 +1421,20 @@ class LoteBoletinDetailView(APIView):
         if err:
             return err
 
-        checklist = recalcular_estado_lote(lote)
+        checklist = None
+        if lote.estado in ('aprobado', 'publicado') and lote.version_actual > 0:
+            version_obj = (
+                VersionLoteBoletin.objects.filter(
+                    lote=lote, numero_version=lote.version_actual
+                )
+                .only('snapshot')
+                .first()
+            )
+            if version_obj is not None and isinstance(version_obj.snapshot, dict):
+                checklist = version_obj.snapshot.get('checklist')
+
+        if checklist is None:
+            checklist = recalcular_estado_lote(lote)
         return Response(_construir_detalle_lote(lote, checklist))
 
 
@@ -1474,6 +1498,8 @@ class LoteBoletinEstudiantesView(APIView):
                     },
                     status=status.HTTP_409_CONFLICT,
                 )
+
+            sincronizar_estudiantes_lote(lote)
 
             registros = {
                 est.alumno_id: est
@@ -1549,8 +1575,12 @@ class LoteBoletinDatosPdfView(APIView):
             if version_obj is not None:
                 return Response(version_obj.snapshot)
 
-        recalcular_estado_lote(lote)
-        datos = construir_datos_pdf_lote(lote)
+        checklist, cache_lapso_actual = recalcular_estado_lote(lote, devolver_cache=True)
+        datos = construir_datos_pdf_lote(
+            lote,
+            checklist_override=checklist,
+            cache_lapso_actual=cache_lapso_actual,
+        )
         return Response(datos)
 
 
@@ -1586,12 +1616,14 @@ class LoteBoletinAprobarView(APIView):
                     status=status.HTTP_409_CONFLICT,
                 )
 
+            sincronizar_estudiantes_lote(lote)
             alumnos_incluidos = _obtener_alumnos_incluidos_lote(lote)
-            checklist = evaluar_completitud_seccion(
+            checklist, cache_lapso_actual = evaluar_completitud_seccion(
                 lote.periodo,
                 lote.grado,
                 lote.lapso,
                 alumnos_override=alumnos_incluidos,
+                devolver_cache=True,
             )
             if not checklist['listo_para_boletin'] or len(alumnos_incluidos) == 0:
                 return Response(
@@ -1608,7 +1640,11 @@ class LoteBoletinAprobarView(APIView):
 
             ahora = timezone.now()
             lote.version_actual += 1
-            snapshot = construir_datos_pdf_lote(lote)
+            snapshot = construir_datos_pdf_lote(
+                lote,
+                checklist_override=checklist,
+                cache_lapso_actual=cache_lapso_actual,
+            )
             snapshot['lote']['estado'] = 'aprobado'
             snapshot['lote']['version_actual'] = lote.version_actual
 

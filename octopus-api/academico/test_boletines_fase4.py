@@ -697,3 +697,43 @@ class BoletinesFase4SnapshotInmutabilidadYVersionesTests(BoletinesFase4BaseTestC
         self.assertIsNotNone(ev_est)
         self.assertEqual(ev_est['usuario_nombre'], 'Luis Vega')
         self.assertEqual(ev_est['detalle']['excluidos_en_accion'], 1)
+
+    def test_detalle_lote_aprobado_y_publicado_devuelve_checklist_congelado(self):
+        """GET /lotes/<pk>/ en lote aprobado/publicado debe leer el checklist
+        congelado del snapshot sin recalcular en vivo ni mutar el lote."""
+        self._cargar_notas_y_observaciones_completas()
+        lote_id = self._crear_lote_via_api(self.secretaria_a)
+        director = self._client(self.director_a)
+
+        r_ap = director.post(f'{self.URL_LOTES}{lote_id}/aprobar/', {}, format='json')
+        self.assertEqual(r_ap.status_code, 200, r_ap.data)
+
+        # Alterar datos vivos en BD (eliminar observaciones y notas, e inscribir un nuevo alumno)
+        ObservacionBoletin.objects.filter(
+            periodo=self.periodo_a, grado=self.grado_a1, lapso=self.lapso_1
+        ).delete()
+        Nota.objects.filter(lapso=self.lapso_1).delete()
+        self._crear_alumno('Carlos', 'Cardenas', 'CE-2026-099')
+
+        # En estado aprobado, GET detalle conserva el checklist congelado de v1
+        r_det_ap = director.get(f'{self.URL_LOTES}{lote_id}/')
+        self.assertEqual(r_det_ap.status_code, 200)
+        self.assertEqual(r_det_ap.data['estado'], 'aprobado')
+        self.assertTrue(r_det_ap.data['checklist']['listo_para_boletin'])
+        self.assertEqual(r_det_ap.data['checklist']['total_estudiantes'], 2)
+        self.assertEqual(r_det_ap.data['checklist']['notas']['faltantes_count'], 0)
+        self.assertEqual(r_det_ap.data['checklist']['observaciones']['faltantes_count'], 0)
+        # Tampoco sincroniza al alumno nuevo dentro del lote aprobado
+        self.assertEqual(r_det_ap.data['total_incluidos'], 2)
+
+        # Publicar y verificar igualmente checklist congelado en estado publicado
+        r_pub = director.post(f'{self.URL_LOTES}{lote_id}/publicar/', {}, format='json')
+        self.assertEqual(r_pub.status_code, 200)
+
+        r_det_pub = director.get(f'{self.URL_LOTES}{lote_id}/')
+        self.assertEqual(r_det_pub.status_code, 200)
+        self.assertEqual(r_det_pub.data['estado'], 'publicado')
+        self.assertTrue(r_det_pub.data['checklist']['listo_para_boletin'])
+        self.assertEqual(r_det_pub.data['checklist']['total_estudiantes'], 2)
+        self.assertEqual(r_det_pub.data['checklist']['notas']['faltantes_count'], 0)
+        self.assertEqual(r_det_pub.data['checklist']['observaciones']['faltantes_count'], 0)

@@ -542,6 +542,98 @@ class LotesGestionYExclusionTests(BoletinesFase3BaseTestCase):
             self.assertEqual(res_patch.status_code, 409)
             self.assertEqual(res_patch.json()['codigo'], 'ESTADO_INVALIDO')
 
+    def test_sincronizacion_automatica_matricula_en_lote_editable(self):
+        """Al inscribir un nuevo alumno o retirar uno existente en un lote editable,
+        el lote sincroniza automáticamente la matrícula y el checklist."""
+        for alu in (self.alumno_1, self.alumno_2, self.alumno_3):
+            self._cargar_nota_legacy(alu, self.mat_matematica, self.lapso_1, '18.00')
+            self._cargar_nota_legacy(alu, self.mat_castellano, self.lapso_1, '17.00')
+            self._cargar_nota_legacy(alu, self.mat_deporte, self.lapso_1, '19.00')
+            self._cargar_nota_literal(alu, self.mat_orientacion, self.lapso_1, 'A')
+            self._cargar_observacion_lista(alu, self.lapso_1, 'Muy bien.')
+
+        client = self._client(self.director_a)
+        res = client.post(
+            self.URL_LOTES,
+            {
+                'periodo_id': self.periodo_a.id,
+                'grado_id': self.grado_a1.id,
+                'lapso_id': self.lapso_1.id,
+            },
+            format='json',
+        )
+        self.assertEqual(res.status_code, 201)
+        lote_id = res.json()['id']
+        self.assertEqual(res.json()['estado'], 'listo')
+        self.assertEqual(res.json()['total_incluidos'], 3)
+
+        # 1. Inscribir un nuevo estudiante en la sección tras crear el lote
+        alumno_nuevo = self._crear_alumno(
+            'Esteban', 'Escalona', 'CE-009', self.sede_a, self.periodo_a, self.grado_a1
+        )
+        # 2. Retirar (activo=False) a alumno_3
+        self.alumno_3.activo = False
+        self.alumno_3.save(update_fields=['activo'])
+
+        # Al consultar detalle del lote editable, se sincroniza automáticamente
+        res_det = client.get(f'{self.URL_LOTES}{lote_id}/')
+        self.assertEqual(res_det.status_code, 200)
+        det = res_det.json()
+
+        # alumno_nuevo fue incorporado con incluido=True y sin notas -> lote vuelve a incompleto
+        self.assertEqual(det['estado'], 'incompleto')
+        self.assertFalse(det['checklist']['listo_para_boletin'])
+        self.assertEqual(det['total_incluidos'], 3)  # alumno_1, alumno_2, alumno_nuevo
+        self.assertEqual(det['total_excluidos'], 1)  # alumno_3 retirado
+
+        est_por_id = {e['alumno_id']: e for e in det['estudiantes']}
+        self.assertIn(alumno_nuevo.id, est_por_id)
+        self.assertTrue(est_por_id[alumno_nuevo.id]['incluido'])
+
+        self.assertFalse(est_por_id[self.alumno_3.id]['incluido'])
+        self.assertEqual(
+            est_por_id[self.alumno_3.id]['motivo_exclusion'],
+            'Estudiante retirado del plantel.',
+        )
+        self.assertIsNotNone(est_por_id[self.alumno_3.id]['excluido_en'])
+
+        # Completar notas y observación del alumno nuevo -> lote vuelve a listo
+        self._cargar_nota_legacy(alumno_nuevo, self.mat_matematica, self.lapso_1, '16.00')
+        self._cargar_nota_legacy(alumno_nuevo, self.mat_castellano, self.lapso_1, '15.00')
+        self._cargar_nota_legacy(alumno_nuevo, self.mat_deporte, self.lapso_1, '18.00')
+        self._cargar_nota_literal(alumno_nuevo, self.mat_orientacion, self.lapso_1, 'A')
+        self._cargar_observacion_lista(alumno_nuevo, self.lapso_1, 'Excelente ingreso.')
+
+        res_listo = client.get(f'{self.URL_LOTES}{lote_id}/')
+        self.assertEqual(res_listo.status_code, 200)
+        self.assertEqual(res_listo.json()['estado'], 'listo')
+        self.assertTrue(res_listo.json()['checklist']['listo_para_boletin'])
+
+    def test_cero_materias_visibles_impide_listo_para_boletin(self):
+        """Si todas las materias del grado se ocultan, listo_para_boletin debe ser False."""
+        for alu in (self.alumno_1, self.alumno_2, self.alumno_3):
+            self._cargar_observacion_lista(alu, self.lapso_1, 'Observación lista.')
+
+        OrdenMateriaBoletin.objects.filter(
+            periodo=self.periodo_a, grado=self.grado_a1
+        ).update(visible=False)
+
+        client = self._client(self.director_a)
+        res = client.post(
+            self.URL_LOTES,
+            {
+                'periodo_id': self.periodo_a.id,
+                'grado_id': self.grado_a1.id,
+                'lapso_id': self.lapso_1.id,
+            },
+            format='json',
+        )
+        self.assertEqual(res.status_code, 201)
+        body = res.json()
+        self.assertEqual(body['checklist']['total_materias_visibles'], 0)
+        self.assertFalse(body['checklist']['listo_para_boletin'])
+        self.assertEqual(body['estado'], 'incompleto')
+
 
 class DatosPdfCalculosYReglasTests(BoletinesFase3BaseTestCase):
     def test_datos_pdf_redondeo_ne_literales_empates_lapsos_futuros_y_asistencia(self):
