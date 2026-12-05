@@ -30,8 +30,8 @@ const DocenteLayout = () => {
     return () => window.removeEventListener('online', enviarPendientes);
   }, []);
 
-  const handleLogout = () => {
-    logout();
+  const handleLogout = async () => {
+    await logout();
     navigate('/login', { replace: true });
   };
 

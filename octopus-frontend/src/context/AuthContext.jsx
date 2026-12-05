@@ -96,11 +96,20 @@ export const AuthProvider = ({ children }) => {
         return userData;
     };
 
-    const logout = () => {
-        purgarDatosAsistenciaLocal();
-        tokenStore.clear();
-        setUser(null);
-        // Opcional: llamar al backend para invalidar el refresh token si se implementa blacklisting
+    const logout = async () => {
+        try {
+            // El backend invalida el refresh token y elimina su cookie HttpOnly.
+            // Esta llamada debe ocurrir antes de limpiar el access token local,
+            // porque el endpoint de logout también exige autenticación.
+            await axiosInstance.post('token/logout/');
+        } catch {
+            // Aunque la API no responda, el dispositivo debe quedar sin acceso
+            // local. El usuario podrá volver a autenticarse explícitamente.
+        } finally {
+            purgarDatosAsistenciaLocal();
+            tokenStore.clear();
+            setUser(null);
+        }
     };
 
     return (

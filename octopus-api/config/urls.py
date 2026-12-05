@@ -3,6 +3,7 @@ from django.conf.urls.static import static
 from django.contrib import admin
 from django.urls import path, include
 from authentication.cookie_views import CookieTokenObtainPairView, CookieTokenRefreshView
+from authentication.views import LogoutView
 from pagos_comunes.media_views import ComprobanteProtegidoView
 from .views import healthcheck
 
@@ -11,6 +12,9 @@ urlpatterns = [
     path('admin/', admin.site.urls),
     path('api/token/', CookieTokenObtainPairView.as_view(), name='token_obtain_pair'),
     path('api/token/refresh/', CookieTokenRefreshView.as_view(), name='token_refresh'),
+    # Debe vivir bajo /api/token/: la cookie refresh_token está limitada a
+    # ese Path y el navegador no la enviaría a /api/authentication/logout/.
+    path('api/token/logout/', LogoutView.as_view(), name='token_logout'),
     path('api/authentication/', include('authentication.urls')),
     path('api/usuarios/', include('usuarios.urls')),
     path('api/secretaria/', include('secretaria.urls')),

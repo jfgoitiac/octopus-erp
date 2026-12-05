@@ -81,6 +81,28 @@ class LoginUnificadoStaffTests(TestCase):
 
         self.assertEqual(resp.status_code, status.HTTP_401_UNAUTHORIZED)
 
+    def test_logout_invalida_refresh_y_elimina_cookie(self):
+        self._crear_usuario('sale_seguro', 'director', 'clave-segura-123')
+        login = self.client.post('/api/token/', {
+            'username': 'sale_seguro',
+            'password': 'clave-segura-123',
+        })
+        self.assertEqual(login.status_code, status.HTTP_200_OK, login.data)
+        self.assertIn('refresh_token', self.client.cookies)
+        refresh_anterior = login.cookies['refresh_token'].value
+
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {login.data['access']}")
+        logout = self.client.post('/api/token/logout/')
+
+        self.assertEqual(logout.status_code, status.HTTP_200_OK, logout.data)
+        self.assertEqual(logout.cookies['refresh_token']['max-age'], 0)
+
+        # Incluso si alguien intenta reutilizar el valor anterior, el blacklist
+        # del servidor debe impedir que obtenga un access token nuevo.
+        self.client.cookies['refresh_token'] = refresh_anterior
+        refresh = self.client.post('/api/token/refresh/', {})
+        self.assertEqual(refresh.status_code, status.HTTP_401_UNAUTHORIZED)
+
 
 class NombreCompletoUsuarioTests(TestCase):
     """

@@ -87,7 +87,10 @@ const MainLayout = () => {
     };
   }, [profileOpen]);
 
-  const handleLogout = () => { logout(); navigate('/login'); };
+  const handleLogout = async () => {
+    await logout();
+    navigate('/login', { replace: true });
+  };
 
   const { tasa, loading: loadingTasa, error: tasaError, ultimaActualizacion, refetch } = useTasaBCV();
   const [syncing, setSyncing] = useState(false);
