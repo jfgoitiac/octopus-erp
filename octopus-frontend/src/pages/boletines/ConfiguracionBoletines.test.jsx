@@ -239,6 +239,17 @@ describe('ConfiguracionBoletines', () => {
     cleanup();
   });
 
+  it('consulta los lapsos por el ID del período académico', async () => {
+    renderPage();
+
+    await waitFor(() => {
+      expect(academicoService.getLapsos).toHaveBeenCalledWith(
+        { periodo_id: '5', sede: 1 },
+        expect.anything(),
+      );
+    });
+  });
+
   it('muestra skeleton durante la carga inicial y luego renderiza los datos de configuración', async () => {
     let resolverConfig;
     boletinesService.getConfiguracionBoletin.mockReturnValue(
