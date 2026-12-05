@@ -82,6 +82,7 @@ const CobrosConstancias        = lazy(() => import('./pages/constancias/CobrosCo
 // ── Módulo Académico ──────────────────────────────────────────────────────────
 const Notas                    = lazy(() => import('./pages/Notas'));
 const Boletin                  = lazy(() => import('./pages/Boletin'));
+const ConfiguracionBoletines   = lazy(() => import('./pages/boletines/ConfiguracionBoletines'));
 const Asistencia               = lazy(() => import('./pages/Asistencia'));
 const Horarios                 = lazy(() => import('./pages/Horarios'));
 const PaquetesHorario           = lazy(() => import('./pages/PaquetesHorario'));
@@ -487,6 +488,11 @@ function App() {
               <Route path="boletin" element={
                 <ProtectedRoute allowedRoles={ROLE_GROUPS.ACADEMICO_LECTURA}>
                   <Boletin />
+                </ProtectedRoute>
+              } />
+              <Route path="boletines/configuracion" element={
+                <ProtectedRoute allowedRoles={ROLE_GROUPS.ACADEMICO_LECTURA}>
+                  <ConfiguracionBoletines />
                 </ProtectedRoute>
               } />
               <Route path="asistencia" element={

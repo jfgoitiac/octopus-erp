@@ -42,6 +42,7 @@ const PAGE_TITLES = {
   '/cobranza/historial-whatsapp':  'Historial de mensajes WhatsApp',
   '/notas':              'Registro de Notas',
   '/boletin':            'Boletines',
+  '/boletines/configuracion': 'Parámetros del Boletín',
   '/asistencia':         'Asistencia',
   '/horarios':           'Horarios',
   '/materias':           'Materias',

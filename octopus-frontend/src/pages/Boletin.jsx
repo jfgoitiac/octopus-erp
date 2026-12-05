@@ -1,5 +1,6 @@
 import { useRef, useEffect } from 'react';
-import { Download, Eye, Search, User, Loader2, GraduationCap } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Download, Eye, Search, User, Loader2, GraduationCap, Settings } from 'lucide-react';
 import { useBoletin } from '../hooks/useBoletin';
 import { generarBoletinPDF } from '../utils/boletinPdf';
 import { mostrarCedula } from '../utils/cedulaEscolar';
@@ -116,6 +117,20 @@ const Boletin = () => {
       <PageHeader
         titulo="Boletines de Calificaciones"
         descripcion="Genera y descarga el boletín académico de cada alumno"
+        acciones={
+          <Link
+            to="/boletines/configuracion"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2 min-h-[44px] rounded-lg text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-[var(--pb)]/40"
+            style={{
+              background: 'var(--surface)',
+              border: '1px solid var(--border-md)',
+              color: 'var(--jet)',
+            }}
+          >
+            <Settings size={16} aria-hidden="true" />
+            Configurar boletines
+          </Link>
+        }
       />
 
       {/* Filtros */}

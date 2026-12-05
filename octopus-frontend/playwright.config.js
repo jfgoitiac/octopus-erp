@@ -18,6 +18,7 @@ export default defineConfig({
     locale: 'es-VE',
     timezoneId: 'America/Caracas',
     trace: 'retain-on-failure',
+    ...(process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL } : {}),
   },
   projects: [
     { name: 'celular-360x640',     use: { viewport: { width: 360, height: 640 }, deviceScaleFactor: 2, ...touch } },
