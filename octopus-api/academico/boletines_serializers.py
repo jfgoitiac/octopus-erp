@@ -227,6 +227,14 @@ def serializar_lote_boletin_resumen(lote, *, total_incluidos=None, total_excluid
         'total_excluidos': total_excluidos,
         'creado_por_nombre': nombre_usuario(lote.creado_por),
         'actualizado_por_nombre': nombre_usuario(lote.actualizado_por),
+        'aprobado_por_nombre': (
+            nombre_usuario(lote.aprobado_por) if lote.aprobado_por_id else None
+        ),
+        'aprobado_en': lote.aprobado_en.isoformat() if lote.aprobado_en else None,
+        'publicado_por_nombre': (
+            nombre_usuario(lote.publicado_por) if lote.publicado_por_id else None
+        ),
+        'publicado_en': lote.publicado_en.isoformat() if lote.publicado_en else None,
         'creado_en': lote.creado_en.isoformat() if lote.creado_en else None,
         'actualizado_en': lote.actualizado_en.isoformat() if lote.actualizado_en else None,
     }
@@ -264,3 +272,57 @@ class LoteBoletinEstudiantePatchItemSerializer(serializers.Serializer):
 
 class LoteBoletinEstudiantesPatchSerializer(serializers.Serializer):
     estudiantes = LoteBoletinEstudiantePatchItemSerializer(many=True)
+
+
+def serializar_version_lote_boletin(version):
+    estudiantes = (version.snapshot or {}).get('estudiantes') or []
+    return {
+        'id': version.id,
+        'numero_version': version.numero_version,
+        'publicada': version.publicada,
+        'aprobado_por_nombre': (
+            nombre_usuario(version.aprobado_por) if version.aprobado_por_id else None
+        ),
+        'aprobado_en': version.aprobado_en.isoformat() if version.aprobado_en else None,
+        'publicada_por_nombre': (
+            nombre_usuario(version.publicada_por) if version.publicada_por_id else None
+        ),
+        'publicada_en': version.publicada_en.isoformat() if version.publicada_en else None,
+        'suspendida_por_nombre': (
+            nombre_usuario(version.suspendida_por) if version.suspendida_por_id else None
+        ),
+        'suspendida_en': version.suspendida_en.isoformat() if version.suspendida_en else None,
+        'motivo_reapertura': version.motivo_reapertura,
+        'total_estudiantes': len(estudiantes),
+    }
+
+
+def serializar_auditoria_lote_boletin(evento):
+    return {
+        'id': evento.id,
+        'accion': evento.accion,
+        'usuario_nombre': nombre_usuario(evento.usuario) if evento.usuario_id else None,
+        'motivo': evento.motivo,
+        'version_numero': (
+            evento.version.numero_version
+            if (evento.version_id and evento.version is not None)
+            else None
+        ),
+        'detalle': evento.detalle or {},
+        'creado_en': evento.creado_en.isoformat() if evento.creado_en else None,
+    }
+
+
+class LoteBoletinReabrirSerializer(serializers.Serializer):
+    motivo = serializers.CharField(allow_blank=True)
+
+
+class LoteBoletinRegistrarDescargaSerializer(serializers.Serializer):
+    origen = serializers.CharField(
+        max_length=60,
+        required=False,
+        allow_blank=True,
+        default='panel_boletines',
+    )
+    version = serializers.IntegerField(required=False, allow_null=True, min_value=1)
+    detalle = serializers.DictField(required=False, default=dict)

@@ -1674,6 +1674,22 @@ class LoteBoletin(models.Model):
         blank=True,
         related_name='lotes_boletin_actualizados',
     )
+    aprobado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='+',
+    )
+    aprobado_en = models.DateTimeField(null=True, blank=True)
+    publicado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='+',
+    )
+    publicado_en = models.DateTimeField(null=True, blank=True)
     creado_en = models.DateTimeField(auto_now_add=True)
     actualizado_en = models.DateTimeField(auto_now=True)
 
@@ -1732,3 +1748,99 @@ class LoteBoletinEstudiante(models.Model):
     def __str__(self):
         marca = 'Incluido' if self.incluido else 'Excluido'
         return f"{self.alumno} — Lote #{self.lote_id} ({marca})"
+
+
+# ─────────────────────────────────────────────
+# BOLETINES DE MEDIA GENERAL (Fase 4)
+# ─────────────────────────────────────────────
+class VersionLoteBoletin(models.Model):
+    lote = models.ForeignKey(
+        LoteBoletin,
+        on_delete=models.CASCADE,
+        related_name='versiones',
+    )
+    numero_version = models.PositiveIntegerField()
+    snapshot = models.JSONField()
+    aprobado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='versiones_boletin_aprobadas',
+    )
+    aprobado_en = models.DateTimeField(auto_now_add=True)
+    publicada = models.BooleanField(default=False)
+    publicada_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='versiones_boletin_publicadas',
+    )
+    publicada_en = models.DateTimeField(null=True, blank=True)
+    suspendida_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='versiones_boletin_suspendidas',
+    )
+    suspendida_en = models.DateTimeField(null=True, blank=True)
+    motivo_reapertura = models.TextField(blank=True, default='')
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=['lote', 'numero_version'],
+                name='uniq_version_lote_boletin',
+            ),
+        ]
+        ordering = ['-numero_version']
+        verbose_name = 'Versión de Lote de Boletín'
+        verbose_name_plural = 'Versiones de Lote de Boletín'
+
+    def __str__(self):
+        return f"Lote #{self.lote_id} — v{self.numero_version}"
+
+
+class AuditoriaLoteBoletin(models.Model):
+    ACCION_CHOICES = (
+        ('creado', 'Creado'),
+        ('estudiantes_actualizados', 'Estudiantes actualizados'),
+        ('aprobado', 'Aprobado'),
+        ('publicado', 'Publicado'),
+        ('reabierto', 'Reabierto'),
+        ('descarga_interna', 'Descarga interna'),
+    )
+
+    lote = models.ForeignKey(
+        LoteBoletin,
+        on_delete=models.CASCADE,
+        related_name='auditoria',
+    )
+    version = models.ForeignKey(
+        VersionLoteBoletin,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='eventos_auditoria',
+    )
+    accion = models.CharField(max_length=30, choices=ACCION_CHOICES)
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='auditorias_lote_boletin',
+    )
+    motivo = models.TextField(blank=True, default='')
+    detalle = models.JSONField(default=dict, blank=True)
+    creado_en = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-creado_en', '-id']
+        verbose_name = 'Auditoría de Lote de Boletín'
+        verbose_name_plural = 'Auditorías de Lote de Boletín'
+
+    def __str__(self):
+        return f"Lote #{self.lote_id} — {self.accion} ({self.creado_en:%Y-%m-%d %H:%M})"

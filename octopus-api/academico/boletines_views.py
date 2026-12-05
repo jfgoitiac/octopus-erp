@@ -16,24 +16,31 @@ from .boletines_serializers import (
     ExcepcionNoEvaluadoRevokeSerializer,
     LoteBoletinCreateSerializer,
     LoteBoletinEstudiantesPatchSerializer,
+    LoteBoletinReabrirSerializer,
+    LoteBoletinRegistrarDescargaSerializer,
     ObservacionesBoletinPutSerializer,
     OrdenMateriaBoletinPutSerializer,
     ProfesoresGuiaPutSerializer,
     aplanar_errores_serializer,
     nombre_usuario,
+    serializar_auditoria_lote_boletin,
     serializar_configuracion_boletin,
     serializar_excepcion_ne,
     serializar_lote_boletin_estudiante,
     serializar_lote_boletin_resumen,
+    serializar_version_lote_boletin,
 )
 from .boletines_services import (
+    _obtener_alumnos_incluidos_lote,
     construir_datos_pdf_lote,
     evaluar_completitud_seccion,
     obtener_alumnos_seccion,
     obtener_materias_activas_grado,
     recalcular_estado_lote,
+    registrar_auditoria_lote,
 )
 from .models import (
+    AuditoriaLoteBoletin,
     ConfiguracionBoletin,
     Docente,
     ExcepcionNoEvaluado,
@@ -46,8 +53,10 @@ from .models import (
     OrdenMateriaBoletin,
     PeriodoEscolar,
     ProfesorGuiaSeccion,
+    VersionLoteBoletin,
 )
 from .permissions import (
+    CanAprobarPublicarBoletines,
     CanGestionBoletines,
     CanObservacionesBoletin,
     ROLES_BOLETINES_GESTION,
@@ -1236,7 +1245,10 @@ def _construir_detalle_lote(lote, checklist):
 
 
 def _obtener_lote_con_permiso(user, pk, *, select_sede_config=False):
-    related = ['periodo', 'grado', 'lapso', 'sede', 'creado_por', 'actualizado_por']
+    related = [
+        'periodo', 'grado', 'lapso', 'sede',
+        'creado_por', 'actualizado_por', 'aprobado_por', 'publicado_por',
+    ]
     if select_sede_config:
         related.append('sede__configuracion')
     lote = LoteBoletin.objects.select_related(*related).filter(pk=pk).first()
@@ -1253,7 +1265,8 @@ class LotesBoletinView(APIView):
     def get(self, request):
         qs = (
             LoteBoletin.objects.select_related(
-                'periodo', 'grado', 'lapso', 'sede', 'creado_por', 'actualizado_por'
+                'periodo', 'grado', 'lapso', 'sede',
+                'creado_por', 'actualizado_por', 'aprobado_por', 'publicado_por',
             )
             .annotate(
                 _incluidos=Count('estudiantes', filter=Q(estudiantes__incluido=True)),
@@ -1369,9 +1382,19 @@ class LotesBoletinView(APIView):
                 )
 
             checklist = recalcular_estado_lote(lote)
+            registrar_auditoria_lote(
+                lote,
+                'creado',
+                request.user,
+                detalle={
+                    'total_estudiantes': len(alumnos),
+                    'estado_inicial': lote.estado,
+                },
+            )
 
         lote = LoteBoletin.objects.select_related(
-            'periodo', 'grado', 'lapso', 'sede', 'creado_por', 'actualizado_por'
+            'periodo', 'grado', 'lapso', 'sede',
+            'creado_por', 'actualizado_por', 'aprobado_por', 'publicado_por',
         ).get(pk=lote.pk)
         return Response(
             _construir_detalle_lote(lote, checklist),
@@ -1440,7 +1463,8 @@ class LoteBoletinEstudiantesView(APIView):
 
         with transaction.atomic():
             lote = LoteBoletin.objects.select_for_update().select_related(
-                'periodo', 'grado', 'lapso', 'sede', 'creado_por', 'actualizado_por'
+                'periodo', 'grado', 'lapso', 'sede',
+                'creado_por', 'actualizado_por', 'aprobado_por', 'publicado_por',
             ).get(pk=lote.pk)
             if lote.estado in ('aprobado', 'publicado'):
                 return Response(
@@ -1463,6 +1487,8 @@ class LoteBoletinEstudiantesView(APIView):
                 )
 
             ahora = timezone.now()
+            excluidos_en_accion = 0
+            incluidos_en_accion = 0
             for item in items:
                 est = registros[item['alumno_id']]
                 if item['incluido']:
@@ -1470,16 +1496,28 @@ class LoteBoletinEstudiantesView(APIView):
                     est.motivo_exclusion = ''
                     est.excluido_por = None
                     est.excluido_en = None
+                    incluidos_en_accion += 1
                 else:
                     est.incluido = False
                     est.motivo_exclusion = (item.get('motivo_exclusion') or '').strip()
                     est.excluido_por = request.user
                     est.excluido_en = ahora
+                    excluidos_en_accion += 1
                 est.save()
 
             lote.actualizado_por = request.user
             lote.save(update_fields=['actualizado_por', 'actualizado_en'])
             checklist = recalcular_estado_lote(lote)
+            registrar_auditoria_lote(
+                lote,
+                'estudiantes_actualizados',
+                request.user,
+                detalle={
+                    'modificados': len(items),
+                    'incluidos_en_accion': incluidos_en_accion,
+                    'excluidos_en_accion': excluidos_en_accion,
+                },
+            )
 
         return Response(_construir_detalle_lote(lote, checklist))
 
@@ -1492,6 +1530,363 @@ class LoteBoletinDatosPdfView(APIView):
         if err:
             return err
 
+        raw_version = request.query_params.get('version')
+        if raw_version not in (None, ''):
+            version_num, err = _parse_int_param(raw_version, 'version')
+            if err:
+                return err
+            version_obj = VersionLoteBoletin.objects.filter(
+                lote=lote, numero_version=version_num
+            ).first()
+            if version_obj is None:
+                return _error_404('Versión de lote no encontrada.')
+            return Response(version_obj.snapshot)
+
+        if lote.estado in ('aprobado', 'publicado') and lote.version_actual > 0:
+            version_obj = VersionLoteBoletin.objects.filter(
+                lote=lote, numero_version=lote.version_actual
+            ).first()
+            if version_obj is not None:
+                return Response(version_obj.snapshot)
+
         recalcular_estado_lote(lote)
         datos = construir_datos_pdf_lote(lote)
         return Response(datos)
+
+
+# ─────────────────────────────────────────────
+# BOLETINES DE MEDIA GENERAL — FASE 4 (CICLO EDITORIAL)
+# ─────────────────────────────────────────────
+class LoteBoletinAprobarView(APIView):
+    permission_classes = [CanAprobarPublicarBoletines]
+
+    def post(self, request, pk):
+        lote, err = _obtener_lote_con_permiso(request.user, pk, select_sede_config=True)
+        if err:
+            return err
+
+        with transaction.atomic():
+            lote = (
+                LoteBoletin.objects.select_for_update()
+                .select_related(
+                    'periodo', 'grado', 'lapso', 'sede', 'sede__configuracion',
+                    'creado_por', 'actualizado_por', 'aprobado_por', 'publicado_por',
+                )
+                .get(pk=lote.pk)
+            )
+            if lote.estado not in ('borrador', 'incompleto', 'listo', 'reabierto'):
+                return Response(
+                    {
+                        'error': (
+                            'El lote ya se encuentra aprobado o publicado y no puede '
+                            'volver a aprobarse sin reabrirlo primero.'
+                        ),
+                        'codigo': 'ESTADO_INVALIDO',
+                    },
+                    status=status.HTTP_409_CONFLICT,
+                )
+
+            alumnos_incluidos = _obtener_alumnos_incluidos_lote(lote)
+            checklist = evaluar_completitud_seccion(
+                lote.periodo,
+                lote.grado,
+                lote.lapso,
+                alumnos_override=alumnos_incluidos,
+            )
+            if not checklist['listo_para_boletin'] or len(alumnos_incluidos) == 0:
+                return Response(
+                    {
+                        'error': (
+                            'El lote no cumple todos los requisitos del checklist '
+                            'para ser aprobado.'
+                        ),
+                        'codigo': 'LOTE_INCOMPLETO',
+                        'checklist': checklist,
+                    },
+                    status=status.HTTP_409_CONFLICT,
+                )
+
+            ahora = timezone.now()
+            lote.version_actual += 1
+            snapshot = construir_datos_pdf_lote(lote)
+            snapshot['lote']['estado'] = 'aprobado'
+            snapshot['lote']['version_actual'] = lote.version_actual
+
+            version = VersionLoteBoletin.objects.create(
+                lote=lote,
+                numero_version=lote.version_actual,
+                snapshot=snapshot,
+                aprobado_por=request.user,
+                publicada=False,
+            )
+
+            lote.estado = 'aprobado'
+            lote.aprobado_por = request.user
+            lote.aprobado_en = ahora
+            lote.actualizado_por = request.user
+            lote.save(update_fields=[
+                'estado',
+                'version_actual',
+                'aprobado_por',
+                'aprobado_en',
+                'actualizado_por',
+                'actualizado_en',
+            ])
+
+            registrar_auditoria_lote(
+                lote,
+                'aprobado',
+                request.user,
+                version=version,
+                detalle={
+                    'numero_version': version.numero_version,
+                    'total_estudiantes': len(alumnos_incluidos),
+                },
+            )
+
+        payload = _construir_detalle_lote(lote, checklist)
+        payload['version_creada'] = serializar_version_lote_boletin(version)
+        return Response(payload, status=status.HTTP_200_OK)
+
+
+class LoteBoletinPublicarView(APIView):
+    permission_classes = [CanAprobarPublicarBoletines]
+
+    def post(self, request, pk):
+        lote, err = _obtener_lote_con_permiso(request.user, pk)
+        if err:
+            return err
+
+        with transaction.atomic():
+            lote = (
+                LoteBoletin.objects.select_for_update()
+                .select_related(
+                    'periodo', 'grado', 'lapso', 'sede',
+                    'creado_por', 'actualizado_por', 'aprobado_por', 'publicado_por',
+                )
+                .get(pk=lote.pk)
+            )
+            if lote.estado != 'aprobado':
+                return Response(
+                    {
+                        'error': 'Solo se puede publicar un lote que se encuentre aprobado.',
+                        'codigo': 'ESTADO_INVALIDO',
+                    },
+                    status=status.HTTP_409_CONFLICT,
+                )
+
+            version = (
+                VersionLoteBoletin.objects.select_for_update()
+                .filter(lote=lote, numero_version=lote.version_actual)
+                .first()
+            )
+            if version is None:
+                return Response(
+                    {
+                        'error': 'No existe una versión aprobada vigente para publicar.',
+                        'codigo': 'ESTADO_INVALIDO',
+                    },
+                    status=status.HTTP_409_CONFLICT,
+                )
+
+            ahora = timezone.now()
+            VersionLoteBoletin.objects.filter(
+                lote=lote, publicada=True
+            ).exclude(pk=version.pk).update(publicada=False)
+
+            version.publicada = True
+            version.publicada_por = request.user
+            version.publicada_en = ahora
+            version.suspendida_por = None
+            version.suspendida_en = None
+            version.save(update_fields=[
+                'publicada',
+                'publicada_por',
+                'publicada_en',
+                'suspendida_por',
+                'suspendida_en',
+            ])
+
+            lote.estado = 'publicado'
+            lote.publicado_por = request.user
+            lote.publicado_en = ahora
+            lote.actualizado_por = request.user
+            lote.save(update_fields=[
+                'estado',
+                'publicado_por',
+                'publicado_en',
+                'actualizado_por',
+                'actualizado_en',
+            ])
+
+            registrar_auditoria_lote(
+                lote,
+                'publicado',
+                request.user,
+                version=version,
+                detalle={'numero_version': version.numero_version},
+            )
+
+        checklist = (version.snapshot or {}).get('checklist') or recalcular_estado_lote(lote)
+        return Response(_construir_detalle_lote(lote, checklist), status=status.HTTP_200_OK)
+
+
+class LoteBoletinReabrirView(APIView):
+    permission_classes = [CanAprobarPublicarBoletines]
+
+    def post(self, request, pk):
+        lote, err = _obtener_lote_con_permiso(request.user, pk)
+        if err:
+            return err
+
+        serializer = LoteBoletinReabrirSerializer(data=request.data or {})
+        if not serializer.is_valid():
+            return _error_400(
+                'Debe indicar un motivo válido de reapertura.',
+                aplanar_errores_serializer(serializer.errors),
+            )
+
+        motivo = (serializer.validated_data.get('motivo') or '').strip()
+        if len(motivo) < 5:
+            return _error_400(
+                'Debe indicar un motivo de reapertura de al menos 5 caracteres.',
+                {'motivo': 'El motivo debe tener al menos 5 caracteres.'},
+            )
+
+        with transaction.atomic():
+            lote = (
+                LoteBoletin.objects.select_for_update()
+                .select_related(
+                    'periodo', 'grado', 'lapso', 'sede',
+                    'creado_por', 'actualizado_por', 'aprobado_por', 'publicado_por',
+                )
+                .get(pk=lote.pk)
+            )
+            if lote.estado not in ('aprobado', 'publicado'):
+                return Response(
+                    {
+                        'error': 'Solo se puede reabrir un lote aprobado o publicado.',
+                        'codigo': 'ESTADO_INVALIDO',
+                    },
+                    status=status.HTTP_409_CONFLICT,
+                )
+
+            estado_anterior = lote.estado
+            ahora = timezone.now()
+            versiones_publicadas = list(
+                VersionLoteBoletin.objects.select_for_update().filter(
+                    lote=lote, publicada=True
+                )
+            )
+            for ver in versiones_publicadas:
+                ver.publicada = False
+                ver.suspendida_por = request.user
+                ver.suspendida_en = ahora
+                ver.motivo_reapertura = motivo
+                ver.save(update_fields=[
+                    'publicada',
+                    'suspendida_por',
+                    'suspendida_en',
+                    'motivo_reapertura',
+                ])
+
+            version_actual_obj = VersionLoteBoletin.objects.filter(
+                lote=lote, numero_version=lote.version_actual
+            ).first()
+
+            lote.estado = 'reabierto'
+            lote.actualizado_por = request.user
+            lote.save(update_fields=['estado', 'actualizado_por', 'actualizado_en'])
+
+            registrar_auditoria_lote(
+                lote,
+                'reabierto',
+                request.user,
+                version=version_actual_obj,
+                motivo=motivo,
+                detalle={
+                    'estado_anterior': estado_anterior,
+                    'versiones_suspendidas': [v.numero_version for v in versiones_publicadas],
+                },
+            )
+            checklist = recalcular_estado_lote(lote)
+
+        return Response(_construir_detalle_lote(lote, checklist), status=status.HTTP_200_OK)
+
+
+class LoteBoletinVersionesView(APIView):
+    permission_classes = [CanGestionBoletines]
+
+    def get(self, request, pk):
+        lote, err = _obtener_lote_con_permiso(request.user, pk)
+        if err:
+            return err
+
+        versiones = (
+            VersionLoteBoletin.objects.filter(lote=lote)
+            .select_related('aprobado_por', 'publicada_por', 'suspendida_por')
+            .order_by('-numero_version')
+        )
+        auditoria = (
+            AuditoriaLoteBoletin.objects.filter(lote=lote)
+            .select_related('usuario', 'version')
+            .order_by('-creado_en', '-id')
+        )
+
+        return Response({
+            'lote_id': lote.id,
+            'estado': lote.estado,
+            'version_actual': lote.version_actual,
+            'versiones': [serializar_version_lote_boletin(v) for v in versiones],
+            'auditoria': [serializar_auditoria_lote_boletin(a) for a in auditoria],
+        })
+
+
+class LoteBoletinRegistrarDescargaView(APIView):
+    permission_classes = [CanGestionBoletines]
+
+    def post(self, request, pk):
+        lote, err = _obtener_lote_con_permiso(request.user, pk)
+        if err:
+            return err
+
+        serializer = LoteBoletinRegistrarDescargaSerializer(data=request.data or {})
+        if not serializer.is_valid():
+            return _error_400(
+                'Datos de registro de descarga inválidos.',
+                aplanar_errores_serializer(serializer.errors),
+            )
+
+        data = serializer.validated_data
+        version_num = data.get('version')
+        if version_num is not None:
+            version_obj = VersionLoteBoletin.objects.filter(
+                lote=lote, numero_version=version_num
+            ).first()
+            if version_obj is None:
+                return _error_404('Versión de lote no encontrada.')
+        elif lote.version_actual > 0:
+            version_obj = VersionLoteBoletin.objects.filter(
+                lote=lote, numero_version=lote.version_actual
+            ).first()
+        else:
+            version_obj = None
+
+        origen = (data.get('origen') or 'panel_boletines').strip() or 'panel_boletines'
+        detalle = dict(data.get('detalle') or {})
+        detalle['origen'] = origen
+
+        evento = registrar_auditoria_lote(
+            lote,
+            'descarga_interna',
+            request.user,
+            version=version_obj,
+            detalle=detalle,
+        )
+        evento = AuditoriaLoteBoletin.objects.select_related('usuario', 'version').get(
+            pk=evento.pk
+        )
+        return Response(
+            serializar_auditoria_lote_boletin(evento),
+            status=status.HTTP_201_CREATED,
+        )

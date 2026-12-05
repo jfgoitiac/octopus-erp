@@ -14,6 +14,7 @@ from . import calificaciones
 from .boletines_serializers import serializar_configuracion_boletin
 from .models import (
     Asistencia,
+    AuditoriaLoteBoletin,
     ConfiguracionBoletin,
     ExcepcionNoEvaluado,
     Lapso,
@@ -21,6 +22,7 @@ from .models import (
     Materia,
     ObservacionBoletin,
     OrdenMateriaBoletin,
+    VersionLoteBoletin,
 )
 
 
@@ -739,3 +741,23 @@ def construir_datos_pdf_lote(lote: LoteBoletin) -> dict:
         'checklist': checklist,
         'estudiantes': estudiantes_payload,
     }
+
+
+def registrar_auditoria_lote(
+    lote: LoteBoletin,
+    accion: str,
+    usuario,
+    *,
+    version: VersionLoteBoletin | None = None,
+    motivo: str = '',
+    detalle: dict | None = None,
+) -> AuditoriaLoteBoletin:
+    """Registra un evento inmutable en ``AuditoriaLoteBoletin``."""
+    return AuditoriaLoteBoletin.objects.create(
+        lote=lote,
+        version=version,
+        accion=accion,
+        usuario=usuario,
+        motivo=motivo or '',
+        detalle=detalle or {},
+    )
