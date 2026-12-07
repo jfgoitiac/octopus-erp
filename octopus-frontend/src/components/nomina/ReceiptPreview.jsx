@@ -21,15 +21,19 @@ const LogoPlaceholder = ({ label }) => (
 );
 
 const INST_FALLBACK = {
-  nombre:          'U.E. COLEGIO LOS HIJOS DE MARÍA AUXILIADORA',
-  direccion:       'Calle el Samán, detrás de la Guardia Nacional en el Municipio Cacique Manaure, Yaracal, Estado Falcon.',
-  municipioEstado: 'YARACAL ESTADO FALCÓN',
-  telefono:        '0259 938 1347  ·  0426 563 1569',
-  rif:             'RIF-J-085222910',
+  nombre:          'Institución Educativa',
+  direccion:       '',
+  municipioEstado: '',
+  telefono:        '',
+  rif:             '',
 };
 
 const ReceiptPreview = ({ info, institucion = {}, asignaciones, retenciones, alimentario, calcs }) => {
-  const inst = { ...INST_FALLBACK, ...institucion };
+  const inst = {
+    ...INST_FALLBACK,
+    ...institucion,
+    nombre: (institucion?.nombre || '').trim() || INST_FALLBACK.nombre,
+  };
   return (
   <div style={{
     width: '100%', minHeight: '802px',
@@ -60,9 +64,9 @@ const ReceiptPreview = ({ info, institucion = {}, asignaciones, retenciones, ali
               <span style={{ fontSize: '7.5px', color: '#000000' }}>MINISTERIO DEL PODER POPULAR PARA LA EDUCACIÓN</span>
               <span style={{ fontSize: '7.5px', color: '#003366', fontWeight: '700' }}>{inst.nombre}</span>
               {info.afiliacionNombre && <span style={{ fontSize: '7px', color: '#000000' }}>AFILIADO A {info.afiliacionNombre}</span>}
-              <span style={{ fontSize: '7px',   color: '#000000' }}>{inst.municipioEstado}</span>
-              <span style={{ fontSize: '7px',   color: '#000000' }}>TELÉFONOS {inst.telefono}</span>
-              <span style={{ fontSize: '7px',   color: '#000000' }}>{inst.rif}</span>
+              {inst.municipioEstado && <span style={{ fontSize: '7px', color: '#000000' }}>{inst.municipioEstado}</span>}
+              {inst.telefono && <span style={{ fontSize: '7px', color: '#000000' }}>TELÉFONOS {inst.telefono}</span>}
+              {inst.rif && <span style={{ fontSize: '7px', color: '#000000' }}>{inst.rif}</span>}
             </div>
           </td>
         </tr>
@@ -245,8 +249,9 @@ const ReceiptPreview = ({ info, institucion = {}, asignaciones, retenciones, ali
       borderTop: `1.5px solid ${NAVY}`,
       paddingTop: '10px',
     }}>
-      {inst.direccion}<br />
-      Teléfonos de Contacto: {inst.telefono}
+      {inst.direccion}
+      {inst.direccion && inst.telefono ? <br /> : null}
+      {inst.telefono ? `Teléfonos de Contacto: ${inst.telefono}` : null}
     </div>
     )}
 

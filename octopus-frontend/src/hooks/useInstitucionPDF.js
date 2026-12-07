@@ -20,28 +20,54 @@ import { combinarDireccion } from '../utils/institucionDocumento';
  *   piePaginaPersonalizado  — base64 del banner que reemplaza el pie de página
  *   loading                 — true mientras se resuelve configuración o recursos gráficos
  */
-export function useInstitucionPDF() {
-    const { config, loading: configLoading } = useConfiguracion();
-    const [logos, setLogos] = useState({
-        logoColegio: null,
-        encabezadoPersonalizado: null,
-        piePaginaPersonalizado: null,
+export function useInstitucionPDF(sedeId = null) {
+    const { config, loading: configLoading } = useConfiguracion(sedeId);
+    const [logosState, setLogosState] = useState({
+        sedeKey: null,
+        data: {
+            logoColegio: null,
+            encabezadoPersonalizado: null,
+            piePaginaPersonalizado: null,
+        },
     });
-    const [logosLoading, setLogosLoading] = useState(true);
+    const sedeKey = sedeId ? String(sedeId) : 'default';
 
     useEffect(() => {
         let activo = true;
-        getLogosInstitucionales()
+        getLogosInstitucionales(sedeId)
             .then((data) => {
-                if (activo && data) setLogos(data);
+                if (activo) {
+                    setLogosState({
+                        sedeKey,
+                        data: data || {
+                            logoColegio: null,
+                            encabezadoPersonalizado: null,
+                            piePaginaPersonalizado: null,
+                        },
+                    });
+                }
             })
-            .finally(() => {
-                if (activo) setLogosLoading(false);
+            .catch(() => {
+                if (activo) {
+                    setLogosState({
+                        sedeKey,
+                        data: {
+                            logoColegio: null,
+                            encabezadoPersonalizado: null,
+                            piePaginaPersonalizado: null,
+                        },
+                    });
+                }
             });
         return () => {
             activo = false;
         };
-    }, []);
+    }, [sedeId, sedeKey]);
+
+    const logosLoading = logosState.sedeKey !== sedeKey;
+    const logos = logosState.sedeKey === sedeKey
+        ? logosState.data
+        : { logoColegio: null, encabezadoPersonalizado: null, piePaginaPersonalizado: null };
 
     return useMemo(() => {
         const direccionBase = config?.direccion_colegio?.trim() || config?.direccion?.trim() || '';

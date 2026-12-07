@@ -96,7 +96,7 @@ const SkeletonBoletin = () => (
 
 const Boletin = () => {
   const contexto = useContextoAcademico();
-  const institucion = useInstitucionPDF();
+  const institucion = useInstitucionPDF(contexto.sedeId);
   const institucionCargando = Boolean(institucion?.loading);
   const {
     busqueda, alumnos, busquedaLoading, alumnoSeleccionado,
