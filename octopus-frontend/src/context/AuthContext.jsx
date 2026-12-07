@@ -113,10 +113,20 @@ export const AuthProvider = ({ children }) => {
             );
             if (!confirmar) return false;
         }
-        purgarDatosAsistenciaLocal();
-        await purgarDatosUsuarioOffline(user?.username);
-        tokenStore.clear();
-        setUser(null);
+        try {
+            // El backend invalida el refresh token y elimina su cookie HttpOnly.
+            // Esta llamada debe ocurrir antes de limpiar el access token local,
+            // porque el endpoint de logout también exige autenticación.
+            await axiosInstance.post('token/logout/');
+        } catch {
+            // Aunque la API no responda, el dispositivo debe quedar sin acceso
+            // local. El usuario podrá volver a autenticarse explícitamente.
+        } finally {
+            purgarDatosAsistenciaLocal();
+            await purgarDatosUsuarioOffline(user?.username);
+            tokenStore.clear();
+            setUser(null);
+        }
         return true;
     };
 
