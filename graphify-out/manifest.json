@@ -255,13 +255,13 @@
     "semantic_hash": ""
   },
   "octopus-api/cobranza/serializers.py": {
-    "mtime": 1796663114.32988,
-    "ast_hash": "a08d6b626fd3a8596aa94010561a1558",
+    "mtime": 1796665041.5187483,
+    "ast_hash": "7518e3bd7056b5ff13ca8fdcc80597f4",
     "semantic_hash": ""
   },
   "octopus-api/cobranza/services.py": {
-    "mtime": 1796663114.333126,
-    "ast_hash": "d6bced0ecbbf4c0a35bb9aeb5198e987",
+    "mtime": 1796665041.6674075,
+    "ast_hash": "772be171d7905d4f42da757d1d82a4a4",
     "semantic_hash": ""
   },
   "octopus-api/cobranza/signals.py": {
@@ -525,8 +525,8 @@
     "semantic_hash": ""
   },
   "octopus-api/notificaciones/services.py": {
-    "mtime": 1796663116.0325975,
-    "ast_hash": "94820fcdfc55d5bcb6fae93760807568",
+    "mtime": 1796665054.8757954,
+    "ast_hash": "8bfa3bfc2422af74cedc6d49faa5e1a2",
     "semantic_hash": ""
   },
   "octopus-api/notificaciones/tasks.py": {
@@ -620,8 +620,8 @@
     "semantic_hash": ""
   },
   "octopus-api/portal/views.py": {
-    "mtime": 1796663116.1520808,
-    "ast_hash": "9e41ca075b5aab49a47c17a49d9f4a00",
+    "mtime": 1796665055.2133803,
+    "ast_hash": "07cc48cc457c07b9e72bad80cb5e0244",
     "semantic_hash": ""
   },
   "octopus-api/rrhh/__init__.py": {
@@ -765,8 +765,8 @@
     "semantic_hash": "d41d8cd98f00b204e9800998ecf8427e"
   },
   "octopus-api/secretaria/models.py": {
-    "mtime": 1796663116.2862988,
-    "ast_hash": "b12db85345c98723973122741032f763",
+    "mtime": 1796665020.6736276,
+    "ast_hash": "2b20917ebb2e831ee6525585ce4b5f30",
     "semantic_hash": ""
   },
   "octopus-api/secretaria/seed_primer_ano.py": {
@@ -780,8 +780,8 @@
     "semantic_hash": ""
   },
   "octopus-api/secretaria/serializers.py": {
-    "mtime": 1796663116.2980826,
-    "ast_hash": "20503137bf0f3b5475812af1394ba5c5",
+    "mtime": 1796665021.3560658,
+    "ast_hash": "c6a4c1eadc69635f4588481812b87585",
     "semantic_hash": ""
   },
   "octopus-api/secretaria/tests.py": {
@@ -795,8 +795,8 @@
     "semantic_hash": ""
   },
   "octopus-api/secretaria/views.py": {
-    "mtime": 1796663116.316917,
-    "ast_hash": "99bc03b609afea66b2327f5a43c1763c",
+    "mtime": 1796665041.2211423,
+    "ast_hash": "2aeaa9510ec198978cbc78af0cf0566d",
     "semantic_hash": ""
   },
   "octopus-api/seed_docentes.py": {
@@ -1600,8 +1600,8 @@
     "semantic_hash": ""
   },
   "octopus-frontend/src/components/nomina/ReceiptPreview.jsx": {
-    "mtime": 1796663117.5484874,
-    "ast_hash": "520bfdba09e4b6e74c5b7022b6e065b3",
+    "mtime": 1796665000.845498,
+    "ast_hash": "08aeb13107864f316a2e6ba75b7e87e0",
     "semantic_hash": ""
   },
   "octopus-frontend/src/components/nomina/ReciboModal.jsx": {
@@ -1755,8 +1755,8 @@
     "semantic_hash": ""
   },
   "octopus-frontend/src/hooks/useConfiguracion.js": {
-    "mtime": 1796663117.7450786,
-    "ast_hash": "406900157631956bd9147c2dae43e8de",
+    "mtime": 1796664983.9323611,
+    "ast_hash": "d281f188544474e7f1a80e4ed51dbd75",
     "semantic_hash": ""
   },
   "octopus-frontend/src/hooks/useConfiguracionNotificaciones.js": {
@@ -1795,8 +1795,8 @@
     "semantic_hash": ""
   },
   "octopus-frontend/src/hooks/useInstitucionPDF.js": {
-    "mtime": 1796663607.9677835,
-    "ast_hash": "a8ab7ce72e2d1244563afba0fdcc65e9",
+    "mtime": 1796664984.040295,
+    "ast_hash": "f53d96472a84f4d93e076526597a61bc",
     "semantic_hash": ""
   },
   "octopus-frontend/src/hooks/useLapsos.js": {
@@ -1910,8 +1910,8 @@
     "semantic_hash": ""
   },
   "octopus-frontend/src/pages/Boletin.jsx": {
-    "mtime": 1796663728.038537,
-    "ast_hash": "db27579d2db1e60e1ceafe9b658fdf05",
+    "mtime": 1796664984.1228771,
+    "ast_hash": "6921b37691d86bd297586ae7ca0123fc",
     "semantic_hash": ""
   },
   "octopus-frontend/src/pages/Cobranza.jsx": {
@@ -2120,8 +2120,8 @@
     "semantic_hash": ""
   },
   "octopus-frontend/src/utils/nominaPDF.js": {
-    "mtime": 1796663118.154023,
-    "ast_hash": "568a15fecf0ec3f4bb47757e1f85b390",
+    "mtime": 1796665000.5728815,
+    "ast_hash": "e7ea09431bf58ba39effd36caefa80cf",
     "semantic_hash": ""
   },
   "octopus-frontend/src/utils/notas.utils.js": {
@@ -2541,8 +2541,8 @@
     "semantic_hash": ""
   },
   "NOTAS_TECNICAS.md": {
-    "mtime": 1796664366.916816,
-    "ast_hash": "18562bcba6b820ec012cd21dca2517bb",
+    "mtime": 1796665078.6209946,
+    "ast_hash": "6ecdc7874f33a0ffa39badf2272b70e0",
     "semantic_hash": ""
   },
   "PRD_EXPANSION.md": {
@@ -2826,8 +2826,8 @@
     "semantic_hash": ""
   },
   "octopus-api/cobranza/solvencia.py": {
-    "mtime": 1796663114.333126,
-    "ast_hash": "edc5e846e206a8e6ba5c3f6650226ad2",
+    "mtime": 1796665041.8195987,
+    "ast_hash": "dcdd61163ecb26f59648e0bd8dcc5175",
     "semantic_hash": ""
   },
   "octopus-api/comunicacion/__init__.py": {
@@ -3201,8 +3201,8 @@
     "semantic_hash": ""
   },
   "octopus-frontend/src/utils/logosInstitucionales.js": {
-    "mtime": 1796663608.086357,
-    "ast_hash": "7cdf939cc92eace3f6723c0c4338bf75",
+    "mtime": 1796664983.8188653,
+    "ast_hash": "ae09a680b4105522e1a6562b048dea44",
     "semantic_hash": ""
   },
   "docs/PLAN_EXPANSION_V2.md": {
@@ -4670,8 +4670,8 @@
     "semantic_hash": ""
   },
   "octopus-api/common/periodo.py": {
-    "mtime": 1796663114.4344006,
-    "ast_hash": "01122bd80cc1c349e9d385b61c1d4f9a",
+    "mtime": 1796665020.505293,
+    "ast_hash": "e2f28268f29cef84aa9b514f5b36fea5",
     "semantic_hash": ""
   },
   "octopus-api/constancias/__init__.py": {
@@ -4725,8 +4725,8 @@
     "semantic_hash": ""
   },
   "octopus-api/constancias/resolvers.py": {
-    "mtime": 1796663114.5809948,
-    "ast_hash": "d0f31a01b92e07de281c31c75a2c48bd",
+    "mtime": 1796665054.5595589,
+    "ast_hash": "526f45a629f193e0f061ce7dd2465e97",
     "semantic_hash": ""
   },
   "octopus-api/constancias/serializers.py": {
@@ -6010,8 +6010,8 @@
     "semantic_hash": ""
   },
   "octopus-api/portal/app_instalable.py": {
-    "mtime": 1796663116.098498,
-    "ast_hash": "36289c9bf085826b321d297514b5e297",
+    "mtime": 1796665055.0422018,
+    "ast_hash": "5b30862389d359faed35717692dc7332",
     "semantic_hash": ""
   },
   "octopus-frontend/public/push-sw.js": {
@@ -6380,8 +6380,8 @@
     "semantic_hash": ""
   },
   "octopus-api/cobranza/conciliacion_semiauto.py": {
-    "mtime": 1796663114.129252,
-    "ast_hash": "64fb314f7746353b326841be6388dcb1",
+    "mtime": 1796665041.3702855,
+    "ast_hash": "ab426a51185006d018cedda96b176843",
     "semantic_hash": ""
   },
   "octopus-api/cobranza/conversacion.py": {
@@ -8646,8 +8646,8 @@
     "semantic_hash": ""
   },
   "octopus-api/consejo_evaluacion/closing.py": {
-    "mtime": 1796663114.4967234,
-    "ast_hash": "096bcac85b06b5fa8476e9819d88200e",
+    "mtime": 1796665054.2320406,
+    "ast_hash": "d5edff95b883a4ce1352c56ff6c22a34",
     "semantic_hash": ""
   },
   "octopus-api/consejo_evaluacion/collaboration.py": {
@@ -8866,8 +8866,8 @@
     "semantic_hash": ""
   },
   "octopus-api/academico/boletines_services.py": {
-    "mtime": 1796663113.6711118,
-    "ast_hash": "77357024418a3feb72d7b76cb9cbf03d",
+    "mtime": 1796665020.2303355,
+    "ast_hash": "35b7d56c8d9b09ab89f3208d52aea410",
     "semantic_hash": ""
   },
   "octopus-api/academico/boletines_views.py": {
@@ -8916,8 +8916,8 @@
     "semantic_hash": ""
   },
   "octopus-api/academico/test_boletin_institucional.py": {
-    "mtime": 1796664584.6637492,
-    "ast_hash": "2be3a6a84c5140e4fefce46c0d4e978f",
+    "mtime": 1796665078.4759,
+    "ast_hash": "811b1efd245bc974f7bc86e99f6f3911",
     "semantic_hash": ""
   },
   "octopus-api/academico/test_boletines_config.py": {
@@ -9031,13 +9031,13 @@
     "semantic_hash": ""
   },
   "octopus-api/secretaria/services/__init__.py": {
-    "mtime": 1796663523.3298628,
-    "ast_hash": "0e409fa08334fcda6ba7e9cadb60d8af",
+    "mtime": 1796664957.0579543,
+    "ast_hash": "e454c5dabf8ab152b56ec1afa7a6ebe8",
     "semantic_hash": ""
   },
   "octopus-api/secretaria/services/configuracion_institucional.py": {
-    "mtime": 1796663523.2537265,
-    "ast_hash": "56750609d6d650ef19a79dc74a073b32",
+    "mtime": 1796664956.8559146,
+    "ast_hash": "2a7e0d893fa33c4d7fc0335d6246ee03",
     "semantic_hash": ""
   },
   "octopus-frontend/e2e/boletin-encabezado-institucional.spec.js": {
@@ -9378,11 +9378,6 @@
   "docs/contratos/CONTRATO_BOLETINES_MEDIA_GENERAL.md": {
     "mtime": 1796663109.2054837,
     "ast_hash": "58f8bc0e5bf7d7dffd8929a5923301a4",
-    "semantic_hash": ""
-  },
-  "octopus-frontend/boletin_ram\u00edrez_1er_lapso.pdf": {
-    "mtime": 1796663959.2337804,
-    "ast_hash": "a2a4740c0304a5d63880c69a95d9bc28",
     "semantic_hash": ""
   }
 }
