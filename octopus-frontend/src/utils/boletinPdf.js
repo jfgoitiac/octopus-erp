@@ -1179,7 +1179,7 @@ export function generarLoteBoletinesPDF(
     if (!usoPieImagen) {
       const footerTexto = piePagina
         ? `${piePagina} — Emitido el ${fechaGenerado}`
-        : `Emitido el ${fechaGenerado} — Octopus ERP`;
+        : `Emitido el ${fechaGenerado}`;
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(6.8);
       doc.setTextColor(135, 145, 155);

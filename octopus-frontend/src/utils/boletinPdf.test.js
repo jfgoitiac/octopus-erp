@@ -493,6 +493,7 @@ describe('generarLoteBoletinesPDF — footer personalizado y etiqueta Observacio
       const pageStream = (doc.internal.pages[1] || []).join('\n');
       expect(pageStream).toContain('(OBSERVACIONES) Tj');
       expect(pageStream).not.toMatch(/PROFESOR GU/i);
+      expect(pageStream).not.toMatch(/Octopus ERP/i);
 
       // El pie personalizado (15mm alto -> pieTopY = 274.5mm) debe quedar claramente por debajo del bloque de firmas
       const pieCall = addImageSpy.mock.calls[1];
