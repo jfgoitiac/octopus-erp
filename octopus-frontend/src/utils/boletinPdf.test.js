@@ -441,3 +441,68 @@ describe('generarBoletinPDF — encabezados y pies institucionales', () => {
     }
   });
 });
+
+describe('generarLoteBoletinesPDF — footer personalizado y etiqueta Observaciones', () => {
+  it('separa firmas del pie personalizado sin solapamiento y titula solo OBSERVACIONES', () => {
+    const addImageSpy = vi.spyOn(jsPDF.API, 'addImage');
+    const getPropsSpy = vi.spyOn(jsPDF.API, 'getImageProperties').mockImplementation((uri) => {
+      if (uri === PNG_VALIDO_1X1) {
+        return { width: 2200, height: 220, fileType: 'PNG' };
+      }
+      return { width: 2200, height: 410, fileType: 'PNG' };
+    });
+
+    try {
+      const doc = generarLoteBoletinesPDF(
+        {
+          lote: { grado_nombre: '1er Año', periodo_nombre: '2026-2027', lapso_nombre: '1er Lapso' },
+          colegio: { nombre: 'U.E. Colegio Ejemplo', rif: 'J-12345678-9' },
+          configuracion: {
+            titulo_encabezado: 'BOLETÍN INFORMATIVO DE RENDIMIENTO ACADÉMICO',
+            subtitulo_encabezado: 'Educación Media General',
+            firmante: { nombres: 'María', apellidos: 'Pérez', cargo: 'Director(a)', cedula: 'V-12.345.678' },
+            indicadores: { mostrar_observaciones: true },
+          },
+          lapsos: [{ numero: 1, futuro: false }, { numero: 2, futuro: true }, { numero: 3, futuro: true }],
+          resumen_seccion: { promedio_seccion: 16.42 },
+          estudiantes: [
+            {
+              nombre_completo: 'Aldama Blanco, María Gabriela',
+              cedula: '37778867',
+              promedio_estudiante: 17.88,
+              posicion: 2,
+              asistencia: { inasistencias: 1 },
+              observacion: 'Excelente rendimiento académico.',
+              materias: [{ nombre: 'Castellano', lapso_1: '18', definitiva: '18' }],
+            },
+          ],
+        },
+        {
+          descargar: false,
+          institucion: {
+            nombre: 'U.E. Colegio Ejemplo',
+            encabezadoPersonalizado: PNG_VALIDO_1X1,
+            piePaginaPersonalizado: PNG_VALIDO_1X1,
+          },
+        },
+      );
+
+      expect(doc.getNumberOfPages()).toBe(1);
+      expect(addImageSpy).toHaveBeenCalledTimes(2);
+
+      const pageStream = (doc.internal.pages[1] || []).join('\n');
+      expect(pageStream).toContain('(OBSERVACIONES) Tj');
+      expect(pageStream).not.toMatch(/PROFESOR GU/i);
+
+      // El pie personalizado (15mm alto -> pieTopY = 274.5mm) debe quedar claramente por debajo del bloque de firmas
+      const pieCall = addImageSpy.mock.calls[1];
+      const pieTopY = pieCall[3];
+      const pieHeight = pieCall[5];
+      expect(pieHeight).toBeCloseTo(15, 1);
+      expect(pieTopY).toBeGreaterThanOrEqual(274);
+    } finally {
+      addImageSpy.mockRestore();
+      getPropsSpy.mockRestore();
+    }
+  });
+});

@@ -385,11 +385,11 @@ export function VistaPreviaBoletin({
               ))}
             </div>
 
-            {/* Observaciones del profesor guía */}
+            {/* Observaciones */}
             {indicadores.mostrar_observaciones !== false && (
               <div className="rounded-xl p-4 bg-white border border-slate-200">
                 <p className="text-[11px] uppercase tracking-wider font-bold mb-1.5" style={{ color: 'var(--pb)' }}>
-                  Observaciones del profesor guía
+                  Observaciones
                 </p>
                 <p className="text-sm whitespace-pre-line text-slate-700">
                   {(estudiante.observacion || '').trim() || 'Sin observaciones registradas.'}
@@ -419,13 +419,6 @@ export function VistaPreviaBoletin({
                 </div>
               </div>
             </div>
-
-            {/* Pie textual con fecha de emisión */}
-            <p className="text-center text-xs text-slate-400">
-              {piePagina
-                ? `${piePagina} — Emitido el ${fechaGenerado}`
-                : `Emitido el ${fechaGenerado} — Octopus ERP`}
-            </p>
           </div>
 
           {/* Pie de página institucional configurable */}
@@ -434,6 +427,15 @@ export function VistaPreviaBoletin({
             colegio={colegio}
             cargando={Boolean(institucion?.loading)}
           />
+
+          {/* Fecha de emisión al pie del documento */}
+          <div className="px-4 pb-3 pt-1 bg-white">
+            <p className="text-center text-[11px] text-slate-400">
+              {piePagina && !institucion?.piePaginaPersonalizado
+                ? `${piePagina} — Emitido el ${fechaGenerado}`
+                : `Emitido el ${fechaGenerado}`}
+            </p>
+          </div>
         </div>
       </div>
     </div>

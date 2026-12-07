@@ -701,14 +701,22 @@ export function generarLoteBoletinesPDF(
   const piePagina = (configuracion.pie_pagina || '').trim();
 
   const bannerMediaInfo = inst.encabezadoPersonalizado
-    ? _medirImagenProporcional(doc, inst.encabezadoPersonalizado, contentW, 24)
+    ? _medirImagenProporcional(doc, inst.encabezadoPersonalizado, contentW, 28)
     : null;
   const logoMediaInfo = !bannerMediaInfo && inst.logoColegio
     ? _medirImagenProporcional(doc, inst.logoColegio, 16, 16)
     : null;
   const pieMediaInfo = inst.piePaginaPersonalizado
-    ? _medirImagenProporcional(doc, inst.piePaginaPersonalizado, contentW, 10)
+    ? _medirImagenProporcional(doc, inst.piePaginaPersonalizado, contentW, 15)
     : null;
+
+  const footerDateY = pageH - 4;
+  const pieBottomY = pageH - 7.5;
+  const pieTopY = pieMediaInfo ? pieBottomY - pieMediaInfo.drawH : pageH - 11;
+  // Garantizar al menos 7 mm libres entre el texto bajo la línea de firma y el borde superior del pie
+  const sigLineY = Math.min(pageH - 25, pieTopY - 14.8);
+  const sigTopY = sigLineY - 10;
+  const tableBottomMargin = Math.max(42, Math.ceil(pageH - sigTopY + 8));
 
   const fechaGenerado = format(new Date(), "dd 'de' MMMM yyyy", { locale: es });
 
@@ -975,7 +983,7 @@ export function generarLoteBoletinesPDF(
           data.cell.styles.textColor = [148, 163, 184];
         }
       },
-      margin: { left: marginX, right: marginX, bottom: 42 },
+      margin: { left: marginX, right: marginX, bottom: tableBottomMargin },
     });
 
     const tablaBottomY = doc.lastAutoTable?.finalY || tablaTopY;
@@ -1034,8 +1042,6 @@ export function generarLoteBoletinesPDF(
     const cardW = (contentW - cardGap * (totalCards - 1)) / totalCards;
     const kpiH = 15.5;
 
-    const sigTopY = pageH - 36;
-
     if (cursorY + kpiH <= sigTopY - 3) {
       tarjetas.forEach((tarjeta, tIdx) => {
         const x = marginX + tIdx * (cardW + cardGap);
@@ -1063,7 +1069,7 @@ export function generarLoteBoletinesPDF(
       cursorY += kpiH + densidad.gap;
     }
 
-    // ── 5. Observaciones del profesor guía (con truncamiento seguro) ──
+    // ── 5. Observaciones (con truncamiento seguro) ──
     if (indicadores.mostrar_observaciones !== false) {
       const espacioDisponible = sigTopY - 3 - cursorY;
       if (espacioDisponible >= 14) {
@@ -1087,7 +1093,7 @@ export function generarLoteBoletinesPDF(
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(7.5);
         doc.setTextColor(0, 51, 102);
-        doc.text('OBSERVACIONES DEL PROFESOR GUÍA', marginX + 4, cursorY + 5);
+        doc.text('OBSERVACIONES', marginX + 4, cursorY + 5);
 
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(densidad.obsFontSize);
@@ -1099,7 +1105,6 @@ export function generarLoteBoletinesPDF(
     }
 
     // ── 6. Bloque de firmas y sello físico ──
-    const sigLineY = pageH - 25;
     doc.setDrawColor(100, 110, 120);
     doc.setLineWidth(0.3);
 
@@ -1152,7 +1157,7 @@ export function generarLoteBoletinesPDF(
     if (pieMediaInfo && inst.piePaginaPersonalizado) {
       try {
         const pieX = marginX + (contentW - pieMediaInfo.drawW) / 2;
-        const pieY = pageH - 6.5 - pieMediaInfo.drawH;
+        const pieY = pieTopY;
         doc.addImage(
           inst.piePaginaPersonalizado,
           pieMediaInfo.format,
@@ -1164,7 +1169,7 @@ export function generarLoteBoletinesPDF(
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(6.4);
         doc.setTextColor(148, 163, 184);
-        doc.text(`Emitido el ${fechaGenerado}`, pageW / 2, pageH - 3.5, { align: 'center' });
+        doc.text(`Emitido el ${fechaGenerado}`, pageW / 2, footerDateY, { align: 'center' });
         usoPieImagen = true;
       } catch {
         usoPieImagen = false;
