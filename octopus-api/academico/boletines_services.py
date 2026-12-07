@@ -461,37 +461,14 @@ def recalcular_estado_lote(lote: LoteBoletin, *, devolver_cache: bool = False):
 
 
 def _resolver_datos_colegio(lote: LoteBoletin) -> dict:
+    from secretaria.services.configuracion_institucional import construir_datos_colegio
+
     sede = lote.sede if lote.sede_id else None
-    config_sistema = None
-    if sede is not None and sede.configuracion_id:
-        config_sistema = sede.configuracion
-    if config_sistema is None:
-        config_sistema = ConfiguracionSistema.objects.first()
-
-    if config_sistema is not None:
-        return {
-            'nombre_colegio': config_sistema.nombre_colegio or (sede.nombre if sede else ''),
-            'rif': config_sistema.rif or (sede.rif if sede else ''),
-            'direccion': config_sistema.direccion_colegio or (sede.direccion if sede else ''),
-            'telefono': config_sistema.telefono_colegio or (sede.telefono if sede else ''),
-            'correo': config_sistema.correo_colegio or (sede.correo if sede else ''),
-            'municipio': config_sistema.municipio or (sede.municipio if sede else ''),
-            'estado': config_sistema.estado_colegio or (sede.estado if sede else ''),
-            'periodo_escolar': lote.periodo.nombre,
-            'sede_nombre': sede.nombre if sede else '',
-        }
-
-    return {
-        'nombre_colegio': sede.nombre if sede else '',
-        'rif': sede.rif if sede else '',
-        'direccion': sede.direccion if sede else '',
-        'telefono': sede.telefono if sede else '',
-        'correo': sede.correo if sede else '',
-        'municipio': sede.municipio if sede else '',
-        'estado': sede.estado if sede else '',
-        'periodo_escolar': lote.periodo.nombre,
-        'sede_nombre': sede.nombre if sede else '',
-    }
+    return construir_datos_colegio(
+        sede=sede,
+        periodo=lote.periodo,
+        periodo_escolar=lote.periodo.nombre,
+    )
 
 
 def _resolver_lapsos_periodo(lote: LoteBoletin):

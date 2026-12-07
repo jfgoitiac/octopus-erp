@@ -206,3 +206,18 @@ class BoletinInstitucionalBackendTests(APITestCase):
         self.assertEqual(colegio['correo'], 'sur@colegio.edu.ve')
         self.assertNotIn('Norte', colegio['nombre_colegio'])
         self.assertNotEqual(colegio['rif'], config_a.rif)
+
+    def test_endpoint_configuracion_soporta_sede_sin_fugas_cruzadas(self):
+        config_a = _crear_config_sistema('Colegio Sede A', rif='J-60000001-1', direccion='Av. A')
+        sede_a = Sede.objects.create(nombre='Sede A', activa=True, configuracion=config_a)
+        sede_b = Sede.objects.create(nombre='Sede B', activa=True, configuracion=None)
+        PermisoSede.objects.create(user=self.user, sede=sede_a, rol='director', activo=True)
+        PermisoSede.objects.create(user=self.user, sede=sede_b, rol='director', activo=True)
+
+        resp_a = self.client.get('/api/secretaria/configuracion/', {'sede': sede_a.id})
+        self.assertEqual(resp_a.status_code, 200, resp_a.content)
+        self.assertEqual(resp_a.data['nombre_colegio'], 'Colegio Sede A')
+
+        resp_b = self.client.get('/api/secretaria/configuracion/', {'sede': sede_b.id})
+        self.assertEqual(resp_b.status_code, 200, resp_b.content)
+        self.assertEqual(resp_b.data, {})

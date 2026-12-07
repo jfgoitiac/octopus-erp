@@ -68,6 +68,34 @@ def resolver_configuracion_institucional(*, sede=None, alumno=None, periodo=None
     return None, None
 
 
+def obtener_configuracion_sistema(*, sede=None, alumno=None, periodo=None, permitir_fallback_global=False):
+    """
+    Devuelve la instancia `ConfiguracionSistema` aplicable al contexto dado.
+
+    - Por defecto (`permitir_fallback_global=False`) nunca mezcla configuraciones
+      entre sedes (modo seguro para datos institucionales y documentos).
+    - Con `permitir_fallback_global=True` (para parámetros operativos globales
+      como período activo o día límite de pago), si no hay configuración vinculada
+      a la sede intenta usar una configuración global sin sede asociada y, solo si
+      no se pasó contexto de sede, el primer registro existente.
+    """
+    config, sede_efectiva = resolver_configuracion_institucional(
+        sede=sede,
+        alumno=alumno,
+        periodo=periodo,
+    )
+    if config is not None or not permitir_fallback_global:
+        return config
+
+    global_sin_sede = ConfiguracionSistema.objects.filter(sede__isnull=True).order_by('id').first()
+    if global_sin_sede is not None:
+        return global_sin_sede
+
+    if sede_efectiva is None:
+        return ConfiguracionSistema.objects.order_by('id').first()
+    return None
+
+
 def construir_datos_colegio(*, sede=None, alumno=None, periodo=None, periodo_escolar=''):
     """
     Construye el diccionario normalizado de datos institucionales del colegio

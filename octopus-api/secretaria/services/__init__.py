@@ -7,6 +7,7 @@ from secretaria.models import Alumno
 from usuarios.models import LogAuditoria
 from .configuracion_institucional import (
     construir_datos_colegio,
+    obtener_configuracion_sistema,
     resolver_configuracion_institucional,
 )
 
@@ -85,8 +86,7 @@ def dia_limite_pago_global():
     Fuente de verdad para alumnos nuevos; al cambiarlo en Configuración se
     propaga a los alumnos existentes (ConfiguracionSistemaView).
     """
-    from secretaria.models import ConfiguracionSistema
-    config = ConfiguracionSistema.objects.first()
+    config = obtener_configuracion_sistema(permitir_fallback_global=True)
     return config.dia_limite_pago if config and config.dia_limite_pago else 5
 
 
@@ -94,6 +94,7 @@ __all__ = [
     'NotificadorService',
     'generate_temporary_cedula_escolar',
     'dia_limite_pago_global',
+    'obtener_configuracion_sistema',
     'resolver_configuracion_institucional',
     'construir_datos_colegio',
 ]
