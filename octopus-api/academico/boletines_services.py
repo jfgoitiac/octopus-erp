@@ -112,9 +112,13 @@ def obtener_materias_visibles_boletin(periodo, grado):
 def obtener_alumnos_seccion(periodo, grado):
     """Retorna ``Alumno`` activos de la sección/sede ordenados por apellido y nombre.
 
-    Prioriza ``Inscripcion`` del período; si no existen inscripciones registradas
-    para la sección, aplica fallback a ``grado_seccion__iexact=grado.nombre``
-    compatibilizando instalaciones single-sede y multi-sede.
+    - En períodos activos o planificados combina (unión) los alumnos activos con
+      ``Inscripcion`` en el período/grado y los alumnos activos asignados
+      directamente a ``grado_seccion__iexact=grado.nombre`` en la misma sede.
+      Esto evita omitir estudiantes cargados/asignados al grado sin registro
+      formal de inscripción en el período actual.
+    - En períodos cerrados (históricos) prioriza ``Inscripcion`` cuando exista
+      para no mezclar promociones posteriores, con fallback a ``grado_seccion``.
     """
     from secretaria.models import Alumno, Inscripcion
 
@@ -124,6 +128,7 @@ def obtener_alumnos_seccion(periodo, grado):
         if es_multisede
         else (Q(sede_id=periodo.sede_id) | Q(sede__isnull=True))
     )
+    nombre_grado = (grado.nombre or '').strip()
 
     insc_ids = list(
         Inscripcion.objects.filter(
@@ -131,7 +136,7 @@ def obtener_alumnos_seccion(periodo, grado):
             | (
                 Q(grado__isnull=True)
                 & (Q(periodo=periodo) | Q(periodo__isnull=True, periodo_escolar=periodo.nombre))
-                & Q(grado_seccion__iexact=grado.nombre)
+                & Q(grado_seccion__iexact=nombre_grado)
                 & q_sede
             )
         )
@@ -139,16 +144,28 @@ def obtener_alumnos_seccion(periodo, grado):
         .distinct()
     )
 
-    if insc_ids:
+    if getattr(periodo, 'estado', None) == 'cerrado':
+        if insc_ids:
+            return (
+                Alumno.objects.filter(activo=True, id__in=insc_ids)
+                .filter(q_sede)
+                .order_by('apellido', 'nombre', 'id')
+            )
         return (
-            Alumno.objects.filter(activo=True, id__in=insc_ids)
+            Alumno.objects.filter(activo=True, grado_seccion__iexact=nombre_grado)
             .filter(q_sede)
             .order_by('apellido', 'nombre', 'id')
         )
 
+    q_seccion = Q(grado_seccion__iexact=nombre_grado)
+    if insc_ids:
+        q_seccion = q_seccion | Q(id__in=insc_ids)
+
     return (
-        Alumno.objects.filter(activo=True, grado_seccion__iexact=grado.nombre)
+        Alumno.objects.filter(activo=True)
+        .filter(q_seccion)
         .filter(q_sede)
+        .distinct()
         .order_by('apellido', 'nombre', 'id')
     )
 

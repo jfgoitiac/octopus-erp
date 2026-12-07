@@ -221,3 +221,58 @@ class BoletinInstitucionalBackendTests(APITestCase):
         resp_b = self.client.get('/api/secretaria/configuracion/', {'sede': sede_b.id})
         self.assertEqual(resp_b.status_code, 200, resp_b.content)
         self.assertEqual(resp_b.data, {})
+
+    def test_obtener_alumnos_seccion_incluye_inscritos_y_asignados_en_periodo_activo(self):
+        from academico.boletines_services import obtener_alumnos_seccion
+        from academico.models import GradoSeccion
+        from secretaria.models import ConfiguracionGrado, Inscripcion
+
+        sede = Sede.objects.create(nombre='Sede Matricula', activa=True)
+        periodo = PeriodoEscolar.objects.create(
+            sede=sede,
+            nombre='2026-2027',
+            fecha_inicio=date(2026, 9, 15),
+            fecha_fin=date(2027, 7, 15),
+            estado='activo',
+        )
+        grado = GradoSeccion.objects.create(periodo=periodo, nombre='1er Año Test')
+        ConfiguracionGrado.objects.create(grado=grado, grado_seccion='1er Año Test', cupos_maximos=50)
+
+        # 2 alumnos con Inscripcion formal + 2 asignados directo a grado_seccion (sin Inscripcion)
+        inscritos = []
+        for idx in range(2):
+            al = Alumno.objects.create(
+                cedula_escolar=f'E-INSC-{idx}',
+                nombre=f'Inscrito{idx}',
+                apellido='Perez',
+                grado_seccion='1er Año Test',
+                representante=self.representante,
+                sede=sede,
+            )
+            Inscripcion.objects.create(
+                alumno=al,
+                periodo=periodo,
+                grado=grado,
+                sede=sede,
+                periodo_escolar='2026-2027',
+                grado_seccion='1er Año Test',
+                tipo_ingreso='regular',
+                usuario_registro=self.user,
+            )
+            inscritos.append(al.id)
+
+        asignados = []
+        for idx in range(2):
+            al = Alumno.objects.create(
+                cedula_escolar=f'E-ASIG-{idx}',
+                nombre=f'Asignado{idx}',
+                apellido='Gomez',
+                grado_seccion='1er Año Test',
+                representante=self.representante,
+                sede=sede,
+            )
+            asignados.append(al.id)
+
+        resultado_ids = list(obtener_alumnos_seccion(periodo, grado).values_list('id', flat=True))
+        self.assertEqual(set(resultado_ids), set(inscritos + asignados))
+        self.assertEqual(len(resultado_ids), 4)

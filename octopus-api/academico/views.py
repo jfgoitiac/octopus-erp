@@ -2025,6 +2025,27 @@ class BoletinView(APIView):
             periodo_escolar=lapso.periodo_escolar,
         )
 
+        # Configuración unificada de boletines (título, subtítulo, pie, firmante, indicadores)
+        from .models import ConfiguracionBoletin
+        from .boletines_serializers import serializar_configuracion_boletin
+
+        config_boletin = None
+        if alumno.sede_id:
+            config_boletin = ConfiguracionBoletin.objects.filter(
+                sede_id=alumno.sede_id,
+                nivel='media_general',
+            ).first()
+        if config_boletin is None:
+            config_boletin = ConfiguracionBoletin.objects.filter(
+                sede__isnull=True,
+                nivel='media_general',
+            ).first()
+        configuracion_boletin = serializar_configuracion_boletin(
+            config_boletin,
+            sede_id=alumno.sede_id,
+            nivel='media_general',
+        )
+
         return Response({
             'alumno': {
                 'id':            alumno.id,
@@ -2049,6 +2070,7 @@ class BoletinView(APIView):
                 'ausencias':      total_dias - dias_presentes,
             },
             'colegio': datos_colegio,
+            'configuracion': configuracion_boletin,
         })
 
 
