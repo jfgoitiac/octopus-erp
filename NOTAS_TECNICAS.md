@@ -2,6 +2,38 @@
 
 Deuda técnica detectada durante auditorías y refactorings.
 
+## Encabezados y pies institucionales en boletines académicos (07/12/2026)
+
+Se centralizó la resolución institucional en `octopus-api/secretaria/services/configuracion_institucional.py` (`resolver_configuracion_institucional`, `construir_datos_colegio`), se normalizó el contrato `colegio` en `BoletinView` y `construir_snapshot_cierre` (incluyendo `direccion_colegio` y manteniendo `direccion` por compatibilidad temporal), y se conectó `Boletin.jsx` + `boletinPdf.js` con `useInstitucionPDF()` sin identidad hardcodeada.
+
+Deuda técnica detectada (solo anotada, fuera del alcance de esta entrega):
+
+1. **Limitaciones del modelo actual para configuración por sede**:
+   - `secretaria.ConfiguracionSistema` no posee una relación directa propia hacia `multisede.Sede`; la asociación actual vive únicamente como `Sede.configuracion = OneToOneField('secretaria.ConfiguracionSistema', null=True, blank=True)`.
+   - `GET/POST /api/secretaria/configuracion/` (`ConfiguracionSistemaView`) y el hook frontend `useConfiguracion()` / `getLogosInstitucionales()` siguen operando sobre un registro global (`ConfiguracionSistema.objects.first()`) sin parámetro `sede`. En escenarios multi-sede con banners distintos por plantel será necesario exponer `?sede=` en ese endpoint y asociar cada `Sede` con su `ConfiguracionSistema`.
+   - Como resguardo inmediato, `resolver_configuracion_institucional` evita caer en `ConfiguracionSistema.objects.first()` cuando hay más de una sede activa, previniendo fugas de datos entre sedes.
+2. **Fallbacks institucionales hardcodeados existentes fuera de boletines**:
+   - `octopus-frontend/src/utils/nominaPDF.js` (`INST_DEFAULT`) y `octopus-frontend/src/components/nomina/ReceiptPreview.jsx` (`INST_FALLBACK`) todavía conservan valores por defecto de una institución específica (`U.E. COLEGIO LOS HIJOS DE MARÍA AUXILIADORA`, `YARACAL ESTADO FALCÓN`, `RIF-J-085222910`, teléfonos y dirección). No se modificaron por pertenecer al módulo de nómina/recibos.
+3. **Discrepancias restantes entre configuración global (`ConfiguracionSistema`) y `ConfiguracionBoletin`**:
+   - Los activos gráficos (`logo_colegio`, `encabezado_personalizado`, `pie_pagina_personalizado`) viven en `ConfiguracionSistema`, mientras que `ConfiguracionBoletin` (`academico/models.py`) administra títulos, subtítulos, pie textual, firmante e indicadores por `(sede, nivel)`.
+   - `octopus-api/academico/boletines_services.py::_resolver_datos_colegio` todavía mantiene un fallback directo a `ConfiguracionSistema.objects.first()` cuando `sede.configuracion_id` es nulo y aún no incluye el alias `direccion_colegio` (usa `direccion`). Conviene migrarlo a `construir_datos_colegio()` en una iteración dedicada a boletines Media General.
+4. **Consumidores que todavía dependen de `ConfiguracionSistema.objects.first()`**:
+   - `octopus-api/academico/boletines_services.py` (línea 469)
+   - `octopus-api/cobranza/conciliacion_semiauto.py` (línea 66)
+   - `octopus-api/cobranza/serializers.py` (línea 1053)
+   - `octopus-api/cobranza/services.py` (línea 509)
+   - `octopus-api/cobranza/solvencia.py` (línea 22)
+   - `octopus-api/common/periodo.py` (líneas 22, 53)
+   - `octopus-api/consejo_evaluacion/closing.py` (línea 340)
+   - `octopus-api/constancias/resolvers.py` (líneas 154, 161, 304)
+   - `octopus-api/notificaciones/services.py` (líneas 46, 409)
+   - `octopus-api/portal/app_instalable.py` (línea 43)
+   - `octopus-api/portal/views.py` (línea 1814)
+   - `octopus-api/secretaria/models.py` (línea 298)
+   - `octopus-api/secretaria/serializers.py` (líneas 229, 252, 323, 461, 578)
+   - `octopus-api/secretaria/services/__init__.py` (`dia_limite_pago_global`)
+   - `octopus-api/secretaria/views.py` (líneas 166, 173, 307, 415, 695, 793, 1956, 2055, 2184, 2259)
+
 ## Auditoría de Cobranza Inteligente (06/11/2026)
 
 Corregido durante esta auditoría: cuotas futuras que inflaban la prioridad,

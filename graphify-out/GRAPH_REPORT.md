@@ -1,16 +1,16 @@
-# Graph Report - consejo_evaluacion_digital_implementation  (2026-11-30)
+# Graph Report - encabezados_boletines_academicos  (2026-12-07)
 
 ## Corpus Check
-- 1582 files · ~1,130,321 words
+- 1685 files · ~1,231,455 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 14388 nodes · 44615 edges · 748 communities (512 shown, 236 thin omitted)
-- Extraction: 63% EXTRACTED · 37% INFERRED · 0% AMBIGUOUS · INFERRED: 16296 edges (avg confidence: 0.52)
+- 15444 nodes · 49012 edges · 786 communities (550 shown, 236 thin omitted)
+- Extraction: 64% EXTRACTED · 36% INFERRED · 0% AMBIGUOUS · INFERRED: 17611 edges (avg confidence: 0.52)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `565e5a90`
+- Built from commit: `9ba29fb2`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -138,7 +138,6 @@
 - [[_COMMUNITY_Community 120|Community 120]]
 - [[_COMMUNITY_Community 121|Community 121]]
 - [[_COMMUNITY_Community 122|Community 122]]
-- [[_COMMUNITY_Community 123|Community 123]]
 - [[_COMMUNITY_Community 124|Community 124]]
 - [[_COMMUNITY_Community 125|Community 125]]
 - [[_COMMUNITY_Community 126|Community 126]]
@@ -291,6 +290,7 @@
 - [[_COMMUNITY_Community 274|Community 274]]
 - [[_COMMUNITY_Community 275|Community 275]]
 - [[_COMMUNITY_Community 276|Community 276]]
+- [[_COMMUNITY_Community 277|Community 277]]
 - [[_COMMUNITY_Community 278|Community 278]]
 - [[_COMMUNITY_Community 279|Community 279]]
 - [[_COMMUNITY_Community 280|Community 280]]
@@ -366,10 +366,10 @@
 - [[_COMMUNITY_Community 356|Community 356]]
 - [[_COMMUNITY_Community 357|Community 357]]
 - [[_COMMUNITY_Community 358|Community 358]]
+- [[_COMMUNITY_Community 359|Community 359]]
 - [[_COMMUNITY_Community 360|Community 360]]
 - [[_COMMUNITY_Community 361|Community 361]]
 - [[_COMMUNITY_Community 362|Community 362]]
-- [[_COMMUNITY_Community 363|Community 363]]
 - [[_COMMUNITY_Community 364|Community 364]]
 - [[_COMMUNITY_Community 365|Community 365]]
 - [[_COMMUNITY_Community 366|Community 366]]
@@ -440,9 +440,22 @@
 - [[_COMMUNITY_Community 549|Community 549]]
 - [[_COMMUNITY_Community 550|Community 550]]
 - [[_COMMUNITY_Community 564|Community 564]]
+- [[_COMMUNITY_Community 576|Community 576]]
+- [[_COMMUNITY_Community 577|Community 577]]
+- [[_COMMUNITY_Community 578|Community 578]]
+- [[_COMMUNITY_Community 579|Community 579]]
+- [[_COMMUNITY_Community 580|Community 580]]
+- [[_COMMUNITY_Community 581|Community 581]]
+- [[_COMMUNITY_Community 582|Community 582]]
+- [[_COMMUNITY_Community 583|Community 583]]
 - [[_COMMUNITY_Community 584|Community 584]]
+- [[_COMMUNITY_Community 585|Community 585]]
+- [[_COMMUNITY_Community 586|Community 586]]
+- [[_COMMUNITY_Community 587|Community 587]]
 - [[_COMMUNITY_Community 588|Community 588]]
 - [[_COMMUNITY_Community 589|Community 589]]
+- [[_COMMUNITY_Community 590|Community 590]]
+- [[_COMMUNITY_Community 591|Community 591]]
 - [[_COMMUNITY_Community 593|Community 593]]
 - [[_COMMUNITY_Community 594|Community 594]]
 - [[_COMMUNITY_Community 595|Community 595]]
@@ -452,6 +465,7 @@
 - [[_COMMUNITY_Community 599|Community 599]]
 - [[_COMMUNITY_Community 600|Community 600]]
 - [[_COMMUNITY_Community 601|Community 601]]
+- [[_COMMUNITY_Community 602|Community 602]]
 - [[_COMMUNITY_Community 603|Community 603]]
 - [[_COMMUNITY_Community 604|Community 604]]
 - [[_COMMUNITY_Community 605|Community 605]]
@@ -507,6 +521,7 @@
 - [[_COMMUNITY_Community 655|Community 655]]
 - [[_COMMUNITY_Community 656|Community 656]]
 - [[_COMMUNITY_Community 657|Community 657]]
+- [[_COMMUNITY_Community 658|Community 658]]
 - [[_COMMUNITY_Community 659|Community 659]]
 - [[_COMMUNITY_Community 660|Community 660]]
 - [[_COMMUNITY_Community 661|Community 661]]
@@ -593,43 +608,66 @@
 - [[_COMMUNITY_Community 742|Community 742]]
 - [[_COMMUNITY_Community 743|Community 743]]
 - [[_COMMUNITY_Community 744|Community 744]]
+- [[_COMMUNITY_Community 745|Community 745]]
+- [[_COMMUNITY_Community 746|Community 746]]
+- [[_COMMUNITY_Community 747|Community 747]]
+- [[_COMMUNITY_Community 748|Community 748]]
+- [[_COMMUNITY_Community 752|Community 752]]
+- [[_COMMUNITY_Community 753|Community 753]]
+- [[_COMMUNITY_Community 754|Community 754]]
 - [[_COMMUNITY_Community 755|Community 755]]
 - [[_COMMUNITY_Community 756|Community 756]]
+- [[_COMMUNITY_Community 757|Community 757]]
 - [[_COMMUNITY_Community 758|Community 758]]
+- [[_COMMUNITY_Community 759|Community 759]]
 - [[_COMMUNITY_Community 760|Community 760]]
+- [[_COMMUNITY_Community 761|Community 761]]
+- [[_COMMUNITY_Community 762|Community 762]]
 - [[_COMMUNITY_Community 763|Community 763]]
+- [[_COMMUNITY_Community 764|Community 764]]
+- [[_COMMUNITY_Community 765|Community 765]]
+- [[_COMMUNITY_Community 766|Community 766]]
 - [[_COMMUNITY_Community 767|Community 767]]
+- [[_COMMUNITY_Community 768|Community 768]]
+- [[_COMMUNITY_Community 769|Community 769]]
 - [[_COMMUNITY_Community 770|Community 770]]
+- [[_COMMUNITY_Community 771|Community 771]]
+- [[_COMMUNITY_Community 773|Community 773]]
+- [[_COMMUNITY_Community 774|Community 774]]
+- [[_COMMUNITY_Community 775|Community 775]]
+- [[_COMMUNITY_Community 776|Community 776]]
+- [[_COMMUNITY_Community 777|Community 777]]
+- [[_COMMUNITY_Community 778|Community 778]]
+- [[_COMMUNITY_Community 779|Community 779]]
 - [[_COMMUNITY_Community 794|Community 794]]
 - [[_COMMUNITY_Community 796|Community 796]]
 - [[_COMMUNITY_Community 798|Community 798]]
 - [[_COMMUNITY_Community 799|Community 799]]
 - [[_COMMUNITY_Community 813|Community 813]]
 - [[_COMMUNITY_Community 816|Community 816]]
-- [[_COMMUNITY_Community 877|Community 877]]
 
 ## God Nodes (most connected - your core abstractions)
-1. `Mensualidad` - 227 edges
-2. `Materia` - 215 edges
-3. `Pago` - 210 edges
-4. `Lapso` - 195 edges
-5. `AperturaCajaCantina` - 186 edges
-6. `Nota` - 184 edges
-7. `PeriodoEscolar` - 182 edges
-8. `TarjetaPrepago` - 182 edges
-9. `GradoSeccion` - 180 edges
-10. `Asistencia` - 175 edges
+1. `PeriodoEscolar` - 272 edges
+2. `Materia` - 269 edges
+3. `Mensualidad` - 244 edges
+4. `Lapso` - 242 edges
+5. `GradoSeccion` - 229 edges
+6. `Pago` - 227 edges
+7. `Nota` - 206 edges
+8. `Docente` - 200 edges
+9. `PlanEvaluacion` - 188 edges
+10. `Asistencia` - 188 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `Meta` --uses--> `EventoAuditoriaSerializer`  [INFERRED]
-  octopus-api/cantina/auditoria/serializers_bitacora.py → octopus-api/cantina/auditoria/serializers_cierres.py
-- `task_notificar_recarga_anulada()` --calls--> `notificar_recarga_anulada()`  [INFERRED]
-  octopus-api/cantina/tasks.py → octopus-api/cantina/notificaciones_cantina.py
-- `task_notificar_recarga_corregida()` --calls--> `notificar_recarga_anulada()`  [INFERRED]
-  octopus-api/cantina/tasks.py → octopus-api/cantina/notificaciones_cantina.py
 - `CuotaSolvenciaAdmin` --uses--> `CuotaSolvencia`  [INFERRED]
   octopus-api/cobranza/admin.py → octopus-api/cobranza/models.py
 - `task_notificar_bienvenida()` --calls--> `notificar_bienvenida_portal()`  [INFERRED]
+  octopus-api/notificaciones/tasks.py → octopus-api/notificaciones/services.py
+- `task_notificar_comprobante_inscripcion()` --calls--> `notificar_comprobante_inscripcion()`  [INFERRED]
+  octopus-api/notificaciones/tasks.py → octopus-api/notificaciones/services.py
+- `task_notificar_circular_nueva()` --calls--> `notificar_circular_nueva()`  [INFERRED]
+  octopus-api/notificaciones/tasks.py → octopus-api/notificaciones/services.py
+- `task_notificar_mensaje_nuevo()` --calls--> `notificar_mensaje_directo()`  [INFERRED]
   octopus-api/notificaciones/tasks.py → octopus-api/notificaciones/services.py
 
 ## Import Cycles
@@ -640,7 +678,7 @@
 - **Automated Cobranza Email Notification Templates** — octopus_api_notificaciones_templates_notificaciones_mora_dia_0_template, octopus_api_notificaciones_templates_notificaciones_mora_dia_5_template, octopus_api_notificaciones_templates_notificaciones_mora_dia_10_template, octopus_api_notificaciones_templates_notificaciones_mora_dia_15_template [EXTRACTED 1.00]
 - **Portal Authentication Security Technical Debt** — octopus_frontend_notas_security_debt, octopus_frontend_notas_auth_debt, octopus_frontend_notas_refresh_jwt_dup [INFERRED 0.85]
 
-## Communities (748 total, 236 thin omitted)
+## Communities (786 total, 236 thin omitted)
 
 ### Community 0 - "Community 0"
 Cohesion: 0.50
@@ -655,12 +693,12 @@ Cohesion: 0.32
 Nodes (8): Octopus Frontend Brand Identity, Favicon PNG - School Crest (Maria Auxiliadora), Favicon SVG - Vite Lightning Bolt Brand Icon (Purple), Social Icons SVG Sprite (Bluesky, Discord, GitHub, X, Documentation, Social), Hero Image - Abstract 3D Layered Cube (Purple/Violet Theme), School Logo - U.E. Colegio Los Hijos de Maria Auxiliadora, Yaracal, Edo. Falcon, React Logo SVG - Official React Atom Icon (Cyan #00D8FF), Vite Logo SVG - Official Vite Lightning Bolt (Purple #9135ff)
 
 ### Community 3 - "Community 3"
-Cohesion: 0.05
-Nodes (48): cargarPagoRetroactivo(), getBancos(), getDeudaAlumno(), getProgresoMetaBanco(), getReciboPdf(), prepararReciboWhatsApp(), dinero(), MetaBancoProgreso() (+40 more)
+Cohesion: 0.04
+Nodes (140): aplanar_errores_serializer(), ConfiguracionBoletinPatchSerializer, ExcepcionNoEvaluadoCreateSerializer, ExcepcionNoEvaluadoRevokeSerializer, FirmanteBoletinInputSerializer, IndicadoresBoletinInputSerializer, LoteBoletinCreateSerializer, LoteBoletinEstudiantePatchItemSerializer (+132 more)
 
 ### Community 4 - "Community 4"
-Cohesion: 0.05
-Nodes (126): AsistenciaAdmin, BloqueEvaluacionAdmin, BloqueEvaluacionInline, DiaCalendarioEscolarAdmin, DocenteAdmin, EventoCalendarioAdmin, GradoSeccionAdmin, HorarioClaseAdmin (+118 more)
+Cohesion: 0.02
+Nodes (49): estado_a_booleanos(), R' cuenta como presente (llegó tarde, pero asistió)., generar_alertas_rendimiento(), Crea/actualiza AlertaRendimiento por cada (alumno, materia, lapso) del     perí, CicloPeriodoEscolarApiTest, AsistenciaEdicionRetroactivaRolesTests, AsistenciaJornadaRobustaTests, AsistenciaRosterTests (+41 more)
 
 ### Community 5 - "Technical Debt Registry"
 Cohesion: 0.38
@@ -668,79 +706,79 @@ Nodes (7): Accessibility WCAG 2.1 AA Technical Debt, Auth/ApiClient Technical De
 
 ### Community 10 - "Community 10"
 Cohesion: 0.01
-Nodes (205): django_conf, django_contrib_auth_validators, django_core_validators, django_db, django_db_models_deletion, django_utils_timezone, Migration, Migration (+197 more)
+Nodes (218): healthcheck(), Readiness check for the reverse proxy and external monitoring.      The endpoi, django_conf, django_conf_urls_static, django_contrib_auth_validators, django_core_validators, django_db, django_db_models_deletion (+210 more)
 
 ### Community 11 - "Community 11"
-Cohesion: 0.04
-Nodes (117): AnonRateThrottle, django_contrib_auth_tokens, django_utils_encoding, django_utils_http, Punto único de verdad para "¿es un comprobante de pago válido?" — tamaño, exten, Valida un archivo subido (UploadedFile) como comprobante de pago.      Devuelv, validar_comprobante(), URL (relativa al host de la API) del ícono del colegio, o '' si no hay logo. (+109 more)
+Cohesion: 0.08
+Nodes (97): AnonRateThrottle, django_contrib_auth_tokens, django_utils_encoding, django_utils_http, PortalJWTAuthentication, Autenticación JWT extendida para el portal de representantes.     Verifica que, AvisoPortal, ComprobantePago (+89 more)
 
 ### Community 12 - "Community 12"
-Cohesion: 0.08
-Nodes (176): AbonoCantinaAdmin, AdjuntoRevisionAdmin, AlertaCantinaAdmin, AperturaCajaCantinaAdmin, AplicacionAbonoCantinaAdmin, CargoCantinaAdmin, CategoriaProductoAdmin, CierreCajaCantinaAdmin (+168 more)
+Cohesion: 0.07
+Nodes (178): AbonoCantinaAdmin, AdjuntoRevisionAdmin, AlertaCantinaAdmin, AperturaCajaCantinaAdmin, AplicacionAbonoCantinaAdmin, CargoCantinaAdmin, CategoriaProductoAdmin, CierreCajaCantinaAdmin (+170 more)
 
 ### Community 13 - "Community 13"
-Cohesion: 0.13
-Nodes (141): PdfSinTablaError, El PDF no tiene tablas/texto extraíble (ej. es un escaneo/imagen)., ExcelExporter, Utilidad global para exportar QuerySets a formato Excel (.xlsx) nativo., MensualidadFilter, PagoFilter, Filtros avanzados para el modelo Mensualidad.      Query params disponibles:, Filtros avanzados para el modelo Pago.      Query params disponibles:       - (+133 more)
+Cohesion: 0.12
+Nodes (154): APIView, PdfSinTablaError, El PDF no tiene tablas/texto extraíble (ej. es un escaneo/imagen)., ExcelExporter, Utilidad global para exportar QuerySets a formato Excel (.xlsx) nativo., MensualidadFilter, PagoFilter, Filtros avanzados para el modelo Mensualidad.      Query params disponibles: (+146 more)
 
 ### Community 14 - "Community 14"
-Cohesion: 0.03
-Nodes (49): asignarUsuarioSede(), createSede(), deleteSede(), getDashboardConsolidado(), getDashboardSede(), getSedes(), getUsuariosSede(), revocarUsuarioSede() (+41 more)
+Cohesion: 0.05
+Nodes (33): asignarUsuarioSede(), createSede(), deleteSede(), getDashboardConsolidado(), getDashboardSede(), getSedes(), getUsuariosSede(), revocarUsuarioSede() (+25 more)
 
 ### Community 15 - "Community 15"
-Cohesion: 0.16
-Nodes (135): AsistenciaFilter, IncidenteFilter, NotaFilter, Filtros avanzados para el modelo Asistencia.      Query params disponibles:, Filtros avanzados para el modelo Nota.      Query params disponibles:       -, Filtros para IncidenteDisciplinario.      Query params disponibles:       - a, AlertaRendimiento, BloqueHorario (+127 more)
+Cohesion: 0.11
+Nodes (217): AsistenciaAdmin, BloqueEvaluacionAdmin, BloqueEvaluacionInline, DiaCalendarioEscolarAdmin, DocenteAdmin, EventoCalendarioAdmin, GradoSeccionAdmin, HorarioClaseAdmin (+209 more)
 
 ### Community 16 - "Community 16"
-Cohesion: 0.06
-Nodes (47): FichaEstudianteDrawer(), ESTADOS_ESTUDIANTE, MatrizConsejo(), AuthProvider(), mocks, AuthContext, ConsejoEvaluacion(), ESTADO_BADGE (+39 more)
+Cohesion: 0.05
+Nodes (49): _token, tokenStore, FichaEstudianteDrawer(), ESTADOS_ESTUDIANTE, MatrizConsejo(), AuthProvider(), mocks, SedeContext (+41 more)
 
 ### Community 17 - "Community 17"
-Cohesion: 0.12
-Nodes (44): AdjustmentApproval, CouncilConfiguration, CouncilParticipant, CouncilSession, EvaluationCouncil, Instancia de Consejo de Evaluación para una sección y lapso., Configuración institucional versionada del Consejo de Evaluación., Sesión operativa dentro de un consejo (soporta suspender/reanudar y proyección). (+36 more)
+Cohesion: 0.11
+Nodes (47): CouncilConfiguration, CouncilParticipant, EvaluationCouncil, Instancia de Consejo de Evaluación para una sección y lapso., Configuración institucional versionada del Consejo de Evaluación., Participante autorizado en un Consejo de Evaluación., consejos_queryset_para(), IsConsejoGestion (+39 more)
 
 ### Community 18 - "Community 18"
-Cohesion: 0.02
-Nodes (33): Retorna True si la nota definitiva es mayor o igual a 10., Aunque el cliente mande totales falsos, el backend los ignora y recalcula., AjustarCreditoTarjetaViewTests, Cubre `AjustarCreditoTarjetaView` (PATCH .../credito/)., Simula recargas que ya llegaron desde el portal (estatus='pendiente')     y cub, RecargasPendientesFlowTests, AplicarMovimientoTarjetaTests, TasaBcvTests (+25 more)
+Cohesion: 0.01
+Nodes (32): Retorna True si la nota definitiva es mayor o igual a 10., Aunque el cliente mande totales falsos, el backend los ignora y recalcula., AjustarCreditoTarjetaViewTests, Cubre `AjustarCreditoTarjetaView` (PATCH .../credito/)., ConstraintsTests, RepresentanteInactivoConDeudaTests, AplicarMovimientoTarjetaTests, TasaBcvTests (+24 more)
 
 ### Community 19 - "Community 19"
 Cohesion: 0.03
-Nodes (82): DecimalInput(), AccionCuentaModal(), hoy, color, CuentaCard(), CuentaTabla(), fechaLocal(), PagoModal() (+74 more)
+Nodes (82): buscarAlumnosPreinscripcion(), descargarPreinscripcionBlob(), descargarPreinscripcionMasivaBlob(), DecimalInput(), SECCIONES_CAMPOS_PREINSCRIPCION, TODOS_LOS_CAMPOS_PREINSCRIPCION, ROLE_GROUPS, AccionCuentaModal() (+74 more)
 
 ### Community 20 - "Community 20"
-Cohesion: 0.10
-Nodes (29): sede_permitida(), construir_boletines_consolidados(), generar_pdf_acta(), Genera el PDF del acta con ReportLab de forma bloqueada, reintentable e idempote, Genera los boletines de la sección compatibles con ``generarBoletinPDF``., calcular_hash_payload(), obtener_respuesta_idempotente(), Utilidades de concurrencia optimista e idempotencia para el Consejo. (+21 more)
+Cohesion: 0.11
+Nodes (17): construir_boletines_consolidados(), generar_pdf_acta(), Genera el PDF del acta con ReportLab de forma bloqueada, reintentable e idempote, Genera los boletines de la sección compatibles con ``generarBoletinPDF``., calcular_hash_payload(), obtener_respuesta_idempotente(), Utilidades de concurrencia optimista e idempotencia para el Consejo., Valida ``expected_version`` (body) o ``If-Match`` (header) si se suministran. (+9 more)
 
 ### Community 21 - "Community 21"
-Cohesion: 0.08
-Nodes (26): getCierre(), AdjuntoPanel(), AdjuntoSubirModal(), validarArchivo(), esCancelacion(), fmtFechaHora(), fmtTamano(), urlAbsoluta() (+18 more)
+Cohesion: 0.09
+Nodes (34): getCierre(), AdjuntoPanel(), AdjuntoSubirModal(), validarArchivo(), CierreCabecera(), colorDiferencia(), ESTADOS_REVISION, ESTILO_TARJETA (+26 more)
 
 ### Community 22 - "Community 22"
-Cohesion: 0.24
+Cohesion: 0.18
 Nodes (26): ArticuloFrecuenteAdmin, BitacoraEgresoAdmin, ComprobanteEgresoInline, ConfiguracionEgresosAdmin, DetallePagoCuentaPorPagarAdmin, EgresoAdmin, RenglonEgresoInline, ArticuloFrecuente (+18 more)
 
 ### Community 23 - "Community 23"
-Cohesion: 0.03
-Nodes (61): alumno_queryset_para(), filtrar_sedes_academicas(), IsAdminOrAbove, materia_queryset_para(), _armar_disponibilidad_map(), _buscar_choque_horario(), _contar_dias_lectivos(), _contenido_plan() (+53 more)
+Cohesion: 0.02
+Nodes (86): alumno_queryset_para(), filtrar_sedes_academicas(), IsAdminOrAbove, IsSecretariaOrAbove, materia_queryset_para(), Política central de autorización para datos académicos.  Los filtros de sede s, ``None`` significa acceso global/single-sede; una lista vacía, denegado., rol_usuario() (+78 more)
 
 ### Community 24 - "useConfiguracion"
 Cohesion: 0.05
 Nodes (43): Criterios Globales de Aceptación, Dependencias entre Módulos, Estimación de Esfuerzo, FASE 1 EXTENDIDA (Sprints 1–5), FASE 2 (Sprints 6–11), FASE 3 (Sprints 12–15), Objetivos, Objetivos (+35 more)
 
 ### Community 25 - "Community 25"
-Cohesion: 0.05
-Nodes (84): CargoCantina, CreditoRepresentanteCantina, Override del límite de crédito de un representante (D6)., Deuda generada por una venta cargada a la cuenta del representante (D4).     mo, a_ves(), AbonoInputSerializer, agrupar_abonos(), anotar_saldos() (+76 more)
+Cohesion: 0.03
+Nodes (104): AbonoCantina, CargoCantina, ClienteCantina, CreditoRepresentanteCantina, Meta, Override del límite de crédito de un representante (D6)., Cliente general de cuentas por cobrar (personal del colegio u otros).     Los r, Deuda generada por una venta cargada a la cuenta del representante (D4).     mo (+96 more)
 
 ### Community 26 - "Community 26"
 Cohesion: 0.06
-Nodes (65): cerrarCajaCantina(), getCierreCajaHoy(), getUltimoCierreCaja(), notificarAperturaCambiada(), ArqueoPorMoneda(), MONEDAS, aNumero(), arqueoPorMoneda() (+57 more)
+Nodes (61): ArqueoPorMoneda(), MONEDAS, aNumero(), arqueoPorMoneda(), cambiosEsperados(), componer(), detalleRecargas(), esperadosDe() (+53 more)
 
 ### Community 27 - "Community 27"
-Cohesion: 0.13
-Nodes (75): Alumno, Beca, BienNacional, ConfiguracionGrado, ConfiguracionSistema, Inscripcion, Otorgamiento auditable de una beca a un alumno, vigente para un período     esc, Representante (+67 more)
+Cohesion: 0.12
+Nodes (74): Alumno, Beca, BienNacional, ConfiguracionGrado, ConfiguracionSistema, Inscripcion, Otorgamiento auditable de una beca a un alumno, vigente para un período     esc, Representante (+66 more)
 
 ### Community 28 - "Community 28"
-Cohesion: 0.02
-Nodes (104): calcular_fecha_vencimiento(), _cerrar(), cerrar_ciclo_si_pagado(), crear_ciclo_para(), etapa_por_dias(), _evento(), poner_al_dia_si_hace_falta(), Ciclos de cobranza (PLAN_COBRANZA_INTELIGENTE.md, Fase 1).  Un CicloCobranza a (+96 more)
+Cohesion: 0.04
+Nodes (54): ConvenioPago, EventoCiclo, LineaBaseCobranza, Historial de SOLO INSERCIÓN de un ciclo (o de la sede, para encendido y     apa, Convenio de pago MÍNIMO (PLAN_COBRANZA_INTELIGENTE.md, Fase 3): cuotas con, Línea base medida en la semana 2 del plan (últimos 3 meses del colegio     pilo, detener_recargos_convenio(), recargo_pendiente() (+46 more)
 
 ### Community 29 - "useGrados"
 Cohesion: 0.05
@@ -748,43 +786,43 @@ Nodes (41): 1. Stack Tecnológico de Referencia, 2.1 Diario de Clases y Horarios
 
 ### Community 30 - "Community 30"
 Cohesion: 0.02
-Nodes (99): ProtectedRoute(), Asistencia, Auditoria, AuditoriaBitacora, AuditoriaCierreDetalle, AuditoriaCierres, AuditoriaPanel, AuditoriaReportes (+91 more)
+Nodes (105): isTokenValid(), PortalProtectedRoute(), ProtectedRoute(), PortalAuthContext, Asistencia, Auditoria, AuditoriaBitacora, AuditoriaCierreDetalle (+97 more)
 
 ### Community 31 - "Community 31"
-Cohesion: 0.05
-Nodes (50): CircularAdmin, LecturaCircularAdmin, MensajeDirectoAdmin, Circular, LecturaCircular, MensajeDirecto, Meta, Comunicado unidireccional del colegio hacia los representantes     (circulares, (+42 more)
+Cohesion: 0.15
+Nodes (13): CircularAdmin, LecturaCircularAdmin, MensajeDirectoAdmin, Circular, LecturaCircular, MensajeDirecto, Meta, Comunicado unidireccional del colegio hacia los representantes     (circulares, (+5 more)
 
 ### Community 32 - "Community 32"
-Cohesion: 0.05
-Nodes (80): actualizarClasificacionLinea(), anularPago(), clasificarPagosBatch(), corregirPago(), crearClasificacionPago(), eliminarClasificacionLinea(), getDesgloseContable(), getEstadoClasificacionPagos() (+72 more)
+Cohesion: 0.04
+Nodes (90): actualizarClasificacionLinea(), actualizarConfiguracionMetaBanco(), anularPago(), clasificarPagosBatch(), corregirPago(), crearClasificacionPago(), crearMetaBanco(), eliminarClasificacionLinea() (+82 more)
 
 ### Community 33 - "Community 33"
-Cohesion: 0.09
-Nodes (50): actualizarClienteCxc(), anularAbonoCxc(), buscarRepresentantesCxc(), crearClienteCxc(), descargarReciboVenta(), reciboAbonoCxcUrl(), registrarAbonoCxc(), AnularAbonoModal() (+42 more)
+Cohesion: 0.08
+Nodes (53): actualizarClienteCxc(), anularAbonoCxc(), buscarRepresentantesCxc(), crearClienteCxc(), descargarReciboVenta(), listarTarjetasPagoDeuda(), pagarDeudaConTarjeta(), reciboAbonoCxcUrl() (+45 more)
 
 ### Community 34 - "Community 34"
-Cohesion: 0.04
-Nodes (62): actualizarCreditoClienteCxc(), actualizarCreditoCxc(), actualizarParametrosCantina(), actualizarPlantillaVenta(), ajustarCreditoTarjeta(), anularRecarga(), anularVenta(), aprobarRecarga() (+54 more)
+Cohesion: 0.03
+Nodes (85): actualizarCreditoClienteCxc(), actualizarCreditoCxc(), actualizarParametrosCantina(), actualizarPlantillaVenta(), actualizarProducto(), ajustarCreditoTarjeta(), anularRecarga(), aprobarRecarga() (+77 more)
 
 ### Community 35 - "Community 35"
-Cohesion: 0.10
-Nodes (20): CouncilIdempotencyRecord, GradeAdjustment, GradeSnapshot, Meta, Modelos de dominio del Consejo de Evaluación Digital.  Invariantes no negociable, Registro inmutable de la calificación original antes de ajustes del consejo., Ajuste aprobado y vigente sobre un GradeSnapshot (nunca muta la nota original)., Registro de idempotencia para mutaciones REST y sincronización offline. (+12 more)
+Cohesion: 0.09
+Nodes (49): AdjustmentApproval, AdjustmentProposal, CouncilAuditLog, CouncilIdempotencyRecord, CouncilMinutes, CouncilSession, CouncilStudent, GradeAdjustment (+41 more)
 
 ### Community 36 - "Community 36"
-Cohesion: 0.09
-Nodes (38): _ajustar_redondeo_bs(), anular_abono(), anular_cargo_por_venta(), _chequear_duplicados(), clave_titular(), crear_cargo_por_venta(), _dec(), _entero() (+30 more)
+Cohesion: 0.05
+Nodes (56): _ajustar_redondeo_bs(), anular_abono(), anular_cargo_por_venta(), _chequear_duplicados(), clave_titular(), crear_cargo_por_venta(), _dec(), _entero() (+48 more)
 
 ### Community 37 - "Community 37"
 Cohesion: 0.36
 Nodes (3): AdminComprobantesTests, El panel ya no aprueba: se aprueba registrando el pago en caja., Regresión de la unicidad compuesta con banco_receptor=None: un         comproba
 
 ### Community 38 - "Community 38"
-Cohesion: 0.08
-Nodes (10): Recalcula el estatus con el criterio canónico y lo persiste si cambió.     Usar, sincronizar_estatus_alumno(), AdelantoRequiereUSDFlagTest, La unicidad de referencia bancaria dejó de ser global: pasa a ser por la     cl, Caso del enunciado: pago móvil 34 Bs '0001' a Banesco y pago móvil         87 B, Restricción de método de pago para adelantos de mensualidades     (PagoCreateSe, Regresión: apagar el toggle vía el endpoint real que usa el         frontend (P, Compatibilidad: si el id no aparece en montos_mensualidades, se         paga el (+2 more)
+Cohesion: 0.09
+Nodes (8): AdelantoRequiereUSDFlagTest, La unicidad de referencia bancaria dejó de ser global: pasa a ser por la     cl, Misma referencia y método en bancos receptores distintos son         transaccio, Restricción de método de pago para adelantos de mensualidades     (PagoCreateSe, Regresión: apagar el toggle vía el endpoint real que usa el         frontend (P, Compatibilidad: si el id no aparece en montos_mensualidades, se         paga el, El flag solo rige abonos PARCIALES — un pago que salda el saldo         complet, ReferenciaBancariaCompuestaTests
 
 ### Community 39 - "Community 39"
-Cohesion: 0.10
-Nodes (9): _es_vencida(), propagar_monto_global(), Mismo criterio de "vencida" que cobranza/mora.py::_condicion_mora,     evaluado, Único punto de verdad para propagar un cambio de ParametroGlobal (montos     po, PropagacionInscripcionYProyectoTest, PropagacionMensualidadTest, seed(), crear_log() (+1 more)
+Cohesion: 0.06
+Nodes (19): calcular_datos_administrativos_inscripcion(), _cuotas_de_tipo(), _es_vencida(), monto_con_beca(), monto_mensualidad_defecto(), propagar_monto_global(), Servicio ÚNICO de generación de mensualidades.  Antes la creación de registros, Ajusta las mensualidades IMPAGAS de `alumno` al % de beca vigente     (porcenta (+11 more)
 
 ### Community 40 - "Community 40"
 Cohesion: 0.07
@@ -792,107 +830,107 @@ Nodes (30): dependencies, axios, date-fns, @dnd-kit/core, @dnd-kit/sortable, @dn
 
 ### Community 41 - "Community 41"
 Cohesion: 0.03
-Nodes (89): actualizarDocente(), addBloquePaquete(), addDisponibilidadDocente(), addGradoPaquete(), asignarMateriasDocente(), cerrarLapsoSeguro(), conQuery(), crearDocente() (+81 more)
+Nodes (86): activarPeriodoEscolar(), actualizarDocente(), addBloquePaquete(), addDisponibilidadDocente(), addGradoPaquete(), asignarMateriasDocente(), cerrarLapsoSeguro(), cerrarPeriodoEscolar() (+78 more)
 
 ### Community 42 - "useNotificaciones"
 Cohesion: 0.06
 Nodes (34): 1. Principios de Diseño (no negociables), 2. Sistema de Diseño (tokens existentes), 3.1 Diario de Clases y Horarios, 3.2 Módulo de Comunicación, 3.3 Portal Docente, 3.4 Seguimiento Gráfico del Rendimiento, 3.5 RBAC — Panel de Permisos, 3.6 PWA — Elementos de Instalación (+26 more)
 
 ### Community 43 - "Community 43"
-Cohesion: 0.07
-Nodes (50): _agrupar(), _asignar(), conciliar_item(), conciliar_movimiento(), _dec(), _elegir_unica(), ErrorConciliacion, _fecha() (+42 more)
+Cohesion: 0.08
+Nodes (36): _agrupar(), _asignar(), _dec(), _elegir_unica(), _fecha(), _fecha_pago(), _lineas_disponibles(), listar_comprobantes_por_procesar() (+28 more)
 
 ### Community 44 - "Community 44"
-Cohesion: 0.09
-Nodes (22): Fuente de verdad ÚNICA para decidir si una Mensualidad impaga tiene descuento p, Única regla activa de tipo='descuento' (configuración global, sin     variación, Decide si `mensualidad` (impaga) tiene descuento evaluado en     `fecha_referen, _regla_descuento_activa(), resolver_descuento(), ApiReglaRecargoPagoDescuentoTest, BecaYMontoPersonalizadoTest, _crear_alumno() (+14 more)
+Cohesion: 0.07
+Nodes (24): Fuente de verdad ÚNICA para decidir si una Mensualidad impaga tiene descuento p, Única regla activa de tipo='descuento' (configuración global, sin     variación, Decide si `mensualidad` (impaga) tiene descuento evaluado en     `fecha_referen, _regla_descuento_activa(), resolver_descuento(), ApiReglaRecargoPagoDescuentoTest, BecaYMontoPersonalizadoTest, _crear_alumno() (+16 more)
 
 ### Community 45 - "Community 45"
 Cohesion: 0.03
-Nodes (56): etapa_mas_avanzada_por_alumno(), Deja constancia de que el módulo se apagó (los datos se conservan)., {alumno_id: etapa} con la etapa más avanzada entre los ciclos abiertos y no, registrar_apagado_sede(), extraer_tabla_pdf(), Extrae filas de un estado de cuenta en PDF y las devuelve como     list[list[st, annotate_mora_detalle(), calcular_dias_atraso() (+48 more)
+Nodes (59): annotate_en_mora(), annotate_mora_detalle(), calcular_dias_atraso(), _condicion_mora(), enriquecer_monto_adeudado_con_recargo(), estatus_financiero_actual(), _hoy(), q_mensualidad_vencida() (+51 more)
 
 ### Community 46 - "Community 46"
 Cohesion: 0.02
-Nodes (75): getBoletin(), apiClient, failedQueue, getLecturasCircular(), activarPortalRepresentante(), desactivarPortalRepresentante(), restablecerContrasenaPortal(), buscarAlumnos() (+67 more)
+Nodes (83): getBoletin(), apiClient, failedQueue, getCuotaInscripcionAlumno(), getMensualidadesAlumno(), sincronizarTasa(), getLecturasCircular(), activarPortalRepresentante() (+75 more)
 
 ### Community 47 - "Community 47"
-Cohesion: 0.03
-Nodes (14): AsistenciaSincroniaPanelDocenteTests, crear_alumno(), crear_contexto_asistencia(), crear_paquete_horario(), crear_representante_user_portal(), crear_usuario(), MateriaDocenteAsignacionTests, PlanEvaluacionEndpointTests (+6 more)
+Cohesion: 0.44
+Nodes (3): AsistenciaSincroniaPanelDocenteTests, Portal docente y panel escriben el mismo registro: un guardado hecho     sobre, Clientes que aún no envían la versión siguen funcionando.
 
 ### Community 48 - "Community 48"
-Cohesion: 0.09
-Nodes (25): _bloque_firma(), _construir_flowables_desde_html(), _convertir_inline(), _get_config_colegio(), _get_firmante(), _html_a_markup(), _imagen_segura(), _parrafo_seguro() (+17 more)
+Cohesion: 0.15
+Nodes (13): _bloque_firma(), _construir_flowables_desde_html(), _convertir_inline(), _html_a_markup(), _imagen_segura(), _parrafo_seguro(), _proteger_y_escapar(), Escapa entidades XML (&, <, >) en el texto de `fragment` sin tocar     los tags (+5 more)
 
 ### Community 49 - "Community 49"
-Cohesion: 0.05
-Nodes (23): evaluar_alertas(), _paso_hora_tope(), Pasada la hora tope, toda apertura del día (o anterior) aún abierta., Corre las 6 reglas para `fecha` (hoy por defecto) y devuelve un resumen:     `{, _regla_cierre_faltante(), evaluar_alertas_auditoria_cantina(), Corre el motor de alertas para `fecha` (YYYY-MM-DD; hoy si se omite)., aplicar_movimiento_inventario() (+15 more)
+Cohesion: 0.04
+Nodes (42): _area_unica(), evaluar_alertas(), evaluar_diferencia_caja(), _guardar_alerta(), _paso_hora_tope(), Motor de alertas de la Auditoría de Cantina — carril B4 (Fase 2). Reglas de CON, Anulaciones del día (por `anulada_en`) por quien anuló y en total., Ventas completadas del día con descuento: por cajero (cantidad > límite)     y (+34 more)
 
 ### Community 50 - "Community 50"
-Cohesion: 0.09
-Nodes (51): ConfiguracionNotificacionesAdmin, ConfiguracionNotificacionesForm, Meta, NotificacionLogAdmin, PerfilEmailRemitenteAdmin, SuscripcionPushAdmin, EncryptedTextField, TextField que persiste su valor cifrado en la base de datos.      Transparente (+43 more)
+Cohesion: 0.11
+Nodes (52): ConfiguracionNotificacionesAdmin, ConfiguracionNotificacionesForm, Meta, NotificacionLogAdmin, PerfilEmailRemitenteAdmin, SuscripcionPushAdmin, ConfiguracionNotificaciones, NotificacionLog (+44 more)
 
 ### Community 51 - "Community 51"
-Cohesion: 0.10
-Nodes (15): crear_revision_pendiente(), evaluar_diferencia_al_cerrar(), Señales de la Auditoría de Cantina., Todo cierre nace con su revisión en 'pendiente' para el Director., Al cerrar una caja, evalúa la regla de diferencia de caja de ESE cierre.     Co, invalidar_cache_bancos(), Invalida el cache de bancos activos (BancosListView / PortalBancosView)     al, django_db_models_signals (+7 more)
+Cohesion: 0.05
+Nodes (25): crear_revision_pendiente(), evaluar_diferencia_al_cerrar(), Señales de la Auditoría de Cantina., Todo cierre nace con su revisión en 'pendiente' para el Director., Al cerrar una caja, evalúa la regla de diferencia de caja de ESE cierre.     Co, inteligente_activa_para_sede(), al_crear_mensualidad(), invalidar_cache_bancos() (+17 more)
 
 ### Community 53 - "Community 53"
-Cohesion: 0.05
-Nodes (52): CobranzaStep1(), urlCajaComprobante(), CajaComprobanteLayout(), aFecha(), aNumero(), DATOS_EJEMPLO_AVISO, ESTATUS_COMPROBANTE, ESTILO_ESTATUS (+44 more)
+Cohesion: 0.03
+Nodes (90): cargarPagoRetroactivo(), getDeudaAlumno(), getProgresoMetaBanco(), getReciboPdf(), prepararReciboWhatsApp(), dinero(), MetaBancoProgreso(), CobranzaStep2() (+82 more)
 
 ### Community 55 - "Community 55"
-Cohesion: 0.08
-Nodes (24): useDocenteAlertasRiesgo(), useDocenteHorarioSemana(), useDocenteIncidentes(), useDocentePerfil(), useDocenteProgresoNotas(), useDocenteRadarCierreLapso(), DocenteDashboard(), DocentePerfil() (+16 more)
+Cohesion: 0.05
+Nodes (39): getAlertasRiesgo(), getMiHorario(), getRadarCierreLapso(), getRosterSeccion(), useAlumnosSeccion(), useDocenteAlertasRiesgo(), useDocenteConversaciones(), useDocenteHorarioSemana() (+31 more)
 
 ### Community 56 - "Community 56"
-Cohesion: 0.12
-Nodes (29): CuentaPorPagarAdmin, PagoCuentaPagarAdmin, AplazamientoCxP, AvisoBandeja, ComprobantePagoCxP, ConfiguracionRecordatorios, CuentaPorPagar, CuotaCuentaPagar (+21 more)
+Cohesion: 0.11
+Nodes (31): CuentaPorPagarAdmin, PagoCuentaPagarAdmin, AplazamientoCxP, AvisoBandeja, ComprobantePagoCxP, ConfiguracionRecordatorios, CuentaPorPagar, CuotaCuentaPagar (+23 more)
 
 ### Community 57 - "Community 57"
 Cohesion: 0.15
 Nodes (12): useIncidentes(), FIELD_STYLE, IDLE_STYLE, ModalNuevoIncidente(), SEVERIDADES, TIPOS_PERMITIDOS, SkeletonIncidente(), SEVERIDAD_CONFIG (+4 more)
 
 ### Community 58 - "Community 58"
-Cohesion: 0.04
-Nodes (22): PortalDashboardNPlusOneTest, PortalLoginTests, PortalRefreshCookieTests, PortalResetPasswordTests, PortalTestBase, El link va en el cuerpo HTML del email; lo parseamos de la query string., SEGURIDAD: misma respuesta 200 + mismo mensaje, sin enviar email —         evit, Refresh y logout del portal ahora usan la cookie HttpOnly     `portal_refresh_t (+14 more)
+Cohesion: 0.07
+Nodes (12): crear_mensualidad(), Crea una mensualidad sin disparar la programación de notificaciones., AvisosPortalTests, crear_tasa(), DetalleListaTests, MotivosRechazoTests, PlantillasAvisoTests, ProcesarEnCajaTests (+4 more)
 
 ### Community 59 - "Community 59"
-Cohesion: 0.11
-Nodes (26): PermisoSedeAdmin, SedeAdmin, Meta, PermisoSede, Sede, DashboardConsolidadoSerializer, Meta, PermisoSedeSerializer (+18 more)
+Cohesion: 0.08
+Nodes (32): PermisoSedeAdmin, SedeAdmin, Meta, PermisoSede, Sede, DashboardConsolidadoSerializer, Meta, PermisoSedeSerializer (+24 more)
 
 ### Community 60 - "Community 60"
-Cohesion: 0.08
-Nodes (12): AbonoTests, AnulacionTests, CargoTests, ConsultasTests, RetroactivoTests, Validación de los datos bancarios de un cobro (recargas y ventas del POS     co, validar_datos_bancarios(), buscar_referencia_duplicada() (+4 more)
+Cohesion: 0.11
+Nodes (5): AbonoTests, AnulacionTests, CargoTests, ConsultasTests, RetroactivoTests
 
 ### Community 61 - "generarReciboAVECPDF"
 Cohesion: 0.09
 Nodes (22): 1. Estructura de Apps Django, 2. Diagrama Entidad-Relación (ERD), 3. Esquema Completo de Tablas, 4. Índices de Performance Recomendados, 5. Estructura de URLs por App, 6. Tareas Celery por Módulo, 7. Permisos por Rol — Matriz Inicial, 8. Migraciones — Orden de Ejecución (+14 more)
 
 ### Community 62 - "Community 62"
-Cohesion: 0.03
-Nodes (69): getAlertasRendimiento(), getRendimientoSeccion(), createCircular(), listarLogsCobroWhatsApp(), FIELD_STYLE, ModalNuevaCircular(), SkeletonCircular(), TIPOS (+61 more)
+Cohesion: 0.04
+Nodes (51): CobranzaStep1(), TIPOS, BUSQUEDA_ENDPOINT, DESTINATARIO_LABEL, inputStyle, PASOS, FirmaDelegadaSection(), FORM_INICIAL (+43 more)
 
 ### Community 63 - "Community 63"
-Cohesion: 0.08
-Nodes (39): confirmarLectura(), getMetodosPago(), subirComprobante(), ComprobantePagoModal(), ETIQUETAS_DATOS, TIPOS_PERMITIDOS, CuentaCantinaCard(), usd() (+31 more)
+Cohesion: 0.07
+Nodes (47): confirmarLectura(), getHistorial(), getMetodosPago(), getReciboPago(), subirComprobante(), ComprobantePagoModal(), ETIQUETAS_DATOS, getMetodosPago (+39 more)
 
 ### Community 64 - "Community 64"
 Cohesion: 0.06
-Nodes (61): ETIQUETA_AREA, etiquetaMetodo(), ConfigImpresoraModal(), TicketVenta(), abrirCaracteristica(), abrirPuerto(), aBytes(), activarRawBT() (+53 more)
+Nodes (60): etiquetaMetodo(), ConfigImpresoraModal(), TicketVenta(), abrirCaracteristica(), abrirPuerto(), aBytes(), activarRawBT(), bsDesdeUsd() (+52 more)
 
 ### Community 65 - "Community 65"
-Cohesion: 0.09
-Nodes (49): usd(), ESTILO_BOTON, ReporteBarra(), ReporteExportar(), ReportePaginacion(), ReporteResumen(), ReporteSelector(), filtrosReporteIniciales() (+41 more)
+Cohesion: 0.12
+Nodes (36): usd(), ESTILO_BOTON, ReporteBarra(), ReporteExportar(), ReportePaginacion(), ReporteResumen(), ReporteSelector(), paramsDeFiltros() (+28 more)
 
 ### Community 66 - "Community 66"
 Cohesion: 0.07
-Nodes (47): COLUMNAS, Diferencia(), ESTADO_INFO, fechaCorta(), FILTROS, fmt(), inputBase, ModalConciliarTodosBase() (+39 more)
+Nodes (48): guardarRetornoConciliador(), COLUMNAS, Diferencia(), ESTADO_INFO, fechaCorta(), FILTROS, fmt(), inputBase (+40 more)
 
 ### Community 67 - "Community 67"
 Cohesion: 0.10
-Nodes (10): aware(), CandidatosRangoTest, ConfirmarMasivaTest, MasivaBase, PropuestasTest, Dos ítems con la misma línea se concilian juntos: 800 en sistema contra, tx(), PagoConjuntoAutomaticoTest (+2 more)
+Nodes (11): aware(), CandidatosRangoTest, ConfirmarMasivaTest, MasivaBase, PropuestasTest, Conciliación masiva: filtro de fechas, propuestas automáticas y confirmación en, Dos ítems con la misma línea se concilian juntos: 800 en sistema contra, tx() (+3 more)
 
 ### Community 68 - "Community 68"
-Cohesion: 0.15
-Nodes (11): evaluar_ciclos(), evaluar_ciclos_sede(), _mensualidades_de_sede(), poner_al_dia_sede(), Pone al día los ciclos de una sede para `hoy`. IDEMPOTENTE: correrla dos     ve, Tarea diaria: evalúa solo las sedes con el módulo efectivamente encendido., Puesta al día silenciosa al ENCENDER el módulo: crea los ciclos faltantes,, CicloBase (+3 more)
+Cohesion: 0.09
+Nodes (28): _cerrar(), cerrar_ciclo_si_pagado(), evaluar_ciclos(), evaluar_ciclos_sede(), _evento(), _mensualidades_de_sede(), poner_al_dia_sede(), poner_al_dia_si_hace_falta() (+20 more)
 
 ### Community 69 - "Community 69"
 Cohesion: 0.08
@@ -900,67 +938,67 @@ Nodes (7): BaseReportes, ParametrosYPermisosTests, Escenario de hoy:       v1 ·
 
 ### Community 70 - "Community 70"
 Cohesion: 0.06
-Nodes (30): Accesibilidad (WCAG 2.1 AA), Auditoría del módulo Inscripciones — 2026-07-02, Auditoría integral 2026-06-13, Auth / ApiClient, Bug crítico corregido (efecto colateral de la auditoría, fuera del módulo), Constancias, Deuda técnica anotada, no implementada, Deuda técnica anotada, no implementada (+22 more)
+Nodes (32): Accesibilidad (WCAG 2.1 AA), Auditoría del módulo Inscripciones — 2026-07-02, Auditoría integral 2026-06-13, Auth / ApiClient, Bug crítico corregido (efecto colateral de la auditoría, fuera del módulo), Constancias, Deuda técnica anotada, no implementada, Deuda técnica anotada, no implementada (+24 more)
 
 ### Community 71 - "Community 71"
-Cohesion: 0.04
-Nodes (52): ModalAjustarInscripcion(), ModalAjustarMensualidades(), ModalAsignarGrado(), ModalConfirmarQuitarGrado(), ModalConfirmarReactivar(), ESTATUS_FINANCIERO_LABELS, inputStyle, ModalEditarAlumno() (+44 more)
+Cohesion: 0.02
+Nodes (128): PeriodoEscolarSelect(), ModalAjustarInscripcion(), ModalAjustarMensualidades(), ModalAsignarGrado(), ModalConfirmarQuitarGrado(), ModalConfirmarReactivar(), ESTATUS_FINANCIERO_LABELS, inputStyle (+120 more)
 
 ### Community 72 - "Community 72"
 Cohesion: 0.06
-Nodes (37): buscarRepresentante(), crearInscripcion(), descargarComprobanteBlob(), fetchAlumnosPorRepresentante(), fetchConfiguracionInscripcion(), listarInscripciones(), subirFotoAlumno(), buildPayload() (+29 more)
+Nodes (38): buscarRepresentante(), crearInscripcion(), descargarComprobanteBlob(), fetchAlumnosPorRepresentante(), fetchConfiguracionInscripcion(), listarInscripciones(), subirFotoAlumno(), SmartDateInput() (+30 more)
 
 ### Community 73 - "Community 73"
 Cohesion: 0.04
-Nodes (33): annotate_en_mora(), Anota `en_mora` (BooleanField) sobre un queryset de Alumno según el criterio, filtrar_busqueda(), normalizar_busqueda(), Utilidades para búsquedas tolerantes a tildes y mayúsculas., LOWER sin diacríticos, portable entre SQLite (tests) y PostgreSQL., Filtra por todas las palabras en cualquiera de los campos indicados.      Por, Devuelve términos comparables, sin alterar el texto almacenado. (+25 more)
+Nodes (31): filtrar_busqueda(), normalizar_busqueda(), Utilidades para búsquedas tolerantes a tildes y mayúsculas., LOWER sin diacríticos, portable entre SQLite (tests) y PostgreSQL., Filtra por todas las palabras en cualquiera de los campos indicados.      Por, Devuelve términos comparables, sin alterar el texto almacenado., TextoNormalizado, asignar_formatos() (+23 more)
 
 ### Community 74 - "Community 74"
 Cohesion: 0.06
-Nodes (63): notificar_recarga_anulada(), notificar_recarga_aprobada(), notificar_saldo_negativo(), Funciones de contenido para notificaciones de cantina (Fase 6 -- SS5.4 de canti, Avisa el reverso o la corrección sin bloquear la operación principal., Al representante del alumno (email + push) o, si la tarjeta es de     una perso, plantilla_vigente(), Plantillas de aviso al representante (comprobante aprobado / rechazado).  Text (+55 more)
+Nodes (62): notificar_recarga_anulada(), notificar_recarga_aprobada(), notificar_saldo_negativo(), Funciones de contenido para notificaciones de cantina (Fase 6 -- SS5.4 de canti, Avisa el reverso o la corrección sin bloquear la operación principal., Al representante del alumno (email + push) o, si la tarjeta es de     una perso, Tareas Celery de cantina (Fase 6 — §5.5 de cantina.md): - notificación de recar, task_notificar_recarga_anulada() (+54 more)
 
 ### Community 75 - "Community 75"
 Cohesion: 0.12
 Nodes (16): Archivo Excel requerido, Comportamiento, Datos guardados por docente, Descripción, Ejemplo de salida, Error: "Archivo no encontrado", Error: "Columnas requeridas no encontradas", Error: "ModuleNotFoundError: No module named 'openpyxl'" (+8 more)
 
 ### Community 76 - "Community 76"
-Cohesion: 0.08
-Nodes (23): actualizarProducto(), crearCategoria(), crearProducto(), eliminarProducto(), getCategorias(), getProductos(), getStockCritico(), registrarMovimientoInventario() (+15 more)
+Cohesion: 0.06
+Nodes (48): LotesBoletines(), DATOS_PDF_MOCK, LOTE_DETALLE_MOCK, EncabezadoInstitucionalPreview(), PieInstitucionalPreview(), useBoletin(), useContextoAcademico(), useInstitucionPDF() (+40 more)
 
 ### Community 77 - "Community 77"
-Cohesion: 0.02
-Nodes (74): _a_json(), calcular_hash(), _contenido_hash(), _datos_usuario(), _ip_desde_request(), Bitácora de Auditoría de Cantina — ÚNICA puerta de escritura.  Uso típico, den, Recorre la bitácora en orden de creación y valida hash y encadenamiento.     De, Normaliza Decimal/fecha/UUID a tipos JSON puros (lo que se guarda es     exacta (+66 more)
+Cohesion: 0.03
+Nodes (57): _a_json(), calcular_hash(), _contenido_hash(), _datos_usuario(), _ip_desde_request(), Bitácora de Auditoría de Cantina — ÚNICA puerta de escritura.  Uso típico, den, Recorre la bitácora en orden de creación y valida hash y encadenamiento.     De, Normaliza Decimal/fecha/UUID a tipos JSON puros (lo que se guarda es     exacta (+49 more)
 
 ### Community 78 - "Community 78"
-Cohesion: 0.21
-Nodes (5): PortalComprobanteTests, El banco receptor es opcional en el portal — nunca bloquea el         envío del, La referencia que mande un cliente viejo se ignora en la subida: el         ant, El antifraude de archivo (hash) sigue en la subida., Extensión y content-type de imagen pero contenido que no es imagen.
+Cohesion: 0.05
+Nodes (24): PortalComprobanteTests, PortalDashboardNPlusOneTest, PortalDashboardTests, PortalIDORTests, PortalReciboPagoTests, PortalSinIncidentesDisciplinariosTests, GET /api/portal/recibo/<id>/ — recibo de cobranza en PDF (motor único)., Cualquier fila de la operación descarga el recibo con el N° que         imprimi (+16 more)
 
 ### Community 79 - "Community 79"
 Cohesion: 0.05
-Nodes (76): dias_de_mora(), Días desde el vencimiento; negativo si todavía no vence., _abrir_intervalo_exoneracion(), _accion_sugerida(), AccionInvalida, actualizar_proximas_acciones(), asignar_responsable(), calcular_bandeja() (+68 more)
+Nodes (78): calcular_fecha_vencimiento(), crear_ciclo_para(), dias_de_mora(), etapa_por_dias(), Crea el ciclo de una mensualidad impaga recién creada (si aún no tiene)., Vencimiento del ciclo: el mismo de mora y recargos (la fecha congelada en     l, Días desde el vencimiento; negativo si todavía no vence., Etapa según los días de mora. Coherente con cobranza/mora.py: una     mensualid (+70 more)
 
 ### Community 80 - "Community 80"
 Cohesion: 0.06
-Nodes (32): ASSETS — BARRA SUPERIOR (acabado visual + símbolo de marca), Auditoría de Cobranza Inteligente (06/11/2026), BACKEND — GENERACIÓN AUTOMÁTICA DE MENSUALIDADES (2026-07-02), BUG — INSCRIPCIONES PERMITIDAS CON PERÍODO CERRADO (2026-07-10), Cantina/Librería: cuentas por cobrar y dos cajas (06/10/2026), Cantina opera con la tasa BCV: restos de la tasa propia (02/11/2026), CHECKLIST, Cierre de caja de cantina: pendientes de la auditoría (02/11/2026) (+24 more)
+Nodes (35): ASSETS — BARRA SUPERIOR (acabado visual + símbolo de marca), Auditoría de Cobranza Inteligente (06/11/2026), BACKEND — GENERACIÓN AUTOMÁTICA DE MENSUALIDADES (2026-07-02), BUG — INSCRIPCIONES PERMITIDAS CON PERÍODO CERRADO (2026-07-10), Cantina/Librería: cuentas por cobrar y dos cajas (06/10/2026), Cantina opera con la tasa BCV: restos de la tasa propia (02/11/2026), CHECKLIST, Cierre de caja de cantina: pendientes de la auditoría (02/11/2026) (+27 more)
 
 ### Community 81 - "Community 81"
-Cohesion: 0.14
-Nodes (34): ConfiguracionFirmanteAdmin, ConstanciaEmitidaAdmin, PlantillaConstanciaAdmin, ConfiguracionFirmante, ConstanciaEmitida, Meta, PlantillaConstancia, Histórico de constancias ya emitidas. Es un snapshot inmutable: guarda     el H (+26 more)
+Cohesion: 0.13
+Nodes (36): ConfiguracionFirmanteAdmin, ConstanciaEmitidaAdmin, PlantillaConstanciaAdmin, ConfiguracionFirmante, ConstanciaEmitida, Meta, PlantillaConstancia, Histórico de constancias ya emitidas. Es un snapshot inmutable: guarda     el H (+28 more)
 
 ### Community 82 - "Community 82"
 Cohesion: 0.05
-Nodes (43): 1. Ajustar los montos del colegio, 1. Cargar notas, 1. Cobrar una mensualidad, 1. Revisar cómo va el colegio hoy, 1. Revisar la mora del día, 1. Ver cuánto debo, 1. Ver el consolidado de la red, 2. Entrar al detalle de una sede (+35 more)
+Nodes (43): 1. Ajustar los montos del colegio, 1. Cobrar una mensualidad, 1. Inscribir un alumno, 1. Revisar cómo va el colegio hoy, 1. Revisar la mora del día, 1. Ver cuánto debo, 1. Ver el consolidado de la red, 2. Entrar al detalle de una sede (+35 more)
 
 ### Community 83 - "Community 83"
 Cohesion: 0.07
 Nodes (29): 0. Convenciones, 1. Modelos (ya migrados), 2. Panel ejecutivo — `GET panel/?area=`  · B2 / F1, 3. Cierres diarios · B2 / F2, 4. Reportes · B3 / F4, 5. Bitácora · B4 / F5, 6. Alertas · B4 / F5, 7. Parámetros — `GET` / `PUT parametros/` · B4 / F5 (+21 more)
 
 ### Community 84 - "Community 84"
-Cohesion: 0.13
-Nodes (10): asignar_rol(), crear_alumno(), crear_mensualidad(), crear_representante_con_portal(), Helper: crea Representante + usuario Django + RepresentanteUser., El signal create_perfil_usuario ya creó el perfil; solo cambia el rol., Validación cruzada (cantina.md §5.9): una referencia ya usada para         reca, Crea una mensualidad sin disparar la programación de notificaciones. (+2 more)
+Cohesion: 0.11
+Nodes (11): ActivarPortalRepresentantePermisosTests, asignar_rol(), crear_alumno(), crear_representante_con_portal(), PagosConMoraPortalTests, Control de roles para activar/desactivar acceso al portal de representantes, Verifica que pagos con recargo por mora (simples, mixtos, con vuelto     y abon, Helper: crea Representante + usuario Django + RepresentanteUser. (+3 more)
 
 ### Community 85 - "Community 85"
 Cohesion: 0.05
-Nodes (12): crear_usuario(), PermisoDirectorTests, Todas las rutas del módulo son exclusivas del Director (D5: + superusuario)., AdjuntosCierreTests, BaseAuditoriaB2, CierreDetalleTests, CierresListadoTests, HistorialCierreTests (+4 more)
+Nodes (11): crear_usuario(), PermisoDirectorTests, Todas las rutas del módulo son exclusivas del Director (D5: + superusuario)., AdjuntosCierreTests, BaseAuditoriaB2, CierreDetalleTests, CierresListadoTests, PanelEjecutivoTests (+3 more)
 
 ### Community 86 - "Community 86"
 Cohesion: 0.07
@@ -975,12 +1013,12 @@ Cohesion: 0.07
 Nodes (45): ConciliadorBancoCampos(), FORMATOS_FECHA, inputStyle, SEPARADORES, FORM_VACIO, ALIAS_BASE, anioCompleto(), cleanCell() (+37 more)
 
 ### Community 89 - "Community 89"
-Cohesion: 0.05
-Nodes (16): MovimientoTarjeta, AnulacionAuditoriaTests, CadenaBitacoraTests, CajaAuditoriaTests, _eventos(), InstrumentacionTestsBase, InventarioAuditoriaTests, ProductoAuditoriaTests (+8 more)
+Cohesion: 0.07
+Nodes (10): AnulacionAuditoriaTests, CadenaBitacoraTests, CajaAuditoriaTests, _eventos(), InstrumentacionTestsBase, InventarioAuditoriaTests, ProductoAuditoriaTests, Tests de la Fase 1 (carril B1) de la Auditoría de Cantina: instrumentación de l (+2 more)
 
 ### Community 90 - "Community 90"
 Cohesion: 0.11
-Nodes (30): ESTADOS, BitacoraFiltros(), TIPOS_ALERTA, TIPOS_EVENTO, BitacoraRangoFechas(), filtrosIniciales(), CierreCabecera(), CierreFiltros() (+22 more)
+Nodes (25): getCajerosAuditoria(), getCierres(), AlertaFiltros(), ESTADOS, BitacoraFiltros(), TIPOS_ALERTA, TIPOS_EVENTO, BitacoraRangoFechas() (+17 more)
 
 ### Community 91 - "Community 91"
 Cohesion: 0.09
@@ -1000,11 +1038,11 @@ Nodes (7): CandidatosTest, ConciliarTest, crear_usuario(), LoteAbiertoTest, Un c
 
 ### Community 95 - "Community 95"
 Cohesion: 0.03
-Nodes (65): _base_resultado(), calcular_calificacion(), calcular_calificaciones_seccion(), _calcular_legacy(), _calcular_plan(), _decimal(), _finalizar(), _moda_conservadora() (+57 more)
+Nodes (71): _base_resultado(), calcular_calificacion(), calcular_calificaciones_seccion(), _calcular_legacy(), _calcular_plan(), _decimal(), _finalizar(), _moda_conservadora() (+63 more)
 
 ### Community 96 - "Community 96"
-Cohesion: 0.14
-Nodes (13): InscripcionSerializer, Validación preventiva de período de inscripciones y aforo antes de         inic, CargoEspecialBloqueoInscripcionTest, _FakeRequest, InscripcionLockingCuposTest, InscripcionPeriodoCerradoTest, _payload_inscripcion(), Auditoría 2026-07-07, hallazgo Alto: la validación de cupos disponibles     se (+5 more)
+Cohesion: 0.08
+Nodes (20): AlumnoUpdateSerializer, InscripcionSerializer, Validación preventiva de período de inscripciones y aforo antes de         inic, AlumnoUpdateInfoEndpointReasignarRepresentanteTest, AlumnoUpdateSerializerReasignarRepresentanteTest, CargoEspecialBloqueoInscripcionTest, _FakeRequest, InscripcionLockingCuposTest (+12 more)
 
 ### Community 97 - "Community 97"
 Cohesion: 0.17
@@ -1015,76 +1053,76 @@ Cohesion: 0.18
 Nodes (10): APP FLOW — Flujo de la Aplicación, Convenciones del diagrama, FLUJO 1 — Diario de Clases y Horarios, FLUJO 2 — Módulo de Comunicación, FLUJO 3 — Portal Docente, FLUJO 4 — Seguimiento Gráfico del Rendimiento, FLUJO 5 — RBAC (Sistema de Permisos), FLUJO 6 — PWA e Instalación (+2 more)
 
 ### Community 100 - "Community 100"
-Cohesion: 0.04
-Nodes (50): PeriodoEscolarSelect(), SidebarFichaAlumno(), COLUMNAS, TablaAlumnos(), TablaAlumnosSkeleton(), getPeriodosEscolares(), SedeContext, FichaAlumnoModal() (+42 more)
+Cohesion: 0.05
+Nodes (34): SidebarFichaAlumno(), COLUMNAS, TablaAlumnos(), TablaAlumnosSkeleton(), getMensualidadesPorGrado(), comparar, ContenidoModal(), nombreGrado() (+26 more)
 
 ### Community 101 - "Community 101"
-Cohesion: 0.22
-Nodes (21): AdjustmentProposal, CouncilAuditLog, CouncilStudent, Estudiante evaluado dentro del Consejo de Evaluación., Propuesta de ajuste sujeta a validación de reglas y aprobación., Bitácora inmutable y secuencia de eventos del consejo (soporta SSE/delta sync)., AdjustmentApprovalSerializer, AdjustmentProposalSerializer (+13 more)
+Cohesion: 0.05
+Nodes (37): exportarMorososExcel(), listarLogsCobroWhatsApp(), useResumenAlertas(), FULL_HEIGHT_PAGES, MainLayout(), PAGE_TITLES, SedeSwitcher(), ACENTOS (+29 more)
 
 ### Community 102 - "Community 102"
 Cohesion: 0.14
 Nodes (13): Arranque de Celery + Beat, Desarrollo (3 terminales), Instalacion (una sola vez), Integracion con deploy.sh, Nota sobre config/celery.py, Produccion con Supervisor, Produccion con systemd, Tareas de Cuentas por Pagar (+5 more)
 
 ### Community 103 - "Community 103"
-Cohesion: 0.13
-Nodes (13): _detener_automaticamente(), _fecha_local(), fecha_programada(), generar_recargos_convenio(), _importe(), Calcula cada período desde el ancla original, sin deriva mensual., Saldo al inicio del día programado, antes de sus pagos.      Esta precedencia, Genera todos los períodos vencidos; repetir la llamada no duplica. (+5 more)
+Cohesion: 0.05
+Nodes (47): Deja constancia de que el módulo se apagó (los datos se conservan)., registrar_apagado_sede(), CicloCobranza, ConfiguracionCobranzaInteligente, Toggle de Cobranza Inteligente, por sede (ver PLAN_COBRANZA_INTELIGENTE.md §3)., Ciclo de seguimiento de UNA deuda (hoy: una Mensualidad). Ver     PLAN_COBRANZA, Regla del motor de Cobranza Inteligente (PLAN_COBRANZA_INTELIGENTE.md,     Fase, Aplicación devengada y auditable de la penalidad de un convenio. (+39 more)
 
 ### Community 104 - "Community 104"
-Cohesion: 0.02
-Nodes (85): Tareas Celery de la Auditoría de Cantina — carril B4 (Fase 2).  `cantina.audit, Genera un volcado SQL de la base de datos (SQLite en dev, PostgreSQL en producci, base64, Guarda contra un fallo que solo aparece en PostgreSQL (los tests corren en SQLi, celery_schedules, Command, escribir_claves(), generar_par() (+77 more)
+Cohesion: 0.04
+Nodes (45): BoletinInstitucionalBackendTests, _crear_config_sistema(), APITestCase, Genera un volcado SQL de la base de datos (SQLite en dev, PostgreSQL en producci, MigracionesSqlTests, django_core_mail, django_views, logging (+37 more)
 
 ### Community 105 - "Community 105"
-Cohesion: 0.13
-Nodes (20): _calcular_promedio_ponderado(), Motor determinista de sugerencias y simulación académica (Fase F4).  Propiedades, Calcula alternativas factibles ordenadas para alcanzar ``promedio_objetivo``., _respuesta_vacia(), simular_ajustes_academicos(), _to_dec(), _alumnos_seccion(), cuantizar() (+12 more)
+Cohesion: 0.24
+Nodes (9): _calcular_promedio_ponderado(), Motor determinista de sugerencias y simulación académica (Fase F4).  Propiedad, Calcula alternativas factibles ordenadas para alcanzar ``promedio_objetivo``., _respuesta_vacia(), simular_ajustes_academicos(), _to_dec(), _cfg(), MotorOptimizacionUnitPropertyTests (+1 more)
 
 ### Community 106 - "Community 106"
-Cohesion: 0.05
-Nodes (90): APIView, CandidatosConciliacionView, ConciliarOperacionView, ConfirmarMasivaView, FinalizarLoteAbiertoView, LoteAbiertoView, PropuestasConciliacionView, POST cobranza/conciliacion/auto/propuestas/  (solo lectura)      Body: {banco, (+82 more)
+Cohesion: 0.11
+Nodes (23): etapa_mas_avanzada_por_alumno(), {alumno_id: etapa} con la etapa más avanzada entre los ciclos abiertos y no, Set de sede_id con el módulo efectivamente encendido (None = sin sede)., sedes_con_inteligente_activa(), evaluar_reglas_cobranza_inteligente(), Evaluación diaria de reglas de Cobranza Inteligente (después de evaluar los, CarteraCiclosView, EnviosCobranzaView (+15 more)
 
 ### Community 107 - "Community 107"
-Cohesion: 0.13
-Nodes (22): activarTasaPersonalizadaCantina(), getAperturaCajaActual(), getTasaVigenteCantina(), restablecerTasaBcvCantina(), abrirDb(), guardarCachePos(), leerCachePos(), valorCachePos() (+14 more)
+Cohesion: 0.06
+Nodes (22): MovimientoTarjeta, GeneracionCodigoError, generar_codigo_tarjeta(), generar_serial_reposicion(), _nuevo_token(), Servicio ÚNICO para modificar TarjetaPrepago.saldo, y para generar el token opa, No se pudo generar un `codigo` único tras varios intentos (colisión persistente), Genera un token opaco y criptográficamente aleatorio (`secrets.choice`)     par (+14 more)
 
 ### Community 108 - "Community 108"
-Cohesion: 0.09
-Nodes (34): getBancos(), getComprobantes(), getConsumosCantina(), getCuentaCantina(), getDashboard(), getHistorial(), getReciboPago(), getSaldoTarjetaCantina() (+26 more)
+Cohesion: 0.07
+Nodes (24): getPlanesEvaluacionAlumnoPortal(), getRendimientoAlumnoPortal(), enviarMensajePortal(), getDocentesAlumnoPortal(), getMensajesPortal(), marcarMensajeLeidoPortal(), getDashboard(), failedQueue (+16 more)
 
 ### Community 109 - "Community 109"
-Cohesion: 0.06
-Nodes (35): confirmarResetPassword(), solicitarResetPassword(), AppProviders(), BannerInstalarApp(), BrandingHead(), DesktopRail(), ITEMS, DocenteLayout() (+27 more)
+Cohesion: 0.07
+Nodes (30): getBoletinDetallePortal(), getBoletinesPortal(), confirmarResetPassword(), solicitarResetPassword(), BannerInstalarApp(), BrandingHead(), EstudianteSelector(), iniciales() (+22 more)
 
 ### Community 110 - "Community 110"
 Cohesion: 0.07
 Nodes (26): Agente 2A — Datos y migraciones *(único dueño de migraciones)*, Agente 2B — Motor de render *(sin BD, puro y testeable)*, Agente 2C — Estructura frontend *(contra los stubs del contrato)*, Agente 2D — Editor de texto y placeholders, Agente 3A — Endpoints DRF *(depende de 2A y 2B)*, Agente 3B — Generación del PDF *(depende de D2)*, Agente 4A — Permisos y datos sensibles, Agente 4B — Firma, correlativo y auditoría (+18 more)
 
 ### Community 111 - "Community 111"
-Cohesion: 0.08
-Nodes (20): _cfg_to_dict(), _check_rol(), ConfiguracionNotificacionesView, _ocultar_secretos(), PerfilEmailRemitenteView, Config SMTP por área (cobranza / control_estudios)., POST: crea o reactiva la suscripcion push del representante autenticado     par, Reemplaza en `data` los campos secretos por '••••' + últimos 4 chars.     El fr (+12 more)
+Cohesion: 0.23
+Nodes (7): _cfg_to_dict(), _check_rol(), ConfiguracionNotificacionesView, _ocultar_secretos(), PerfilEmailRemitenteView, Config SMTP por área (cobranza / control_estudios)., Reemplaza en `data` los campos secretos por '••••' + últimos 4 chars.     El fr
 
 ### Community 112 - "Community 112"
 Cohesion: 0.10
 Nodes (21): asignarYRecargarTarjeta(), buscarTarjetaOperacion(), getBancosCantina(), recargarTarjetaCajero(), ESTADO_LABELS, FIELD_STYLE, GestionQrPanel(), METODOS (+13 more)
 
 ### Community 113 - "Community 113"
-Cohesion: 0.14
-Nodes (6): Usuario → {"id", "nombre"}; None → None., Un turno es una `AperturaCajaCantina`. `fin` es el cierre de la apertura     (o, turno_dict(), usuario_dict(), ExcepcionVentaSerializer, Fila de `reportes/excepciones/`. Espera ventas con `cajero`, `apertura` y     `
+Cohesion: 0.08
+Nodes (4): ResumenAlertasTests, ResumenMetricasTests, ResumenOperacionTests, ResumenParametrosTests
 
 ### Community 114 - "Community 114"
-Cohesion: 0.09
-Nodes (6): Rutas de la Auditoría de Cantina, montadas en /api/cantina/auditoria/.  Fase 0, healthcheck(), Readiness check for the reverse proxy and external monitoring.      The endpoi, django_conf_urls_static, django_urls, rest_framework_routers
+Cohesion: 0.08
+Nodes (31): AlertasInformeEjecutivo(), ESTILOS, Barras(), DistribucionIngresos(), COL_ALERTAS, COL_ANULACIONES_CAJERO, COL_CAJA, COL_DIFERENCIAS (+23 more)
 
 ### Community 115 - "Community 115"
-Cohesion: 0.10
-Nodes (28): AVATAR_STYLE, AvatarAlumno(), BarraProgresoLista, capitalizar(), InicioPaseLista(), FilaRapida, MarcadoRapido(), iniciales() (+20 more)
+Cohesion: 0.12
+Nodes (29): AVATAR_STYLE, AvatarAlumno(), BarraProgresoLista, FilaRapida, MarcadoRapido(), iniciales(), nombreLegible(), PARTICULAS (+21 more)
 
 ### Community 116 - "Community 116"
-Cohesion: 0.07
-Nodes (20): AdjuntoRevisionSerializer, CierreDetalleSerializer, CierreFilaSerializer, EventoAuditoriaSerializer, fecha_hora(), Fila del listado `GET cierres/`. Espera un cierre de `queryset_cierres()`., `GET cierres/<id>/`: la fila más el desglose. Espera un cierre de     `queryset, Evento de bitácora con la forma de §5. El usuario sale del snapshot     (`usuar (+12 more)
+Cohesion: 0.05
+Nodes (35): _etiquetas_aperturas(), _etiquetas_cierres(), etiquetas_objetos(), _ids_enteros(), Meta, Serializers de bitácora, alertas y parámetros de la Auditoría de Cantina — carr, {(objeto_tipo, objeto_id): etiqueta legible} para una página de eventos:     un, AdjuntoRevisionSerializer (+27 more)
 
 ### Community 117 - "Community 117"
-Cohesion: 0.19
-Nodes (16): _actualizar_articulos(), anular(), anular_por_cuenta(), _bitacora(), calcular_totales(), crear_desde_cuenta_pagada(), _d(), duplicar() (+8 more)
+Cohesion: 0.10
+Nodes (24): comprometido_abierto(), Deuda abierta de CxP (pendiente/parcial, no anulada) en USD y VES.      Respet, Persiste ambos snapshots monetarios sin convertir de nuevo en reportes., _actualizar_articulos(), anular(), anular_por_cuenta(), _bitacora(), calcular_totales() (+16 more)
 
 ### Community 118 - "Community 118"
 Cohesion: 0.05
@@ -1096,23 +1134,19 @@ Nodes (24): _arrayLikeToArray(), augment(), buildAstral(), cacheAstral(), cacheI
 
 ### Community 120 - "Community 120"
 Cohesion: 0.07
-Nodes (16): cambiarContrasena(), createEventoCalendario(), deleteEventoCalendario(), getAlertasRiesgo(), getComparacionMateria(), getEventosCalendario(), getMiHorario(), getProximasEvaluaciones() (+8 more)
+Nodes (14): cambiarContrasena(), createEventoCalendario(), deleteEventoCalendario(), getEventosCalendario(), getProximasEvaluaciones(), getRendimientoAlumno(), ModalNuevoEvento(), TIPOS (+6 more)
 
 ### Community 121 - "Community 121"
-Cohesion: 0.06
-Nodes (10): validar_tamano_adjunto(), validar_tamano_adjunto(), Valida ``BancoInstitucional.config_estado_cuenta`` (todas las claves son     op, validar_config_estado_cuenta(), ValidacionConfigEstadoCuentaTest, validar_tamano_adjunto(), egresos_visibles(), Un get sobre este queryset devuelve 404 si la sede no es visible. (+2 more)
+Cohesion: 0.07
+Nodes (8): validar_tamano_adjunto(), validar_tamano_adjunto(), Valida ``BancoInstitucional.config_estado_cuenta`` (todas las claves son     op, validar_config_estado_cuenta(), ValidacionConfigEstadoCuentaTest, validar_tamano_adjunto(), validar_comprobante(), ValidationError
 
 ### Community 122 - "Community 122"
-Cohesion: 0.09
-Nodes (8): PortalCantinaTestBase, PortalConsumosCantinaTests, PortalCuentaCantinaTests, PortalRecargarTarjetaTests, PortalSaldoTarjetaTests, IDOR: pedir el alumno_id de OTRO representante debe dar 404, no 403 ni fuga de d, Una referencia ya usada en cobranza.Pago no puede reutilizarse en una recarga de, Una referencia ya usada en una RecargaTarjeta pendiente/aprobada bloquea un nuev
-
-### Community 123 - "Community 123"
-Cohesion: 0.09
-Nodes (7): ConfiguracionSistemaSerializer, AlumnoUpdateInfoEndpointReasignarRepresentanteTest, AlumnoUpdateSerializerReasignarRepresentanteTest, RepresentanteCRUDSerializer.get_portal_creado/get_portal_activo acceden a     o, Caso real reportado: un alumno quedó vinculado al representante equivocado, Mismo caso que AlumnoUpdateSerializerReasignarRepresentanteTest pero disparado, RepresentanteViewSetNPlusOneTest
+Cohesion: 0.08
+Nodes (9): PortalCantinaTestBase, PortalConsumosCantinaTests, PortalCuentaCantinaTests, PortalPagoDeudaTarjetaTests, PortalRecargarTarjetaTests, PortalSaldoTarjetaTests, IDOR: pedir el alumno_id de OTRO representante debe dar 404, no 403 ni fuga de d, Una referencia ya usada en cobranza.Pago no puede reutilizarse en una recarga de (+1 more)
 
 ### Community 124 - "Community 124"
-Cohesion: 0.09
-Nodes (36): cerrar_consejo_atomico(), previsualizar_cierre_consejo(), Servicios de cierre atómico, generación idempotente de actas PDF y boletines (Fa, Evalúa requisitos de cierre sin mutar la BD., Cierre oficial atómico: valida, publica ajustes, cierra sesión y crea acta pendi, reabrir_consejo_excepcional(), cambiar_bloqueo_snapshot(), crear_propuesta_ajuste() (+28 more)
+Cohesion: 0.07
+Nodes (49): cerrar_consejo_atomico(), previsualizar_cierre_consejo(), Servicios de cierre atómico, generación idempotente de actas PDF y boletines (Fa, Evalúa requisitos de cierre sin mutar la BD., Cierre oficial atómico: valida, publica ajustes, cierra sesión y crea acta pendi, reabrir_consejo_excepcional(), cambiar_bloqueo_snapshot(), crear_propuesta_ajuste() (+41 more)
 
 ### Community 125 - "Community 125"
 Cohesion: 0.67
@@ -1131,8 +1165,8 @@ Cohesion: 0.07
 Nodes (11): _crear_configuracion_sistema(), _crear_usuario(), DeletePlantillaConHistoricoTests, EmitirConstanciaCorrelativoTests, FirmanteSingletonTests, PdfConstanciaSinModuloTests, PermisoSensibleNominaTests, PlaceholdersViewTests (+3 more)
 
 ### Community 130 - "Community 130"
-Cohesion: 0.13
-Nodes (16): EmpleadoAdmin, TipoCargoAdmin, BancoNomina, Empleado, Meta, TipoCargo, BancoNominaSerializer, EmpleadoSerializer (+8 more)
+Cohesion: 0.14
+Nodes (15): rest_framework_decorators, EmpleadoAdmin, TipoCargoAdmin, BancoNomina, Empleado, Meta, TipoCargo, BancoNominaSerializer (+7 more)
 
 ### Community 131 - "Community 131"
 Cohesion: 0.09
@@ -1147,12 +1181,12 @@ Cohesion: 0.06
 Nodes (31): 0. Qué cambia respecto a la versión anterior, 1. Puntos de partida en el código actual, 2. Calendario, 3. Toggle de Cobranza Inteligente (encendido / apagado), Auditoría, Fase 0 — Definir el producto y conocer el punto de partida (semanas 1–2), Fase 1 — Núcleo: toggle y un ciclo por cada deuda (semanas 3–4), Fase 2 — Automatizar la comunicación (semanas 5–6) (+23 more)
 
 ### Community 134 - "Community 134"
-Cohesion: 0.11
-Nodes (10): generar_mensualidades_mes_actual(), Se ejecuta el día 1 de cada mes (Celery Beat) y crea la mensualidad del mes, _crear_alumno(), DiaLimitePagoGlobalTest, InscripcionGeneraDeudaTest, Con dia_limite_pago=1 y hoy=2/jul, la mensualidad generada activa la mora., Valida el flujo completo de inscripción: bloqueo por cuota impaga y     que al, El día límite configurado en ConfiguracionSistema debe propagarse a los     alu (+2 more)
+Cohesion: 0.08
+Nodes (10): PortalLoginTests, PortalRefreshCookieTests, PortalResetPasswordTests, PortalTestBase, El link va en el cuerpo HTML del email; lo parseamos de la query string., SEGURIDAD: misma respuesta 200 + mismo mensaje, sin enviar email —         evit, Refresh y logout del portal ahora usan la cookie HttpOnly     `portal_refresh_t, ArchivoComprobanteTests (+2 more)
 
 ### Community 135 - "Community 135"
-Cohesion: 0.08
-Nodes (27): actualizarTiposPush(), desuscribirPush(), getAvisosPortal(), getEstadoPush(), marcarAvisoLeido(), marcarTodosAvisosLeidos(), suscribirPush(), cambiarContrasena() (+19 more)
+Cohesion: 0.06
+Nodes (35): actualizarTiposPush(), desuscribirPush(), getAvisosPortal(), getEstadoPush(), marcarAvisoLeido(), marcarTodosAvisosLeidos(), suscribirPush(), cambiarContrasena() (+27 more)
 
 ### Community 136 - "Community 136"
 Cohesion: 0.08
@@ -1167,28 +1201,28 @@ Cohesion: 0.06
 Nodes (29): 13 · Materias, 1. Qué muestra la pantalla, 2. Paso a paso, 3. Campos del formulario, 4. Qué pasa después, 5. Errores frecuentes y qué hacer, 6. Advertencias, Agregar una materia (+21 more)
 
 ### Community 139 - "Community 139"
-Cohesion: 0.08
-Nodes (11): enviar_push(), _payload_push(), JSON que lee public/push-sw.js. `icon` (opcional) es el logo del     colegio en, Envia una notificacion Web Push a una SuscripcionPush especifica.     Si el end, Envia un push puntual a una suscripcion (ej. notificacion de prueba     al acti, task_enviar_push(), crear_representante_con_portal(), EnviarPushTests (+3 more)
+Cohesion: 0.07
+Nodes (10): enviar_push(), _payload_push(), JSON que lee public/push-sw.js. `icon` (opcional) es el logo del     colegio en, Envia una notificacion Web Push a una SuscripcionPush especifica.     Si el end, crear_representante_con_portal(), EnviarPushTests, SuscripcionPushConJWTRealTests, PushRepresentanteContratoTests (+2 more)
 
 ### Community 140 - "Community 140"
-Cohesion: 0.13
-Nodes (16): advertencia_sin_costo(), monto_excepcion(), MovimientoReporteSerializer, Qué se suma en `monto_usd`: el descuento otorgado o el total de la venta., Fila de `reportes/inventario/`. Espera `producto` y `usuario` en `select_related, error(), filtros_comunes(), parsear_opcion() (+8 more)
+Cohesion: 0.10
+Nodes (20): ExcepcionVentaSerializer, monto_excepcion(), MovimientoReporteSerializer, Qué se suma en `monto_usd`: el descuento otorgado o el total de la venta., Fila de `reportes/excepciones/`. Espera ventas con `cajero`, `apertura` y     `, Fila de `reportes/inventario/`. Espera `producto` y `usuario` en `select_related, Rutas de la Auditoría de Cantina, montadas en /api/cantina/auditoria/.  Fase 0, error() (+12 more)
 
 ### Community 141 - "Community 141"
-Cohesion: 0.09
-Nodes (31): corte_global_activo(), obtener_configuracion(), Estado del toggle de Cobranza Inteligente (PLAN_COBRANZA_INTELIGENTE.md §3)., _canales_permitidos(), _ciclos_vigentes(), dentro_de_horario(), _destinos(), _envia_de_verdad() (+23 more)
+Cohesion: 0.07
+Nodes (39): corte_global_activo(), obtener_configuracion(), Estado del toggle de Cobranza Inteligente (PLAN_COBRANZA_INTELIGENTE.md §3)., BajaCobranza, EnvioCobranza, Un aviso consolidado por representante, regla y día. La clave única     (repres, Baja voluntaria de un representante para un canal de cobranza., _canales_permitidos() (+31 more)
 
 ### Community 142 - "Community 142"
-Cohesion: 0.12
-Nodes (28): BASE, CLAVE, FECHA, montar(), SERVIDOR, useBorradorAsistencia(), borradorDifiere(), borrarBorrador() (+20 more)
+Cohesion: 0.17
+Nodes (22): borradorDifiere(), borrarBorrador(), cacheCola, claveBorrador(), claveCola(), encolarEnvio(), escribirBorrador(), escribirCola() (+14 more)
 
 ### Community 143 - "Community 143"
-Cohesion: 0.16
-Nodes (19): actualizarParametrosAuditoria(), atenderAlerta(), getAlertas(), getBitacora(), getCierres(), getHistorialCierre(), getParametrosAuditoria(), getReporteExcepciones() (+11 more)
+Cohesion: 0.10
+Nodes (23): actualizarParametrosAuditoria(), atenderAlerta(), getAlertas(), getBitacora(), getHistorialCierre(), getPanel(), getParametrosAuditoria(), getReporteExcepciones() (+15 more)
 
 ### Community 144 - "Community 144"
-Cohesion: 0.07
-Nodes (23): inteligente_activa_para_sede(), al_crear_mensualidad(), Al crear una nueva mensualidad impaga, programa automáticamente     las notific, ExclusionFlujoAnteriorTest, ToggleApiTest, ToggleBase, _dias_recordatorio(), programar_notificaciones_mensualidad() (+15 more)
+Cohesion: 0.13
+Nodes (16): _dias_recordatorio(), programar_notificaciones_mensualidad(), Push/email al representante tras aprobar o rechazar su comprobante     (best-ef, Envia un push puntual a una suscripcion (ej. notificacion de prueba     al acti, Lee el cronograma configurable de recordatorios de mora (día 0 es fijo)., Verifica que la mensualidad siga impaga antes de delegar el envío en     task_n, Programa los 4 avisos automáticos de mora para una mensualidad recién creada., task_enviar_push() (+8 more)
 
 ### Community 145 - "Community 145"
 Cohesion: 0.11
@@ -1199,20 +1233,20 @@ Cohesion: 0.04
 Nodes (45): 10. Errores frecuentes y qué hacer, 11. Advertencias, 12. Dos cajas: Cantina y Librería, 13. Vender a crédito, 14. Cuentas por cobrar, 15. Registrar un abono, 16. Abono retroactivo, 17. Cierre por área (+37 more)
 
 ### Community 147 - "Community 147"
-Cohesion: 0.14
-Nodes (15): _datos_bancarios_texto(), hubo_envio_reciente(), _monto_cobro(), Servicio de cobranza por WhatsApp: agrupa la mora por representante (un represe, REF. 100,00 (Bs. 4.050,00)': mismo formato REF. + bolívares a la     tasa BCV v, Reemplaza los tokens de `plantilla.cuerpo` con los datos reales del     grupo (, renderizar_mensaje_cobro(), ultimo_envio() (+7 more)
+Cohesion: 0.10
+Nodes (14): _datos_bancarios_texto(), hubo_envio_reciente(), _monto_cobro(), REF. 100,00 (Bs. 4.050,00)': mismo formato REF. + bolívares a la     tasa BCV v, Reemplaza los tokens de `plantilla.cuerpo` con los datos reales del     grupo (, renderizar_mensaje_cobro(), ultimo_envio(), AvisoMoraRefTests (+6 more)
 
 ### Community 148 - "Community 148"
 Cohesion: 0.09
 Nodes (14): AttachContainer(), callDep(), ContainerCSS(), countResults(), DropdownCSS(), handler(), hasProp(), makeNormalize() (+6 more)
 
 ### Community 149 - "Community 149"
-Cohesion: 0.19
-Nodes (11): cuentas_cxc_morosas(), debe_notificarse_hoy(), dias_en_negativo(), parsear_dias_configurados(), Fuente de verdad para el criterio de "saldo negativo sostenido" en cantina. Un, Titulares de CxC (representantes y clientes generales) con deuda pendiente., Convierte el string de ParametroCantina.dias_alerta_saldo_negativo     (ej. '1,, Recorre tarjetas en negativo y notifica según ParametroCantina.dias_alerta_saldo (+3 more)
+Cohesion: 0.13
+Nodes (15): cuentas_cxc_morosas(), debe_notificarse_hoy(), dias_en_negativo(), parsear_dias_configurados(), Fuente de verdad para el criterio de "saldo negativo sostenido" en cantina. Un, Titulares de CxC (representantes y clientes generales) con deuda pendiente., Convierte el string de ParametroCantina.dias_alerta_saldo_negativo     (ej. '1,, Recorre tarjetas en negativo y notifica según ParametroCantina.dias_alerta_saldo (+7 more)
 
 ### Community 150 - "Community 150"
-Cohesion: 0.11
-Nodes (19): _configuracion(), _destinatarios(), enviar_resumen_diario(), _mensaje(), procesar_recordatorios(), Recordatorios de cuentas por pagar.  El canal ``whatsapp`` queda reservado: es, Reserva idempotentemente un envío antes de realizar efectos externos., Envía recordatorios pendientes. ``hoy`` permite pruebas deterministas. (+11 more)
+Cohesion: 0.14
+Nodes (15): _configuracion(), _destinatarios(), enviar_resumen_diario(), _mensaje(), procesar_recordatorios(), Recordatorios de cuentas por pagar.  El canal ``whatsapp`` queda reservado: es, Reserva idempotentemente un envío antes de realizar efectos externos., Envía recordatorios pendientes. ``hoy`` permite pruebas deterministas. (+7 more)
 
 ### Community 151 - "Community 151"
 Cohesion: 0.10
@@ -1223,8 +1257,8 @@ Cohesion: 0.10
 Nodes (19): 0. Reglas duras, 10. BLOQUE 8 — Estado de cuenta en la ficha del representante, 11. BLOQUE 9 — Tests backend, 12. Fuera de alcance (NO lo hagas), 13. Commits, 14. Reporte final, 1. Contexto ya verificado del código (no lo re-investigues), 2. Definiciones canónicas (aprobadas por el usuario, no las cambies) (+11 more)
 
 ### Community 154 - "Community 154"
-Cohesion: 0.18
-Nodes (4): MigracionesSqlTests, ValidacionRecargosConvenioTest, GenerarVapidTests, SimpleTestCase
+Cohesion: 0.10
+Nodes (21): getResumenEjecutivo(), filtros, resumenFixture(), ALINEA_DERECHA, COLORES_ALERTA, dibujarMembrete(), exportarReporteExcel(), exportarReportePDF() (+13 more)
 
 ### Community 155 - "Community 155"
 Cohesion: 0.08
@@ -1235,12 +1269,12 @@ Cohesion: 0.10
 Nodes (12): _arrayLikeToArray(), augment(), cacheInvertedBmp(), charCode(), clipDuplicates(), copyRegex(), _createForOfIteratorHelper(), isType() (+4 more)
 
 ### Community 157 - "Community 157"
-Cohesion: 0.03
-Nodes (67): calcAVEC(), calcPrimaAntiguedad(), calcPrimaPostgrado(), CESTA_DEFAULT, EMPTY_RECIBO, loadCestaConfig(), loadConceptosUniversales(), POSTGRADO_PCT (+59 more)
+Cohesion: 0.14
+Nodes (19): fmtBs(), inputStyle, labelStyle, Pagos(), PERIODOS, TABS_CESTA, TIPO_LABEL, useEscape() (+11 more)
 
 ### Community 158 - "Community 158"
-Cohesion: 0.09
-Nodes (33): agregados_rentabilidad(), agregados_resumen_inventario(), agregados_ventas_por_linea(), agregados_ventas_por_venta(), _cero(), costo_linea(), descuento_linea(), detalles_completados() (+25 more)
+Cohesion: 0.08
+Nodes (44): agregados_rentabilidad(), agregados_resumen_inventario(), agregados_ventas_por_linea(), agregados_ventas_por_venta(), _cero(), costo_linea(), descuento_linea(), detalles_completados() (+36 more)
 
 ### Community 160 - "Community 160"
 Cohesion: 0.16
@@ -1248,7 +1282,7 @@ Nodes (4): EliminacionRepresentanteTest, PermisosRolSecretariaTest, Alineación 
 
 ### Community 161 - "Community 161"
 Cohesion: 0.02
-Nodes (121): actualizarConfiguracionMetaBanco(), crearMetaBanco(), eliminarMetaBanco(), exportarEstadoPorConceptoExcel(), exportarMensualidadesPorMontoExcel(), exportarMorososExcel(), getBandejaInteligente(), getConceptosCobrables() (+113 more)
+Nodes (122): exportarEstadoPorConceptoExcel(), exportarMensualidadesPorMontoExcel(), getConceptosCobrables(), getDetalleMensualidadesPorMonto(), getEstadoCuentaRepresentante(), getEstadoPorConcepto(), getMensualidadesPorMonto(), getResumenPorConcepto() (+114 more)
 
 ### Community 162 - "Community 162"
 Cohesion: 0.12
@@ -1267,36 +1301,36 @@ Cohesion: 0.07
 Nodes (26): 1. Las secciones del portal, 2. Inicio, 31 · Portal de Representantes, 3. Reportar un pago por transferencia, 4. Las demás secciones, 5. Campos del formulario, 6. Qué pasa después, 7. Errores frecuentes y qué hacer (+18 more)
 
 ### Community 166 - "Community 166"
-Cohesion: 0.18
-Nodes (10): PuedeEscribirCxP, PuedeGestionarCxP, PuedeVerCxP, rol(), BaseReporteCxP, CalendarioCxPView, EstadoProveedorCxPView, ProyeccionCxPView (+2 more)
+Cohesion: 0.19
+Nodes (8): PuedeVerCxP, rol(), BaseReporteCxP, CalendarioCxPView, EstadoProveedorCxPView, ProyeccionCxPView, ReporteCxPView, TableroCxPView
 
 ### Community 167 - "Community 167"
 Cohesion: 0.10
 Nodes (11): AREAS_EMAIL, EMPTY_FORM, EMPTY_PERFIL_EMAIL, MORA_KEYS, SECRET_FIELDS, useConfiguracionNotificaciones(), WHATSAPP_KEYS, ConfiguracionNotificaciones() (+3 more)
 
 ### Community 168 - "Community 168"
-Cohesion: 0.43
-Nodes (5): crear_usuario(), HistorialTasaPropiaTests, Tests de la tasa de cambio de Cantina: alterna de forma auditable entre BCV y u, TasaCantinaBase, VentaConservaTasaTests
+Cohesion: 0.09
+Nodes (27): django_core_files_base, hmac, mimetypes, avisar_equipo(), buscar_representante(), _config(), _descargar(), firma_meta_valida() (+19 more)
 
 ### Community 169 - "Community 169"
-Cohesion: 0.16
-Nodes (9): AplicacionPago, Abono inmutable de una operación a una deuda concreta.      ``monto_pagado`` d, datos_recibo(), Datos del recibo de la operación a la que pertenece `pago`. Misma lógica     qu, MotorReciboTests, NotificacionPagoReciboTests, El recibo nuevo nunca debe imprimir el nominal como si se cobró., ReciboBase (+1 more)
+Cohesion: 0.12
+Nodes (10): datos_recibo(), firmar_enlace_recibo(), Token firmado (SECRET_KEY) con el id del primer pago de la operación., Datos del recibo de la operación a la que pertenece `pago`. Misma lógica     qu, MotorReciboTests, NotificacionPagoReciboTests, El recibo nuevo nunca debe imprimir el nominal como si se cobró., ReciboBase (+2 more)
 
 ### Community 170 - "Community 170"
-Cohesion: 0.14
-Nodes (28): Única función que traduce una clave de concepto a (modelo, nivel,     filtro_ex, resolver_concepto(), _abonos(), anular(), anular_pago(), anular_por_egreso(), aplazar(), aprobar_pago() (+20 more)
+Cohesion: 0.15
+Nodes (26): _abonos(), anular(), anular_pago(), anular_por_egreso(), aplazar(), aprobar_pago(), confirmar_monto(), crear() (+18 more)
 
 ### Community 171 - "Community 171"
-Cohesion: 0.19
-Nodes (9): buscarAlumnosPreinscripcion(), descargarPreinscripcionBlob(), descargarPreinscripcionMasivaBlob(), SECCIONES_CAMPOS_PREINSCRIPCION, TODOS_LOS_CAMPOS_PREINSCRIPCION, usePreinscripcion(), ESTADO_LABELS, Preinscripcion() (+1 more)
+Cohesion: 0.15
+Nodes (19): getBancos(), getComprobantes(), getConsumosCantina(), getCuentaCantina(), getSaldoTarjetaCantina(), getTarjetasPagoCuentaCantina(), pagarCuentaCantinaConTarjeta(), recargarTarjetaCantina() (+11 more)
 
 ### Community 172 - "Community 172"
 Cohesion: 0.08
 Nodes (24): 02 · Acceso y cuenta, 10. Advertencias, 1. Entrar al sistema (personal y docentes), 2. Entrar al portal (representantes), 3. Cambiar tu contraseña, 4. Recuperar la contraseña (solo representantes), 5. Reiniciar la contraseña de otra persona, 6. Cerrar sesión (+16 more)
 
 ### Community 174 - "Community 174"
-Cohesion: 0.10
-Nodes (34): AlertaSerializer, EventoBitacoraSerializer, ParametrosAuditoriaSerializer, GET/PUT `parametros/`. El PUT admite envío parcial: los campos omitidos     con, Evento del listado `GET bitacora/` (§5). Igual al de B2 pero con     `objeto_et, Toda vista del módulo hereda de aquí: exclusiva del Director., VistaAuditoria, AlertasListView (+26 more)
+Cohesion: 0.06
+Nodes (50): AlertaSerializer, EventoBitacoraSerializer, ParametrosAuditoriaSerializer, GET/PUT `parametros/`. El PUT admite envío parcial: los campos omitidos     con, Snapshot JSON de los campos editables (para `antes`/`despues` del evento)., Evento del listado `GET bitacora/` (§5). Igual al de B2 pero con     `objeto_et, valores_parametros(), queryset_cierres() (+42 more)
 
 ### Community 175 - "Community 175"
 Cohesion: 0.08
@@ -1311,15 +1345,15 @@ Cohesion: 0.08
 Nodes (24): 10. Advertencias, 1. Las pestañas del módulo, 2. Usuarios, 37 · Sistemas, 3. Notificaciones, 4. Log de envíos, 5. Limpieza de datos, 6. Respaldos (+16 more)
 
 ### Community 178 - "Community 178"
-Cohesion: 0.22
-Nodes (5): firmar_enlace_recibo(), pago_principal(), Token firmado (SECRET_KEY) con el id del primer pago de la operación., Primer pago de la operación: su factura_id es el N° de recibo., ReciboEndpointsTests
+Cohesion: 0.17
+Nodes (10): leer_enlace_recibo(), nombre_archivo_recibo(), numero_recibo(), pago_principal(), id del pago del token, o None si es inválido o venció., Primer pago de la operación: su factura_id es el N° de recibo., FileResponse con el recibo de cobranza (motor único, recibo_cobranza.py)., _respuesta_recibo_pdf() (+2 more)
 
 ### Community 179 - "Community 179"
 Cohesion: 0.09
 Nodes (22): 1. Autenticación separada para representantes, 2. Dashboard del representante, 3. Pago online, 4. Notificaciones automáticas de cobranza (backend), 5. Diseño y UX, Componentes obligatorios, CONTEXTO DEL PROYECTO, Criterio de aceptación (+14 more)
 
 ### Community 180 - "Community 180"
-Cohesion: 0.15
+Cohesion: 0.14
 Nodes (5): _crear_alumno(), _crear_representante(), EstadoPorConceptoDetalleTest, MensualidadesPorMontoTest, La exclusión solo aplica a la deuda abierta: la recaudación         histórica n
 
 ### Community 181 - "Community 181"
@@ -1340,11 +1374,11 @@ Nodes (18): _construir_estilos(), generar_pdf_constancia(), Genera el PDF de una
 
 ### Community 185 - "Community 185"
 Cohesion: 0.10
-Nodes (27): rutaCierre(), AlertaAtenderModal(), avisarAlertasCambiadas(), AlertaFiltros(), AlertaTab(), AlertaTarjeta(), AlertaTarjetaSkeleton(), destinoReferencia() (+19 more)
+Nodes (25): AlertaAtenderModal(), avisarAlertasCambiadas(), AlertaTab(), AlertaTarjeta(), AlertaTarjetaSkeleton(), destinoReferencia(), ICONO_SEVERIDAD, BitacoraCambios() (+17 more)
 
 ### Community 186 - "Community 186"
-Cohesion: 0.13
-Nodes (5): PortalDashboardTests, La fecha de vencimiento real de la cuota, la misma que usa mora., Mismo criterio que morosos y WhatsApp: la cuota del mes que todavía         no, Proyecto de inversión por su saldo (no el bruto) y la solvencia         pendien, Un usuario administrativo (sin RepresentanteUser) no puede usar el portal.
+Cohesion: 0.15
+Nodes (24): dinero(), `CierreCajaCantina.totales_por_metodo` ({metodo: {ventas, abonos,         recar, Decimal → string con 2 decimales ("12.50"); None → None., advertencia_sin_costo(), fila_rentabilidad(), margen_pct(), margen / ventas × 100 con 2 decimales; null si no hay ventas con costo., Fila (con clave) o totales (sin clave) de `reportes/rentabilidad/`. (+16 more)
 
 ### Community 187 - "Community 187"
 Cohesion: 0.09
@@ -1355,64 +1389,64 @@ Cohesion: 0.13
 Nodes (6): AjaxAdapter(), DecoratedClass(), Defaults(), makeRequire(), Options(), Translation()
 
 ### Community 189 - "Community 189"
-Cohesion: 0.18
-Nodes (12): exportarVentasExcel(), getReporteVentas(), CantinaReportes(), FIELD_STYLE, haceNDiasISO(), hoyISO(), parseLocalDate(), toISODate() (+4 more)
+Cohesion: 0.08
+Nodes (22): anularVenta(), exportarVentasExcel(), getAperturaCajaActual(), getReporteVentas(), ETIQUETA_AREA, notificarAperturaCambiada(), CantinaLayout(), NAV_ITEMS (+14 more)
 
 ### Community 190 - "Community 190"
 Cohesion: 0.13
 Nodes (7): ApiPushUsuarioTests, DisparadoresTests, EnvioPushUsuarioTests, suscribir(), usuario(), notificar_comprobante_subido(), Notifica al equipo de cobranza que un representante subió     un comprobante de
 
 ### Community 191 - "Community 191"
-Cohesion: 0.15
-Nodes (11): listar_comprobantes_por_procesar(), Tasa BCV (valor_bs) de la fecha, o la última anterior; si no hay     ninguna, l, Comprobantes `pendiente` del portal candidatos para una línea del banco.     Ya, _tasa_en(), _tipo_archivo(), Retorna la última tasa BCV de la fecha o, si falta, la última anterior., tasa_para_fecha(), ComprobanteProtegidoView (+3 more)
+Cohesion: 0.18
+Nodes (21): ACTIVE_STYLE, FIELD_STYLE, IDLE_STYLE, MetodoPagoFields(), camposMetodoVenta(), digitos(), esMetodoBancario(), esMetodoVes() (+13 more)
 
 ### Community 192 - "Community 192"
-Cohesion: 0.15
+Cohesion: 0.14
 Nodes (5): PagoRetroactivoTasaHistoricaTest, Endpoint A (PagoRetroactivoSerializer / cargar_pago_retroactivo):     tasa manu, Endpoint B (PagoCreateSerializer / RegistrarPagoView): modo     retroactivo mul, Sin fecha_pago, el resultado debe ser bit a bit igual al flujo         actual:, RegistrarPagoFechaRetroactivaTest
 
 ### Community 193 - "Community 193"
-Cohesion: 0.18
-Nodes (7): Política central de autorización para datos académicos.  Los filtros de sede s, ``None`` significa acceso global/single-sede; una lista vacía, denegado., rol_usuario(), sedes_academicas_ids(), tiene_rol(), consejos_queryset_para(), Filtra consejos por sede (fail-closed) y participación explícita para docentes (
+Cohesion: 0.13
+Nodes (19): conciliar_item(), conciliar_movimiento(), listar_movimientos_previos(), _lote_abierto(), _obtener_o_crear_lote_abierto(), _parsear_fechas_linea(), Línea del banco ya conciliada, con sus agregados (puede cubrir varias operacione, AAAA-MM-DD[,AAAA-MM-DD...]' → [date]. Lanza ErrorConciliacion. (+11 more)
 
 ### Community 194 - "Community 194"
-Cohesion: 0.33
+Cohesion: 0.29
 Nodes (4): _firma_coincide(), Firma mágica real del archivo según su extensión declarada., Valida extensión (imagen/PDF), tamaño máximo (5 MB) y que el     contenido real, validar_adjunto_revision()
 
 ### Community 195 - "Community 195"
-Cohesion: 0.10
-Nodes (6): AperturaCajaCantinaAislamientoTests, AperturaCajaCantinaGetTests, AperturaCajaCantinaPostTests, AperturaCajaCantinaTestsBase, _crear_cajero(), Cierre de caja de UN cajero no debe afectar las sesiones abiertas de     los ot
+Cohesion: 0.11
+Nodes (7): AperturaCajaCantinaAislamientoTests, AperturaCajaCantinaGetTests, AperturaCajaCantinaPostTests, AperturaCajaCantinaTestsBase, _crear_cajero(), Tests de apertura de caja por cajero — AperturaCajaCantinaView (§ apertura por, Cierre de caja de UN cajero no debe afectar las sesiones abiertas de     los ot
 
 ### Community 196 - "Community 196"
 Cohesion: 0.13
 Nodes (9): puede_firmar_como_director(), Permiso INDEPENDIENTE del rol: quien emite (típicamente secretaria)     puede o, _crear_usuario(), PermisoSensibleSigueFuncionandoTests, PuedeFirmarComoDirectorTests, El contrato exige que separar la edición de plantillas NO le quite a     secret, Permiso independiente del rol, basado en Group (sin migración nueva)., Re-confirma que el control de datos sensibles (sueldo/bono) en     previsualiza (+1 more)
 
 ### Community 197 - "Community 197"
-Cohesion: 0.18
-Nodes (16): _area_unica(), evaluar_diferencia_caja(), _guardar_alerta(), Motor de alertas de la Auditoría de Cantina — carril B4 (Fase 2). Reglas de CON, Anulaciones del día (por `anulada_en`) por quien anuló y en total., Ventas completadas del día con descuento: por cajero (cantidad > límite)     y, Por producto, en el día:       a) la cadena de movimientos se rompe: el `stock_, Crea la alerta si no existe (por `clave_dedupe`). Si existe y sigue     abierta (+8 more)
+Cohesion: 0.08
+Nodes (23): 1. Resolución explícita de riesgos de Fase 0, 2. Matriz de Permisos por Acción, 3.1 Fase 1 — Configuración global, orden de materias y profesores guía (`octopus-api/academico/models.py`), 3.2 Fases 2–4 — Resumen de modelos comprometidos, 3. Modelo de Datos Congelado, 4.1 Endpoints de Fase 1 — Configuración (Staff: `CanGestionBoletines`), 4.2 Endpoints comprometidos para Fases 2–5 (Resumen congelado), 4. Contrato API (baseURL `/api/`) (+15 more)
 
 ### Community 198 - "Community 198"
 Cohesion: 0.11
 Nodes (18): alertas, ana, bitacora, cierreDetalle, cierreFila, cierres, director, luis (+10 more)
 
 ### Community 199 - "Community 199"
-Cohesion: 0.14
-Nodes (29): RegistroNominaAdmin, ConceptoNomina, Empleado, ParametroLegalNomina, Parametrización de un concepto de nómina (asignación o deducción) para el     m, RegistroNomina, ConceptoNominaSerializer, EmpleadoBusquedaSerializer (+21 more)
+Cohesion: 0.21
+Nodes (23): django_utils_dateparse, RegistroNominaAdmin, ConceptoNomina, ParametroLegalNomina, Parametrización de un concepto de nómina (asignación o deducción) para el     m, RegistroNomina, ConceptoNominaSerializer, EmpleadoBusquedaSerializer (+15 more)
 
 ### Community 200 - "Community 200"
 Cohesion: 0.13
-Nodes (8): getPlanesEvaluacionAlumnoPortal(), getRendimientoAlumnoPortal(), enviarMensajePortal(), getMensajesPortal(), marcarMensajeLeidoPortal(), failedQueue, portalClient, usePortalHeroExtra()
+Nodes (8): Suma de recargos por mora (LineaRecargoPago) ya cobrados para esta     mensuali, recargo_cobrado_mensualidad(), MensualidadSerializer, Mensualidad con cálculo de días de mora.     dias_mora > 0 indica que la mensua, Vencimiento real de la cuota (el mismo de mora y cobranza), no el         fin d, Calcula días de mora para mensualidades no pagadas y ya vencidas., Cachea el resultado en el propio objeto (atributo transitorio, no         persi, Mismo patrón de caché por objeto y `cache_reglas` compartido que         _resul
 
 ### Community 201 - "Community 201"
 Cohesion: 0.10
-Nodes (27): _alto_pie(), _dec(), _dibujar_encabezado(), _dibujar_pie(), _dibujar_titulo(), _estilo_tabla(), fmt_bs(), generar_pdf_recibo() (+19 more)
+Nodes (22): aplicaciones_operacion(), Aplicaciones del recibo/operación, incluso si se recibe un pago hermano., _dec(), _estilo_tabla(), fmt_bs(), _p(), Motor único del recibo de cobranza.  Es el ÚNICO generador del "RECIBO DE PAGO, Sello PAGADO: anillo rojo grueso, anillo interior punteado y el texto     cruza (+14 more)
 
 ### Community 202 - "Community 202"
-Cohesion: 0.18
-Nodes (8): comprometido_abierto(), Deuda abierta de CxP (pendiente/parcial, no anulada) en USD y VES.      Respet, Persiste ambos snapshots monetarios sin convertir de nuevo en reportes., convertir(), Conversión monetaria centralizada para Finanzas y Egresos., Redondea importes monetarios con la regla comercial requerida., Convierte USD/VES usando una tasa VES por USD y redondeo comercial., redondear()
+Cohesion: 0.32
+Nodes (4): BoletinesFase5PortalTests, _crear_usuario_portal(), _crear_usuario_staff(), BoletinPortalDetailView debe fijar lote.estado='publicado' y sanitizar
 
 ### Community 203 - "Community 203"
-Cohesion: 0.13
-Nodes (13): getRosterSeccion(), useAlumnosSeccion(), useDocenteConversaciones(), useDocenteMensajes(), useDocenteMisMaterias(), ChatMensajes(), getAsistencia(), DocenteIncidentes() (+5 more)
+Cohesion: 0.11
+Nodes (15): AdminJWTAuthentication, Autenticación JWT del panel administrativo.  Los usuarios del portal de repres, _cookie_settings(), CookieTokenObtainPairView, CookieTokenRefreshView, Vistas JWT con refresh token en cookie HttpOnly. El access token se sigue devol, Login: devuelve access en body y guarda refresh en cookie HttpOnly., Refresh: lee el refresh token desde la cookie HttpOnly, no del body. (+7 more)
 
 ### Community 204 - "Community 204"
 Cohesion: 0.13
@@ -1423,20 +1457,20 @@ Cohesion: 0.11
 Nodes (18): 1. El selector de sede, 2. Dashboard Sedes, 35 · Multi-Sede, 3. Gestión de Sedes, 4. Campos del formulario, 5. Qué pasa después, 6. Errores frecuentes y qué hacer, 7. Advertencias (+10 more)
 
 ### Community 206 - "Community 206"
-Cohesion: 0.29
-Nodes (3): PortalReciboPagoTests, Cualquier fila de la operación descarga el recibo con el N° que         imprimi, GET /api/portal/recibo/<id>/ — recibo de cobranza en PDF (motor único).
+Cohesion: 0.12
+Nodes (11): ASGI config for config project.  It exposes the ASGI callable as a module-leve, WSGI config for config project.  It exposes the WSGI callable as a module-leve, django, django_core_asgi, django_core_wsgi, create_director_user(), Crea usuarios de prueba para: - Portal de Representantes (login por cédula/emai, importar() (+3 more)
 
 ### Community 207 - "Community 207"
-Cohesion: 0.07
-Nodes (14): AdjuntoRevision, AlertaCantina, EventoAuditoriaCantina, EventoAuditoriaQuerySet, Estado de revisión de un `CierreCajaCantina`. Se crea en 'pendiente'     automá, Respaldo que el Director adjunta a una revisión. Nunca se borra: si se     corr, Reapertura de una caja ya cerrada. El cierre original NO se toca (sigue     sie, Se intentó modificar o borrar un registro de auditoría. (+6 more)
+Cohesion: 0.06
+Nodes (18): AdjuntoRevision, AlertaCantina, EventoAuditoriaCantina, EventoAuditoriaQuerySet, Meta, ParametroAuditoriaCantina, Modelos de la Auditoría de Cantina.  Pertenecen a la app `cantina` (app_label, Estado de revisión de un `CierreCajaCantina`. Se crea en 'pendiente'     automá (+10 more)
 
 ### Community 208 - "Community 208"
 Cohesion: 0.28
 Nodes (13): calendario(), _cuentas(), estado_proveedor(), _fecha(), _montos(), proyeccion(), Consultas de lectura para tablero, calendario y los ocho informes CxP., Totales {cantidad, monto_usd, monto_ves} usando los snapshots de cada cuenta. (+5 more)
 
 ### Community 209 - "Community 209"
-Cohesion: 0.26
-Nodes (11): _autor(), construir_conversacion(), _deuda(), _estado_whatsapp(), _eventos(), _mensajes(), Conversación de cobranza con un representante: una sola línea de tiempo con lo, Contesta al representante. modo='api' envía por el proveedor (solo dentro de (+3 more)
+Cohesion: 0.33
+Nodes (8): _autor(), construir_conversacion(), _deuda(), _eventos(), _mensajes(), Conversación de cobranza con un representante: una sola línea de tiempo con lo, Agrupa los eventos que una misma acción dejó en varias deudas (uno por ciclo)., _simulados()
 
 ### Community 210 - "Community 210"
 Cohesion: 0.17
@@ -1459,8 +1493,8 @@ Cohesion: 0.11
 Nodes (18): 1. El cronograma de cobranza automática, 2. Paso a paso, 30 · Notificaciones automáticas, 3. Campos del formulario, 4. Qué pasa después, 5. Errores frecuentes y qué hacer, 6. Advertencias, Cambiar el cronograma de recordatorios (+10 more)
 
 ### Community 215 - "Community 215"
-Cohesion: 0.26
-Nodes (8): buscarProductoPorCodigo(), CameraProductoScanner(), normalizarCodigoProductoLeido(), CameraCodeScanner(), FORMATOS_BARRAS_PRODUCTO, FORMATOS_QR_TARJETA, normalizarCodigoTarjetaLeido(), ScannerProducto()
+Cohesion: 0.29
+Nodes (8): buscarProductoPorCodigo(), CameraProductoScanner(), FORMATOS_BARRAS_PRODUCTO, FORMATOS_QR_TARJETA, normalizarCodigoProductoLeido(), normalizarCodigoTarjetaLeido(), CameraCodeScanner(), ScannerProducto()
 
 ### Community 216 - "Community 216"
 Cohesion: 0.17
@@ -1471,20 +1505,20 @@ Cohesion: 0.11
 Nodes (4): _crear_usuario(), CrudFirmaDelegadaTests, PermisoFirmaDelegadaTests, Solo director/administrador/sistemas/superuser puede gestionar el     grupo de
 
 ### Community 218 - "Community 218"
-Cohesion: 0.08
-Nodes (31): AvisoBorrador(), ESTADOS_BOTONES, FILA_STYLE, FilaAlumno, OBSERV_STYLE, OPCION_RESUMEN, OPCIONES, SelectorVistaAsistencia() (+23 more)
+Cohesion: 0.09
+Nodes (22): getComparacionMateria(), AvisoBorrador(), ESTADOS_BOTONES, FILA_STYLE, FilaAlumno, OBSERV_STYLE, SkeletonFila(), useDocenteComparacionMateria() (+14 more)
 
 ### Community 219 - "Community 219"
-Cohesion: 0.18
-Nodes (11): dinero(), `CierreCajaCantina.totales_por_metodo` ({metodo: {ventas, abonos,         recar, Decimal → string con 2 decimales ("12.50"); None → None., fila_rentabilidad(), margen_pct(), margen / ventas × 100 con 2 decimales; null si no hay ventas con costo., Fila (con clave) o totales (sin clave) de `reportes/rentabilidad/`., PanelEjecutivoView (+3 more)
+Cohesion: 0.15
+Nodes (13): asegurar_revisiones(), expresion_esperado_efectivo(), Efectivo esperado en caja de un cierre, calculado en BD. Al cerrar se     guard, Los cierres anteriores a la Fase 0 no tienen `RevisionCierre` (el signal     so, PanelEjecutivoView, periodos(), Panel ejecutivo — carril B2 (Fase 1). Contrato §2., Hoy/semana/mes y sus períodos anteriores en UNA sola consulta. (+5 more)
 
 ### Community 220 - "Community 220"
-Cohesion: 0.04
-Nodes (117): Módulo "Corrección de Pagos".  Tres flujos de negocio relacionados pero distin, BancoInstitucional, CierreCaja, CuotaInscripcion, CuotaProyectoInversion, CuotaSolvencia, LineaRecargoPago, Mensualidad (+109 more)
+Cohesion: 0.03
+Nodes (124): Meta, CierreCaja, CuotaInscripcion, CuotaProyectoInversion, CuotaSolvencia, Mensualidad, Pago, Normaliza una referencia bancaria para comparación uniforme:         elimina es (+116 more)
 
 ### Community 222 - "Community 222"
-Cohesion: 0.17
-Nodes (13): espia, ROSTER, BACKEND_A_ESTADO, ESTADO, ESTADO_A_BACKEND, FECHA, montar(), ROSTER (+5 more)
+Cohesion: 0.22
+Nodes (10): BACKEND_A_ESTADO, ESTADO_A_BACKEND, FECHA, montar(), ROSTER, useAsistenciaClase(), aPayloadAsistencia(), aplicarConflictos() (+2 more)
 
 ### Community 223 - "Community 223"
 Cohesion: 0.12
@@ -1531,28 +1565,28 @@ Cohesion: 0.20
 Nodes (9): 1. Qué datos maneja Octopus, 2. Para qué se usan, 3. Quién tiene acceso, 4. Cuánto tiempo se conservan los datos, 5. Seguridad, 6. Derechos del representante, 7. Contacto, Nota técnica (no forma parte del documento final) (+1 more)
 
 ### Community 234 - "Community 234"
-Cohesion: 0.17
-Nodes (11): getNotasPlan(), getPlanEvaluacion(), guardarNotasPlan(), guardarPlanEvaluacion(), { patch, post }, useDocentePlanEvaluacion(), nuevoBloque(), nuevoId() (+3 more)
+Cohesion: 0.23
+Nodes (8): getNotasPlan(), getPlanEvaluacion(), guardarNotasPlan(), guardarPlanEvaluacion(), { patch, post }, { getPlanEvaluacion, getNotasPlan }, useDocentePlanEvaluacion(), PlanEvaluacionPanel()
 
 ### Community 235 - "Community 235"
-Cohesion: 0.23
-Nodes (6): Tareas Celery de cantina (Fase 6 — §5.5 de cantina.md): - notificación de recar, task_notificar_recarga_anulada(), task_notificar_recarga_aprobada(), task_notificar_recarga_corregida(), Un fallo de envío nunca debe romper la tarea/vista que la dispara., TaskNotificarRecargaAprobadaTests
+Cohesion: 0.14
+Nodes (9): DEFAULT_ASIGNACIONES, DEFAULT_RETENCIONES, MESES, useRecibo(), fmt2(), hoverOp, inputStyle, Recibos() (+1 more)
 
 ### Community 236 - "Community 236"
 Cohesion: 0.20
 Nodes (9): 1. Lo que YA existe y debes reutilizar (no reimplementar), 2. Decisión técnica que debes resolver en el plan (IMPORTANTE), 3.1 Editor de plantillas de mensaje (ruta nueva en Configuración o Cobranza), 3.2 Botón de WhatsApp en Morosos, 3.3 Backend, 3.4 Historial, 3. Requerimientos funcionales, 4. Criterios de aceptación (+1 more)
 
 ### Community 237 - "Community 237"
-Cohesion: 0.20
-Nodes (3): Cachea ConfiguracionSistema.objects.first() en la instancia del serializer, Usa el prefetch de AlumnoListView.get_queryset (to_attr=         '_cuota_solven, Indica si ya existe una CuotaSolvencia guardada para el período activo,
+Cohesion: 0.14
+Nodes (7): AlumnoSerializer, NormalizaFechaNacimientoMixin, Trata '' como ausencia de valor en fecha_nacimiento. El campo es opcional     a, Cachea ConfiguracionSistema.objects.first() en la instancia del serializer, Usa el prefetch de AlumnoListView.get_queryset (to_attr=         '_cuota_solven, Indica si ya existe una CuotaSolvencia guardada para el período activo,, Muestra el estatus financiero EN VIVO cuando el queryset viene anotado
 
 ### Community 238 - "Community 238"
-Cohesion: 0.29
-Nodes (10): useInstalarApp(), esIOS(), estaEnModoApp(), fueDescartadoRecientemente(), hayEventoInstalacion(), lanzarInstalacion(), marcarDescartado(), notificar() (+2 more)
+Cohesion: 0.23
+Nodes (11): InstruccionesIOSModal(), useInstalarApp(), esIOS(), estaEnModoApp(), fueDescartadoRecientemente(), hayEventoInstalacion(), lanzarInstalacion(), marcarDescartado() (+3 more)
 
 ### Community 239 - "Community 239"
-Cohesion: 0.09
-Nodes (29): alAlcance(), anuncio(), b64url(), NOMBRES, ROSTER, simularApi(), sinScrollHorizontal(), tokenDePrueba() (+21 more)
+Cohesion: 0.23
+Nodes (9): anuncio(), NOMBRES, ROSTER, simularApi(), GRADOS, PERIODOS, prepararPanel(), MATERIA (+1 more)
 
 ### Community 240 - "Community 240"
 Cohesion: 0.12
@@ -1571,8 +1605,8 @@ Cohesion: 0.13
 Nodes (15): 1. Qué muestra la pantalla, 26 · Recibos de Pago (personal), 2. Paso a paso, 3. Campos del formulario, 4. Qué pasa después, 5. Errores frecuentes y qué hacer, 6. Advertencias, Agregar, renombrar o quitar una línea (+7 more)
 
 ### Community 244 - "Community 244"
-Cohesion: 0.03
-Nodes (90): accionCicloInteligente(), accionConversacionInteligente(), actualizarCobranzaInteligente(), aplicarPagoRecargoConvenio(), cancelarConvenioInteligente(), crearConvenioInteligente(), detenerRecargosConvenioInteligente(), getCobranzaInteligente() (+82 more)
+Cohesion: 0.02
+Nodes (100): accionCicloInteligente(), accionConversacionInteligente(), actualizarCobranzaInteligente(), aplicarPagoRecargoConvenio(), cancelarConvenioInteligente(), crearConvenioInteligente(), detenerRecargosConvenioInteligente(), getCobranzaInteligente() (+92 more)
 
 ### Community 246 - "Community 246"
 Cohesion: 0.20
@@ -1580,7 +1614,7 @@ Nodes (10): 2. Paso a paso, Cargar los tipos de cargo, Cargar un banco, Configur
 
 ### Community 247 - "Community 247"
 Cohesion: 0.05
-Nodes (49): abrirCajaCantina(), buscarTarjetaActiva(), getPlantillasVenta(), registrarVenta(), ACTIVE_STYLE, FIELD_STYLE, IDLE_STYLE, MetodoPagoFields() (+41 more)
+Nodes (42): abrirCajaCantina(), activarTasaPersonalizadaCantina(), buscarTarjetaActiva(), getPlantillasVenta(), getTasaVigenteCantina(), registrarVenta(), restablecerTasaBcvCantina(), abrirDb() (+34 more)
 
 ### Community 248 - "Community 248"
 Cohesion: 0.05
@@ -1591,11 +1625,11 @@ Cohesion: 0.20
 Nodes (10): 34. "No hay período escolar activo configurado." ¿Qué falta?, 35. Cambié el día límite de pago y de golpe hay muchos morosos., 36. Un usuario dice que ya no ve un módulo que antes usaba., 37. "No tiene acceso a esta sede.", 38. Los números del Dashboard no coinciden con lo que esperaba., 39. Las familias no reciben ningún correo., 40. ¿Cada cuánto le avisa el sistema a una familia que debe?, 41. Si la familia paga en el día 7, ¿le sigue llegando el aviso del día 10? (+2 more)
 
 ### Community 250 - "Community 250"
-Cohesion: 0.13
-Nodes (14): 1. Clonar y configurar entorno, 2. Variables de entorno, 3. Migraciones y datos iniciales, 4. Arrancar servicios (4 terminales), 5. Acceso, Activar portal para representantes, Cantina: lector móvil con cámara, Instalación y arranque en desarrollo (+6 more)
+Cohesion: 0.14
+Nodes (18): docente_es_valido_para_alumno(), docente_tiene_seccion_alumno(), docentes_con_conversaciones_portal(), docentes_disponibles_para_alumno(), foto_usuario(), _materias_activas_alumno(), Servicios de dominio para mensajería directa docente <-> representante.  Centr, Lista ordenada de docentes con los que el representante puede chatear     sobre (+10 more)
 
 ### Community 251 - "Community 251"
-Cohesion: 0.22
+Cohesion: 0.29
 Nodes (5): actualizar_nominas_por_cambio_maestro(), Redondeo comercial (0.005 siempre sube), no el ROUND_HALF_EVEN por defecto de De, Lógica según ley venezolana utilizando redondeo matemático seguro (.quantize)., Si el sueldo base o el estatus de pensionado cambia, recalculamos     automátic, redondear()
 
 ### Community 252 - "Community 252"
@@ -1619,8 +1653,8 @@ Cohesion: 0.13
 Nodes (15): 1. Cómo funciona, 20 · Cobranza (caja), 2. Paso 1 — Buscar y seleccionar la deuda, 3. Paso 2 — Registrar el pago, 4. Campos del formulario, 5. Qué pasa después, 6. Errores frecuentes y qué hacer, 7. Advertencias (+7 more)
 
 ### Community 257 - "Community 257"
-Cohesion: 0.25
-Nodes (7): advertencias_hash(), Chequeo de solo lectura: ¿el mismo archivo ya fue aprobado antes?, _datos_basicos_comprobante(), _dinero(), imagen' | 'pdf' | None según la extensión del archivo guardado., Campos comunes de la lista y el detalle del panel de revisión., _tipo_archivo_comprobante()
+Cohesion: 0.08
+Nodes (18): operaciones_principales_qs(), Devuelve un QuerySet de Pago con una sola fila por operación     (el pago princ, Versión bulk sin N+1 de resumen_operacion_pago para listas de pagos.     Retorn, resumenes_operaciones_pagos(), pagos_de_alumno(), Pagos en los que `alumno` participó, ya sea como titular de la     operación (P, Punto único de verdad para "¿es un comprobante de pago válido?" — tamaño, exten, Valida un archivo subido (UploadedFile) como comprobante de pago.      Devuelv (+10 more)
 
 ### Community 258 - "Community 258"
 Cohesion: 0.20
@@ -1631,16 +1665,12 @@ Cohesion: 0.24
 Nodes (10): addPopupIndex(), dismissAddRelatedObjectPopup(), dismissChangeRelatedObjectPopup(), dismissDeleteRelatedObjectPopup(), dismissRelatedLookupPopup(), removePopupIndex(), showAdminPopup(), showRelatedObjectLookupPopup() (+2 more)
 
 ### Community 260 - "Community 260"
-Cohesion: 0.20
-Nodes (9): AbonoFantasmaTest, AbonoParcialCongeladoTest, DescuentoIntegracionBase, DesgloseReciboTest, PantallaDeCobroAdminTest, Tests de integración de "descuento por pago dentro de rango" con el flujo de co, El descuento debe verse como línea NEGATIVA en el desglose contable     (calcul, BuscarAlumnoCobranzaView (pantalla de cobro del panel admin) debe     mostrar e (+1 more)
+Cohesion: 0.03
+Nodes (68): CandidatosConciliacionView, ConciliarOperacionView, ConfirmarMasivaView, ErrorConciliacion, FinalizarLoteAbiertoView, LoteAbiertoView, PropuestasConciliacionView, POST cobranza/conciliacion/auto/propuestas/  (solo lectura)      Body: {banco, (+60 more)
 
 ### Community 261 - "Community 261"
 Cohesion: 0.14
 Nodes (13): 1. Punto de partida (lo que ya existe), 2. Decisiones que necesito antes de arrancar, 3. Arquitectura propuesta, 4. Fases y reparto en paralelo, 5. Reglas para los carriles paralelos, 6. Riesgos, Backend (Django — subpaquete dentro de `cantina`), Fase 0 — Cimientos y contrato (1 sesión, secuencial) · ~1 día (+5 more)
-
-### Community 262 - "Community 262"
-Cohesion: 0.04
-Nodes (20): AbonosClienteTests, AltaClienteTests, BuscadorClientesTests, ClientesBase, EstadoCuentaClienteTests, MorososClientesTests, Tests de clientes generales (personal/otros) en cuentas por cobrar de Cantina., RestriccionesModeloTests (+12 more)
 
 ### Community 263 - "Community 263"
 Cohesion: 0.25
@@ -1651,8 +1681,8 @@ Cohesion: 0.04
 Nodes (44): Académico, Administración, Alumnos e inscripción, Anexos, Comunicación, Cómo usar este manual, Finanzas y cobranza, Manual de Usuario — Octopus (+36 more)
 
 ### Community 266 - "Community 266"
-Cohesion: 0.16
-Nodes (3): AislamientoStaffPorSedeTests, crear_usuario(), DocenteOwnershipYSedeTests
+Cohesion: 0.14
+Nodes (7): AislamientoStaffPorSedeTests, crear_usuario(), DocenteOwnershipYSedeTests, Contratos de autorización e aislamiento por sede del módulo académico.  Estas, Cajero y cobranza no adquieren datos académicos por estar autenticados., RolesNoAcademicosTests, SeguridadAcademicaBase
 
 ### Community 267 - "Community 267"
 Cohesion: 0.14
@@ -1687,8 +1717,12 @@ Cohesion: 0.18
 Nodes (6): _crear_configuracion_sistema(), _png_1x1_bytes(), secretaria sin grupo ConstanciasFirmaDelegada: las 3 condiciones         viejas, director activo (puede_firmar_como_director=True vía rol) con         las 4 con, Permiso delegado vía Group (sin campo nuevo en el modelo, ver         4A) -- se, SalioFirmadaYAuditoriaTests
 
 ### Community 276 - "Community 276"
-Cohesion: 0.24
-Nodes (3): AvisoMoraRefTests, AvisoPagoConfirmadoRefTests, El pago confirmado usa la tasa con la que se cobró, no la de hoy:     el monto
+Cohesion: 0.16
+Nodes (14): _alumno_nombre(), _descripcion(), deudas_pendientes_alumno(), estado_deuda(), item_deuda(), Fuente de verdad para el desglose de deudas y abonos de cobranza.  Las cuotas, Guarda la aplicación exacta de un pago, una sola vez por deuda.      El caller, Items pendientes, con nominal, abonos acumulados y saldo real. (+6 more)
+
+### Community 277 - "Community 277"
+Cohesion: 0.14
+Nodes (4): _puede_editar_plantillas_aviso(), El representante tiene algún alumno en una sede que el usuario puede ver., _representante_accesible(), _serializar_plantilla_aviso()
 
 ### Community 278 - "Community 278"
 Cohesion: 0.26
@@ -1709,6 +1743,10 @@ Nodes (13): 19 · Incidentes Disciplinarios, 1. Qué muestra la pantalla, 2. Pas
 ### Community 282 - "Community 282"
 Cohesion: 0.15
 Nodes (12): 1. Qué muestra la pantalla, 29 · Circulares, 2. Paso a paso, 3. Campos del formulario, 4. Qué pasa después, 5. Errores frecuentes y qué hacer, 6. Advertencias, Cómo llegar (+4 more)
+
+### Community 288 - "Community 288"
+Cohesion: 0.19
+Nodes (9): base64, cryptography_fernet, hashlib, EncryptedTextField, _fernet(), _fernet_key_desde_secret_key(), Campo de modelo que cifra su contenido en reposo (base de datos / dumps / backu, TextField que persiste su valor cifrado en la base de datos.      Transparente (+1 more)
 
 ### Community 290 - "Community 290"
 Cohesion: 0.17
@@ -1734,21 +1772,29 @@ Nodes (12): 1. Qué muestra la pantalla, 21 · Dashboard de Cobranza, 2. Paso a 
 Cohesion: 0.42
 Nodes (7): clave(), densidades, leer(), limitarAncho(), normalizarPreferenciasPOS(), PREFERENCIAS_POS_DEFAULT, usePreferenciasLayoutPOS()
 
+### Community 301 - "Community 301"
+Cohesion: 0.20
+Nodes (4): Empleado, ConceptoNominaViewSetTest, EmpleadoRrhhDuplicadoTest, Fase B: CRUD de ConceptoNomina — parametrización que consume el frontend.
+
+### Community 302 - "Community 302"
+Cohesion: 0.10
+Nodes (16): _config(), generar_icono(), IconoAppPortalView, ManifestPortalView, nombre_corto(), Web App Manifest del portal con nombre, colores e íconos del colegio., Ícono cuadrado de la app generado desde logo_colegio., Nombre bajo el ícono en la pantalla de inicio. Los launchers cortan     cerca d (+8 more)
+
 ### Community 303 - "Community 303"
-Cohesion: 0.03
-Nodes (25): crear_alumno(), _esta_en_intervalo(), fecha_vencimiento(), _importe_unitario(), _monto_cobrado(), _programacion(), Cotiza el saldo de recargo pendiente para una mensualidad impaga., Fecha inmutable de la cuota, con fallback para datos anteriores. (+17 more)
+Cohesion: 0.02
+Nodes (49): SincronizacionPeriodoDesdeConfiguracionTest, crear_alumno(), anular_pago(), Función C: anula un pago existente y revierte a "pendiente" cada     mensualida, Revierte exactamente los abonos de una operación anulada.      Las aplicacione, revertir_aplicaciones_pago(), generar_mensualidades(), mes_en_periodo_lectivo() (+41 more)
 
 ### Community 305 - "Community 305"
-Cohesion: 0.42
-Nodes (4): _generar_numero(), Siguiente número SLV-AAAA-NNNN del año del período.      Se calcula como (mayo, GenerarNumeroSolvenciaTests, _solvencia()
+Cohesion: 0.33
+Nodes (5): _generar_numero(), Siguiente número SLV-AAAA-NNNN del año del período.      Se calcula como (mayo, GenerarNumeroSolvenciaTests, Numeración de solvencias: no debe repetir un número existente.  Reproduce el f, _solvencia()
 
 ### Community 306 - "Community 306"
 Cohesion: 0.38
 Nodes (8): checker(), clearAcross(), hide(), reset(), show(), showClear(), showQuestion(), updateCounter()
 
 ### Community 307 - "Community 307"
-Cohesion: 0.17
-Nodes (5): Lógica unificada de guardado: Generación de referencia para efectivo,         v, Deriva `pagado`/`fecha_pago` de `monto_pagado` vs `monto_usd` en cada         g, Deriva `pagado`/`fecha_pago` de `monto_pagado` vs `monto_usd`, igual         qu, Deriva `pagado`/`fecha_pago` de `monto_pagado` vs `monto_usd` en cada         g, Deriva `pagado`/`fecha_pago` de `monto_pagado` vs `monto_usd` en cada         g
+Cohesion: 0.14
+Nodes (5): crear_alumno_de(), crear_representante_con_portal(), crear_usuario(), MensajeDirectoTests, Fase 3 -- mensajería bidireccional. El docente siempre inicia la     conversaci
 
 ### Community 308 - "Community 308"
 Cohesion: 0.18
@@ -1760,15 +1806,15 @@ Nodes (8): GrupoAlumnos(), GRUPOS, plural(), porGenero(), ResumenGrado(), SIN_MA
 
 ### Community 312 - "Community 312"
 Cohesion: 0.10
-Nodes (32): getPanel(), RUTAS_AUDITORIA, BloqueDeudaAlumno(), KpiVenta(), textoVariacion(), tonoVariacion(), PanelAlertas(), SEVERIDADES (+24 more)
+Nodes (32): rutaCierre(), RUTAS_AUDITORIA, BloqueDeudaAlumno(), KpiVenta(), textoVariacion(), tonoVariacion(), PanelAlertas(), SEVERIDADES (+24 more)
 
 ### Community 313 - "Community 313"
 Cohesion: 0.08
 Nodes (23): 0. Por qué existe esta versión 2, 1. Estado real por módulo (auditoría 2026-07-27), 2. PRD — Qué se construye y por qué, 3. TRD — Requerimientos técnicos por fase, 4. Flujo de app (resumen por fase), 5. UI/UX, 6. Plan de implementación (orden y checklist), 7. Riesgos y mitigaciones (+15 more)
 
 ### Community 314 - "Community 314"
-Cohesion: 0.40
-Nodes (3): copiar_parentesco_a_alumnos(), Migration, Copia el parentesco compartido del Representante a cada uno de sus     alumnos,
+Cohesion: 0.10
+Nodes (12): copiar_parentesco_a_alumnos(), Migration, Copia el parentesco compartido del Representante a cada uno de sus     alumnos,, asegurar_sede_y_periodo_principal(), Migration, En instalaciones single-sede sin registro en multisede_sede, crea la     Sede p, Migration, En instalaciones de una sola sede, asigna la sede principal a todos los     Alu (+4 more)
 
 ### Community 316 - "Community 316"
 Cohesion: 0.24
@@ -1780,11 +1826,15 @@ Nodes (7): C(), D(), E(), L(), M(), u(), x()
 
 ### Community 318 - "Community 318"
 Cohesion: 0.03
-Nodes (36): BaseCommand, Command, Agrupa retroactivamente pagos históricos que se registraron con varios métodos, Auditoría read-only previa a activar el motor canónico., Command, Backfill de sueldo_base para docentes AVEC tras retirar la tabla global de suel, Command, Command (+28 more)
+Nodes (29): Command, Django management command para importar docentes desde Excel.  INSTALACION: 1, BaseCommand, Command, Command, Command, Command, Command (+21 more)
+
+### Community 320 - "Community 320"
+Cohesion: 0.21
+Nodes (14): fmt(), INST_FALLBACK, ReceiptPreview(), c, cell_, l, lb, r (+6 more)
 
 ### Community 321 - "Community 321"
-Cohesion: 0.25
-Nodes (3): PortalIDORTests, Un representante no debe acceder a datos de alumnos de otros representantes., Escalación de privilegios: el perfil por defecto ('cajero') que el         sign
+Cohesion: 0.15
+Nodes (13): _alto_pie(), _dibujar_encabezado(), _dibujar_pie(), _dibujar_titulo(), generar_pdf_recibo(), _imagen(), membrete_colegio(), _Pagina (+5 more)
 
 ### Community 323 - "Community 323"
 Cohesion: 0.40
@@ -1797,6 +1847,14 @@ Nodes (8): Clases, Composición del contenido, Design — Portal de representant
 ### Community 325 - "Community 325"
 Cohesion: 0.40
 Nodes (4): _get_config_colegio(), Devuelve la ruta local del ImageField si el archivo existe en disco, o None., Retorna nombre/RIF del colegio y las rutas de los banners personalizados     (e, _safe_image_path()
+
+### Community 326 - "Community 326"
+Cohesion: 0.21
+Nodes (7): LecturaCircularSerializer, ConfirmarLecturaView, IsAdminOrAbove, MensajeDirectoPortalListCreateView, POST — marca la circular como leída por el representante autenticado., Permite acceso a director, sistemas y administrador. Mismo criterio que     IsA, GET: conversaciones del representante autenticado.       - ?alumno_id= filtra p
+
+### Community 327 - "Community 327"
+Cohesion: 0.20
+Nodes (11): OPCION_RESUMEN, OPCIONES, SelectorVistaAsistencia(), useVistaAsistencia(), VISTA, useAsistencia(), Asistencia(), CONTEO_ITEMS (+3 more)
 
 ### Community 329 - "Community 329"
 Cohesion: 0.22
@@ -1816,11 +1874,11 @@ Nodes (7): Ambiente de Staging, Flujo de trabajo sugerido, Matriz de aislamiento
 
 ### Community 334 - "Community 334"
 Cohesion: 0.04
-Nodes (47): `abonos_parciales_requieren_usd` ya NO restringe abonos parciales de mensualidades VENCIDAS (decisión de negocio, 2026-09-17), `anular_pago` (cobranza/correcciones.py) no soporta pagos vinculados a Proyecto de Inversión, Cantina — contradicción de permisos entre `cantina.md` y la implementación real (cajero con acceso total, no solo POS), Cantina — Fase 8: contradicción encontrada y corregida (`PortalComprobantePagoView` no validaba referencia cruzada contra `cantina.RecargaTarjeta`), Cantina — notificaciones push usan el tipo `'factura'`, no existe un tipo `'cantina'` dedicado, Cantina — `PortalRecargarTarjetaView` no exige el formato de referencia de 6 dígitos que sí exige `RecargarTarjetaCajeroView`, Cargos Especiales Dinámicos (generalización de CuotaProyectoInversion) — alcance de PASO 1/2, `ClasificacionPagoManual` es un parche temporal — el camino real es que el desglose automático nunca falle (+39 more)
+Nodes (48): `abonos_parciales_requieren_usd` ya NO restringe abonos parciales de mensualidades VENCIDAS (decisión de negocio, 2026-09-17), `anular_pago` (cobranza/correcciones.py) no soporta pagos vinculados a Proyecto de Inversión, Cantina — contradicción de permisos entre `cantina.md` y la implementación real (cajero con acceso total, no solo POS), Cantina — Fase 8: contradicción encontrada y corregida (`PortalComprobantePagoView` no validaba referencia cruzada contra `cantina.RecargaTarjeta`), Cantina — notificaciones push usan el tipo `'factura'`, no existe un tipo `'cantina'` dedicado, Cantina — `PortalRecargarTarjetaView` no exige el formato de referencia de 6 dígitos que sí exige `RecargarTarjetaCajeroView`, Cargos Especiales Dinámicos (generalización de CuotaProyectoInversion) — alcance de PASO 1/2, `ClasificacionPagoManual` es un parche temporal — el camino real es que el desglose automático nunca falle (+40 more)
 
 ### Community 335 - "Community 335"
-Cohesion: 0.16
-Nodes (8): PlantillaVenta, PlantillaVentaItem, Combo de venta rápida del POS (ej. 'Combo desayuno', 'Kit de útiles'):     prod, PlantillaVentaItemSerializer, PlantillaVentaSerializer, PlantillasVentaListCreateView, _queryset(), GET ?area=&activo=: plantillas del POS. POST: crea una. Cajero y admin     tien
+Cohesion: 0.06
+Nodes (25): EsDirector, Permiso del módulo de Auditoría de Cantina.  Mismo patrón que cantina/permissi, Solo el rol Director (o superusuario)., no_implementado(), Base común de las vistas de Auditoría de Cantina., Respuesta de las vistas stub de la Fase 0 (ver CONTRATO_AUDITORIA_CANTINA.md)., PlantillaVenta, PlantillaVentaItem (+17 more)
 
 ### Community 336 - "Community 336"
 Cohesion: 0.50
@@ -1839,8 +1897,8 @@ Cohesion: 0.12
 Nodes (16): 1. Google Cloud Console (una vez por proyecto/entidad), 2. Autorizar localmente (en una PC con navegador, NUNCA en el VPS), 3. Crear la carpeta de destino vía API (no a mano), 4. Subir `token.json` al VPS de esa entidad, 5. Completar el `.env` de ese VPS, 6. Limpieza local, 7. Probar, Automatización diaria con Celery (ya configurado en `srv1765770`) (+8 more)
 
 ### Community 340 - "Community 340"
-Cohesion: 0.05
-Nodes (38): Script de un solo uso: autoriza con tu cuenta de Gmail el acceso de 'Octopus Ba, importar(), limpiar_cedula(), limpiar_correo(), limpiar_nombre(), limpiar_telefono(), Divide 'APELLIDO NOMBRE' en apellido y nombre., Limpia y normaliza la cedula. (+30 more)
+Cohesion: 0.11
+Nodes (14): Script de un solo uso: autoriza con tu cuenta de Gmail el acceso de 'Octopus Ba, google_auth_oauthlib_flow, importar_docentes(), limpiar_cedula(), limpiar_texto(), Limpia cedulas (formato V-12.345.678)., Limpia y normaliza texto., Importa docentes desde Excel a la BD. (+6 more)
 
 ### Community 342 - "Community 342"
 Cohesion: 0.25
@@ -1855,12 +1913,12 @@ Cohesion: 0.29
 Nodes (6): Go / no-go, Lanzamiento controlado a producción, Preparación exclusiva del servidor, Reversión, Secuencia de publicación, Validación posterior
 
 ### Community 348 - "Community 348"
-Cohesion: 0.16
-Nodes (10): _etiquetas_aperturas(), _etiquetas_cierres(), etiquetas_objetos(), _ids_enteros(), Meta, Serializers de bitácora, alertas y parámetros de la Auditoría de Cantina — carr, Snapshot JSON de los campos editables (para `antes`/`despues` del evento)., {(objeto_tipo, objeto_id): etiqueta legible} para una página de eventos:     un (+2 more)
+Cohesion: 0.15
+Nodes (11): b64url(), tokenDePrueba(), BOLETINES_PUBLICADOS, DASHBOARD_PORTAL, HIJOS, simularPortal(), PERIODOS, preparar() (+3 more)
 
 ### Community 349 - "Community 349"
-Cohesion: 0.22
-Nodes (4): AplicacionesPagoAnulacionTest, DashboardConsolidadoNPlusOneTest, Antes: 8 queries extra por cada sede agregada (4 del loop + 4 del         seria, Dos problemas apilados en el mismo endpoint:     1) DashboardConsolidadoView re
+Cohesion: 0.18
+Nodes (5): RegistroNominaSerializer, Los recibos de nómina ya emitidos no se editan ni se borran por API una vez, Marca el registro como cerrado: deja de recalcularse automáticamente         si, Revierte cerrar(): vuelve a quedar sujeto a recálculo automático.         Acció, RegistroNominaViewSet
 
 ### Community 350 - "Community 350"
 Cohesion: 0.40
@@ -1886,9 +1944,17 @@ Nodes (7): boxModelAdjustment(), createButtonPseudo(), createInputPseudo(), curC
 Cohesion: 0.67
 Nodes (3): Decisiones de diseño (no negociables, ya implementadas), Deuda técnica anotada, no corregida, FASE 3 — PORTAL DOCENTE + MENSAJERÍA BIDIRECCIONAL (2026-07-28)
 
+### Community 356 - "Community 356"
+Cohesion: 0.13
+Nodes (14): 1. Clonar y configurar entorno, 2. Variables de entorno, 3. Migraciones y datos iniciales, 4. Arrancar servicios (4 terminales), 5. Acceso, Activar portal para representantes, Cantina: lector móvil con cámara, Instalación y arranque en desarrollo (+6 more)
+
 ### Community 358 - "Community 358"
 Cohesion: 0.43
 Nodes (3): ConfiguracionCobranzaViewPropagacionTest, Integra propagar_monto_global en el endpoint que la UI consume., Bug original: el guardado reportaba éxito pero las mensualidades         ya gen
+
+### Community 359 - "Community 359"
+Cohesion: 0.19
+Nodes (6): MensajeDirectoPortalSerializer, True si el remitente es el representante autenticado (para alinear la burbuja en, nombre_docente(), Nombre legible del docente (nombre y apellido, con fallback a username)., MarcarMensajeLeidoPortalView, PATCH — marca un mensaje como leído por el representante autenticado.
 
 ### Community 360 - "Community 360"
 Cohesion: 0.33
@@ -1898,13 +1964,13 @@ Nodes (5): Contrato API — Cuentas por Pagar, Cuenta y flujo de egreso, Endpoin
 Cohesion: 0.29
 Nodes (4): BandejaAvisos(), ESTILO_DEFECTO, ESTILO_TIPO, useAvisosPortal()
 
+### Community 365 - "Community 365"
+Cohesion: 0.27
+Nodes (8): BotonNotificacionesPush(), m, DesktopRail(), ITEMS, DocenteLayout(), NAV_ITEMS, useConfigColegio(), useWebPushPanel()
+
 ### Community 366 - "Community 366"
 Cohesion: 0.33
 Nodes (6): AUDITORÍA COMERCIAL — FUNCIONES VENDIDAS VS. ESTADO REAL (2026-08-27), AUDITORÍA RESPONSIVE 2026-08-28 — resultado, ESTÁNDAR RESPONSIVE — dónde vive la norma, Hallazgos por área, MÓDULO DOCENTE (2026-08-28) — solo anotado, no implementado, Propuesta priorizada (sin implementar — a la espera de tu aprobación)
-
-### Community 369 - "Community 369"
-Cohesion: 0.15
-Nodes (9): _ajustar_cuota(), corregir_pago(), elegibilidad_monto(), Determina si `pago` puede tener su monto corregido (y, si aplica, el     abono, Aplica a `cuota` un nuevo monto total (`total_nuevo`) y/o un nuevo abono     ab, Función A: edición in-place de un pago ya existente. Además de     metodo_pago/, aplicar_pago_recargo(), PagoRecargoConvenioTest (+1 more)
 
 ### Community 373 - "Community 373"
 Cohesion: 0.40
@@ -1915,7 +1981,7 @@ Cohesion: 0.40
 Nodes (4): Contrato API — Finanzas y Egresos, Convenciones monetarias y fiscales, Endpoints, Servicios internos llamados por Cuentas por Pagar
 
 ### Community 380 - "Community 380"
-Cohesion: 0.20
+Cohesion: 0.21
 Nodes (15): CategoriaGastoAdmin, PresupuestoCategoriaAdmin, ProveedorAdmin, CategoriaGasto, Meta, PresupuestoCategoria, Proveedor, CategoriaGastoSerializer (+7 more)
 
 ### Community 381 - "Community 381"
@@ -1923,8 +1989,8 @@ Cohesion: 0.40
 Nodes (5): Animation(), camelCase(), createFxNow(), propFilter(), Tween()
 
 ### Community 383 - "Community 383"
-Cohesion: 0.18
-Nodes (6): copiar_config_a_perfil_cobranza(), Migration, Copia la config SMTP existente (usada hoy por cobranza/mora) al nuevo     perfi, cifrar_credenciales_existentes(), Migration, Re-guarda las credenciales existentes de ConfiguracionNotificaciones     a trav
+Cohesion: 0.40
+Nodes (3): cifrar_credenciales_existentes(), Migration, Re-guarda las credenciales existentes de ConfiguracionNotificaciones     a trav
 
 ### Community 384 - "Community 384"
 Cohesion: 0.33
@@ -1932,15 +1998,19 @@ Nodes (6): 1. Crear un usuario del personal, 2. Reiniciar la contraseña de algu
 
 ### Community 386 - "Community 386"
 Cohesion: 0.33
-Nodes (6): 1. Inscribir un alumno, 2. Reimprimir un comprobante de inscripción, 3. Generar la planilla de pre-inscripción, 4. Sacar el listado de una sección, 5. Pasar asistencia, Secretaria
+Nodes (8): construirPayloadPlan(), fechaFueraDelLapso(), fechaInicialParaLapso(), obtenerTotalCanonicoVisible(), nuevoBloque(), nuevoId(), nuevoItem(), TablaNotasPlan()
 
 ### Community 389 - "Community 389"
-Cohesion: 0.16
-Nodes (7): Migration, noop_reverse(), Backfill de Beca a partir de los campos ya existentes Alumno.porcentaje_beca /, No se revierte: borrar las becas backfileadas perdería la auditoría     de qué, Migration, Hasta ahora todos los colegios en producción están afiliados a AVEC.     El tex, seed_afiliacion_nombre()
+Cohesion: 0.33
+Nodes (4): Migration, noop_reverse(), Backfill de Beca a partir de los campos ya existentes Alumno.porcentaje_beca /, No se revierte: borrar las becas backfileadas perdería la auditoría     de qué
 
 ### Community 392 - "Community 392"
 Cohesion: 0.40
 Nodes (5): AUDITORÍA FUNCIONAL — ACADÉMICO / PORTAL REPRESENTANTES / PORTAL DOCENTES (2026-08-24), Conclusión de completitud (referencia rápida), Módulo académico — Gestión de materias, Portal de docentes, Portal de representantes
+
+### Community 396 - "Community 396"
+Cohesion: 0.27
+Nodes (11): _es_fila_vacia(), _limpiar_texto(), _normalizar_cedula(), _normalizar_fecha(), _normalizar_genero(), parsear_planilla(), Parser de la planilla de matrícula histórica (.xlsx) para cargar el Banco de Al, Lee el .xlsx y devuelve una lista de dicts, uno por estudiante:     { (+3 more)
 
 ### Community 402 - "Community 402"
 Cohesion: 0.10
@@ -1959,8 +2029,12 @@ Cohesion: 0.50
 Nodes (3): consumos, dashboard, token
 
 ### Community 411 - "Community 411"
-Cohesion: 0.33
-Nodes (3): DashboardSedeNPlusOneTest, DashboardSedeView.ultimos_pagos accedía a `p.alumno.nombre` sin     select_rela, El nº de queries para armar ultimos_pagos no debe crecer con el         número
+Cohesion: 0.20
+Nodes (10): calcAVEC(), calcPrimaAntiguedad(), calcPrimaPostgrado(), CESTA_DEFAULT, EMPTY_EMP, EMPTY_RECIBO, loadCestaConfig(), loadConceptosUniversales() (+2 more)
+
+### Community 412 - "Community 412"
+Cohesion: 0.21
+Nodes (6): COLUMNAS, INFORMES, TablaInformeCxP(), obtenerReporte(), descargarReporteCuentasPagarExcel(), descargarReporteCuentasPagarPDF()
 
 ### Community 414 - "Community 414"
 Cohesion: 0.50
@@ -1976,7 +2050,7 @@ Nodes (4): 🔴 CRÍTICO, 🟡 MEDIO, 🟢 MENOR, MÓDULO COBRANZA
 
 ### Community 417 - "Community 417"
 Cohesion: 0.04
-Nodes (49): Ajuste manual de montos de mensualidades (2026-11-02), Auditoría de Cantina (Fase 0), Auditoría de saldos vencidos, cobro por WhatsApp y portal (2026-11-02), Auditoría del portal de representantes (2026-10-21), Bandeja de gestión de Cobranza Inteligente (rediseño visual), Bloque 2 (completo): Comprobantes.jsx, Pagos.jsx, Bloque 3 (completo): Conciliador.jsx, Reportes.jsx + sus 7 pestañas, Bloque 4 (completo): Inscripciones.jsx, Representantes.jsx (+41 more)
+Nodes (52): Ajuste manual de montos de mensualidades (2026-11-02), Auditoría de Cantina (Fase 0), Auditoría de saldos vencidos, cobro por WhatsApp y portal (2026-11-02), Auditoría del portal de representantes (2026-10-21), Bandeja de gestión de Cobranza Inteligente (rediseño visual), Bloque 2 (completo): Comprobantes.jsx, Pagos.jsx, Bloque 3 (completo): Conciliador.jsx, Reportes.jsx + sus 7 pestañas, Bloque 4 (completo): Inscripciones.jsx, Representantes.jsx (+44 more)
 
 ### Community 418 - "Community 418"
 Cohesion: 0.50
@@ -1985,6 +2059,10 @@ Nodes (4): DIAGNÓSTICO — CONTROL DE ESTUDIO: NOTAS, BOLETINES, ASISTENCIA, HO
 ### Community 420 - "Community 420"
 Cohesion: 0.50
 Nodes (3): __dirname, fixture, fixturePath
+
+### Community 423 - "Community 423"
+Cohesion: 0.17
+Nodes (3): Flujo de recordatorios automáticos día 0/5/10/15., La task periódica dispara la notificación que corresponde (día 5)., RecordatoriosCobranzaTests
 
 ### Community 429 - "Community 429"
 Cohesion: 0.25
@@ -2007,12 +2085,12 @@ Cohesion: 0.40
 Nodes (5): 🟠 ALTO — resueltos, AUDITORÍA NÓMINA/RRHH — BUGS FINANCIEROS Y HARDCODEO (2026-08-27), 🔴 CRÍTICO — resueltos, 🟡 MEDIO — resueltos, Pendiente — decisiones explícitas del usuario de NO implementar ahora
 
 ### Community 489 - "Community 489"
-Cohesion: 0.03
-Nodes (86): Meta, Modelos de la Auditoría de Cantina.  Pertenecen a la app `cantina` (app_label, Único punto de entrada para modificar ProductoCantina.stock_actual.  Cualquier, Tests de apertura de caja por cajero — AperturaCajaCantinaView (§ apertura por, Tests del carril B4 de la Auditoría de Cantina: motor de alertas (§6), tarea Ce, Tests de la Fase 0 de la Auditoría de Cantina: bitácora append-only con cadena, Tests del carril B3 de la Auditoría de Cantina: reportes de ventas, excepciones, Tests de Fase 5 de cantina: cierre de caja — CierreCajaCantinaView (§5.7/§8 FAS (+78 more)
+Cohesion: 0.02
+Nodes (102): Tests de la Fase 0 de la Auditoría de Cantina: bitácora append-only con cadena, Tests del carril B3 de la Auditoría de Cantina: reportes de ventas, excepciones, Tests de Fase 5 de cantina: cierre de caja — CierreCajaCantinaView (§5.7/§8 FAS, Tests de los hallazgos de revisión del backend de CxC (locks, inactivos, retroac, Guarda contra un fallo que solo aparece en PostgreSQL (los tests corren en SQLi, Tests de Fase 6 de cantina: tareas Celery de notificación (§5.5/§10 de cantina., Tests de plantillas de venta (combos del POS) de cantina/librería., Tests de Fase 7 de cantina: reportes de ventas — ReporteVentasView, ExportarVen (+94 more)
 
 ### Community 531 - "Community 531"
 Cohesion: 0.04
-Nodes (53): calcular_datos_administrativos_inscripcion(), configuracion_activa(), _cuotas_de_tipo(), depurar_mensualidades_fuera_de_periodo(), generar_cargos_especiales_pendientes(), generar_mensualidades(), mes_en_periodo_lectivo(), meses_ano_escolar() (+45 more)
+Nodes (63): calcular_indice_morosidad(), calcular_metricas_recargos(), _evaluar_corte_diario(), _fecha_local(), _meses_periodo_escolar(), _pct(), Métricas agregadas para el Panel de control (Dashboard principal):   1. Cobro d, Evalúa el estado histórico de morosidad para una fecha de corte `fecha_corte`. (+55 more)
 
 ### Community 542 - "Community 542"
 Cohesion: 0.29
@@ -2027,28 +2105,144 @@ Cohesion: 0.40
 Nodes (5): Correlativo y concurrencia (Fase 4 / agente 4B), MÓDULO CONSTANCIAS — DEUDA TÉCNICA CONSOLIDADA (Fase 5 — Cierre, 2026-09-08), Permisos y grupos (Fase 4 / agente 4A), ✅ RESUELTO (2026-09-08, parcial) — `familia.madre_*` / `familia.padre_*` no se resolvían, Testing / infraestructura de tests (Fase 4 / agente 4B)
 
 ### Community 564 - "Community 564"
-Cohesion: 0.07
-Nodes (19): AcademicoConfig, AppConfig, AuthenticationConfig, CantinaConfig, CobranzaConfig, ComunicacionConfig, ConsejoEvaluacionConfig, ConstanciasConfig (+11 more)
+Cohesion: 0.06
+Nodes (21): AcademicoConfig, AppConfig, AuthenticationConfig, CantinaConfig, CobranzaConfig, ComunicacionConfig, ConsejoEvaluacionConfig, ConstanciasConfig (+13 more)
+
+### Community 576 - "Community 576"
+Cohesion: 0.22
+Nodes (6): CircularPortalSerializer, Incluye el estado de lectura de la LecturaCircular del representante     autent, CircularPortalListView, DocentesAlumnoPortalView, GET — lista de circulares visibles para el representante autenticado,     con s, GET /api/portal/comunicacion/docentes/?alumno_id=<id>     Lista los docentes ac
+
+### Community 577 - "Community 577"
+Cohesion: 0.24
+Nodes (7): hubo_envio_reciente(), _monto(), Recordatorios manuales de CxC para cantina y librería.  El saldo se obtiene de, renderizar_recordatorio(), montos_ref(), Monto como REF. en dólares y su equivalente en bolívares, más la nota     con l, MontosRefTests
+
+### Community 578 - "Community 578"
+Cohesion: 0.18
+Nodes (4): _crear_usuario(), PlantillasSemillaTests, `PrevisualizarView` concatena cuerpo + anexo en un solo         `html_renderiza, Carga real de `plantillas_semilla.json` + previsualización end-to-end.
+
+### Community 579 - "Community 579"
+Cohesion: 0.22
+Nodes (5): CircularSerializer, CircularDetailView, CircularListCreateView, GET: lista circulares paginada (cualquier usuario autenticado del panel).     P, GET de una circular puntual. Panel admin.
+
+### Community 580 - "Community 580"
+Cohesion: 0.24
+Nodes (7): plantilla_vigente(), Plantillas de aviso al representante (comprobante aprobado / rechazado).  Text, (asunto, cuerpo) de la plantilla activa, o el texto por defecto., Reemplaza cada token conocido por su valor (vacío si no viene)., (asunto, cuerpo) ya renderizados para `clave` con `valores`     ({'{{token}}':, renderizar_aviso(), renderizar_texto()
+
+### Community 581 - "Community 581"
+Cohesion: 0.33
+Nodes (8): importar(), limpiar_cedula(), limpiar_correo(), limpiar_nombre(), limpiar_telefono(), Divide 'APELLIDO NOMBRE' en apellido y nombre., Limpia y normaliza la cedula., Limpia el numero telefonico.
+
+### Community 582 - "Community 582"
+Cohesion: 0.31
+Nodes (6): _columna_existe(), Command, _leer_filas_actuales(), Script de solo lectura para verificar el backfill de tipo_concepto (migraciones, [(id, monto_usd, monto_pagado, pagado), ...] vía SQL crudo, solo lectura., _resumen()
+
+### Community 583 - "Community 583"
+Cohesion: 0.25
+Nodes (6): MensajeDirectoSerializer, True si el remitente es el usuario admin/docente autenticado (para alinear la bu, CircularLecturasView, MarcarMensajeLeidoView, GET — lista de representantes y su estado de lectura para una circular.     Rol, PATCH — marca un mensaje como leído por el docente destinatario.
+
+### Community 585 - "Community 585"
+Cohesion: 0.28
+Nodes (5): FILAS_NP1, FILAS_SISTAVEC, calcPrimaAntiguedad(), CATEGORIAS_DOCENTE, pctAntiguedad()
+
+### Community 586 - "Community 586"
+Cohesion: 0.22
+Nodes (6): alAlcance(), GRADOS, LAPSOS, PERIODO, CASO_PAGO_EN_REVISION, penalidad
+
+### Community 587 - "Community 587"
+Cohesion: 0.22
+Nodes (6): sinScrollHorizontal(), LAPSO, MATERIA, NOTAS, LAPSO, MATERIA
 
 ### Community 599 - "Community 599"
-Cohesion: 0.02
-Nodes (97): Permiso del módulo de Auditoría de Cantina.  Mismo patrón que cantina/permissi, asegurar_revisiones(), expresion_esperado_efectivo(), Meta, queryset_cierres(), Serializers del panel y los cierres de la Auditoría de Cantina — carril B2. For, Efectivo esperado en caja de un cierre, calculado en BD. Al cerrar se     guard, Cierres con todo lo que necesita la fila del listado, sin N+1. (+89 more)
+Cohesion: 0.07
+Nodes (27): AdminLoginThrottle, Limita los intentos de login del staff a 5 por minuto por IP.     Login único p, Meta, PerfilUsuario, Meta, MyTokenObtainPairSerializer, PerfilFotoSerializer, PerfilSerializer (+19 more)
+
+### Community 602 - "Community 602"
+Cohesion: 0.25
+Nodes (6): ALUMNOS, BOLETIN, configurarMockBoletin(), LAPSOS, PERIODOS, PNG_BUFFER
+
+### Community 658 - "Community 658"
+Cohesion: 0.29
+Nodes (6): BLOQUES, GRADOS, HORARIOS, MATERIAS, PAQUETES, preparar()
+
+### Community 745 - "Community 745"
+Cohesion: 0.33
+Nodes (6): BASE, CLAVE, FECHA, montar(), SERVIDOR, useBorradorAsistencia()
+
+### Community 746 - "Community 746"
+Cohesion: 0.33
+Nodes (6): _get_config_colegio(), _get_firmante(), Datos del firmante configurado (`constancias.ConfiguracionFirmante`,     fila ú, Devuelve la ruta local de un ImageField si el archivo existe en     disco, o No, Datos del colegio + rutas de imágenes institucionales, leídos     directo de `s, _safe_image_path()
+
+### Community 747 - "Community 747"
+Cohesion: 0.33
+Nodes (5): CONFIG_INICIAL, DOCENTES, GRADOS, MATERIAS_INICIALES, PERIODO
+
+### Community 748 - "Community 748"
+Cohesion: 0.33
+Nodes (6): 1. Cargar notas, 2. Pasar asistencia, 3. Armar el plan de evaluación, 4. Escribirle a un representante, 5. Registrar un incidente, Docente
+
+### Community 752 - "Community 752"
+Cohesion: 0.33
+Nodes (3): rrhh.Empleado es la ficha maestra: su save() crea/actualiza el     nomina.Emple, nomina.Empleado no tiene el tipo 'apoyo' (solo rrhh lo tiene) —         rrhh/mo, SincronizacionNominaTest
+
+### Community 753 - "Community 753"
+Cohesion: 0.33
+Nodes (4): AlumnoManager, AlumnoManagerCompleto, Manager por defecto — solo alumnos activos., Manager alternativo — todos incluyendo retirados.
+
+### Community 754 - "Community 754"
+Cohesion: 0.40
+Nodes (3): Migration, Hasta ahora todos los colegios en producción están afiliados a AVEC.     El tex, seed_afiliacion_nombre()
 
 ### Community 756 - "Community 756"
-Cohesion: 0.22
-Nodes (11): _agrupar_por_fila(), ConciliadorBancario, _es_fila_encabezado(), _extraer_tabla_pagina(), _extraer_tabla_por_palabras(), _norm(), Cuando una tabla solo tiene borde exterior y ninguna línea horizontal     entre, Agrupa palabras del PDF que comparten la misma línea (coordenada Y). (+3 more)
+Cohesion: 0.19
+Nodes (13): _agrupar_por_fila(), ConciliadorBancario, _es_fila_encabezado(), _extraer_tabla_pagina(), extraer_tabla_pdf(), _extraer_tabla_por_palabras(), _norm(), Extrae filas de un estado de cuenta en PDF y las devuelve como     list[list[st (+5 more)
+
+### Community 757 - "Community 757"
+Cohesion: 0.60
+Nodes (4): ejecutar_seed(), _inferir_genero(), _limpiar_cedula(), Seed de alumnos de 1er Año con datos reales del Excel 'carnet 1eraño.xlsx'. Uso
 
 ### Community 758 - "Community 758"
-Cohesion: 0.11
-Nodes (8): Serializer para gestión CRUD directa de representantes (valida unicidad de cédul, Muestra el estatus financiero EN VIVO cuando el queryset viene anotado, Orquestación de la inscripción:         1. Resolver/Actualizar Representante., RepresentanteCRUDSerializer, dia_limite_pago_global(), generate_temporary_cedula_escolar(), Genera un ID numérico temporal/virtual único para estudiantes sin cédula.     F, Día límite de pago definido en ConfiguracionSistema (fallback 5).     Fuente de
+Cohesion: 0.21
+Nodes (5): Orquestación de la inscripción:         1. Resolver/Actualizar Representante., dia_limite_pago_global(), generate_temporary_cedula_escolar(), Genera un ID numérico temporal/virtual único para estudiantes sin cédula.     Fo, Día límite de pago definido en ConfiguracionSistema (fallback 5).     Fuente de
+
+### Community 759 - "Community 759"
+Cohesion: 0.50
+Nodes (4): _fecha(), generar_cuentas_recurrentes(), Generación idempotente de cuentas recurrentes., Crea a lo sumo una cuenta por plantilla y período actual.
+
+### Community 761 - "Community 761"
+Cohesion: 0.40
+Nodes (3): copiar_config_a_perfil_cobranza(), Migration, Copia la config SMTP existente (usada hoy por cobranza/mora) al nuevo     perfi
+
+### Community 762 - "Community 762"
+Cohesion: 0.40
+Nodes (4): ALUMNO, BOLETIN, LAPSO, PERIODO
 
 ### Community 763 - "Community 763"
-Cohesion: 0.50
-Nodes (3): NotificadorService, Servicio base para el envío de correos electrónicos.         Soporta parámetros, Lógica específica para notificar un registro de pago.
+Cohesion: 0.40
+Nodes (4): DOCENTES, GRADOS, LAPSOS, PERIODO
+
+### Community 764 - "Community 764"
+Cohesion: 0.40
+Nodes (3): GRADOS, LAPSOS, PERIODO
+
+### Community 765 - "Community 765"
+Cohesion: 0.40
+Nodes (4): LAPSO_BASE, MATERIA, PERIODO, SECCION
 
 ### Community 767 - "Community 767"
-Cohesion: 0.04
-Nodes (49): anular_pago(), cargar_pago_retroactivo(), fecha_dentro_periodo_activo(), fecha_en_cierre_validado(), Función B: registra un pago cuyo dinero se recibió en el pasado, con     `fecha, Función C: anula un pago existente y revierte a "pendiente" cada     mensualida, True si `fecha` (un datetime) cae dentro del rango cubierto por algún     Cierr, Verifica que `fecha` no sea posterior al fin del período escolar activo     (Co (+41 more)
+Cohesion: 0.06
+Nodes (26): _construir_resumen_operacion(), monto_cobrado_mensualidades_en_operacion(), pago_principal_operacion(), _q2(), Primer Pago (menor id) de la operación (operacion_uuid)., Fuente única de verdad de lo realmente pagado en una operación     (consolidand, Total real pagado por el representante en la operación de `pago`     correspond, resumen_operacion_pago() (+18 more)
+
+### Community 769 - "Community 769"
+Cohesion: 0.50
+Nodes (3): CONSEJO_MOCK, FICHA_MOCK, MATRIZ_MOCK
+
+### Community 771 - "Community 771"
+Cohesion: 0.50
+Nodes (3): Migration, Crea automáticamente el PeriodoEscolar basado en ConfiguracionSistema     para, sincronizar_periodos_existentes()
+
+### Community 773 - "Community 773"
+Cohesion: 0.50
+Nodes (3): Migration, Completa la vinculación de GradoSeccion, Lapso, Materia y registros     académi, reconciliar_grados_lapsos_materias()
 
 ### Community 794 - "Community 794"
 Cohesion: 0.40
@@ -2062,29 +2256,25 @@ Nodes (3): backfill_monto_pagado(), Migration, Cuotas ya marcadas pagado=True an
 Cohesion: 0.40
 Nodes (3): backfill_monto_pagado(), Migration, Mensualidades ya marcadas pagado=True antes de que existiera el     acumulador
 
-### Community 877 - "Community 877"
-Cohesion: 0.10
-Nodes (8): monto_proyecto_inversion_defecto(), TipoCargoEspecial semilla "Proyecto de Inversión" (creada por la migración, Monto base del Proyecto de Inversión desde ParametroGlobal (fallback 0.00 USD)., tipo_cargo_proyecto_inversion(), CorregirPagoMontoTests, Extensión de "Corregir Pago" (Función A) para editar monto_usd/monto_ves     de, Mezclar tipos también cuenta para la regla de 'a lo sumo UNA cuota en total'., Carga manual (idempotente) de la CuotaProyectoInversion del período         act
-
 ## Knowledge Gaps
-- **2275 isolated node(s):** `SERVICES`, `STEPS`, `VALUES`, `Migration`, `Migration` (+2270 more)
+- **2407 isolated node(s):** `SERVICES`, `STEPS`, `VALUES`, `Migration`, `Migration` (+2402 more)
   These have ≤1 connection - possible missing edges or undocumented components.
 - **236 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `Modal` connect `Community 71` to `Community 3`, `Community 14`, `Community 16`, `Community 19`, `Community 21`, `Community 26`, `Community 157`, `Community 32`, `Community 161`, `Community 33`, `Community 34`, `Community 41`, `Community 171`, `Community 46`, `Community 53`, `Community 181`, `Community 185`, `Community 57`, `Community 62`, `Community 63`, `Community 64`, `Community 66`, `Community 72`, `Community 203`, `Community 76`, `Community 218`, `Community 100`, `Community 234`, `Community 107`, `Community 364`, `Community 109`, `Community 108`, `Community 112`, `Community 244`, `Community 247`, `Community 120`?**
+- **Why does `Modal` connect `Community 71` to `Community 386`, `Community 14`, `Community 143`, `Community 16`, `Community 19`, `Community 21`, `Community 26`, `Community 157`, `Community 32`, `Community 161`, `Community 33`, `Community 34`, `Community 41`, `Community 171`, `Community 46`, `Community 53`, `Community 181`, `Community 55`, `Community 185`, `Community 57`, `Community 189`, `Community 62`, `Community 63`, `Community 64`, `Community 66`, `Community 327`, `Community 72`, `Community 218`, `Community 100`, `Community 364`, `Community 238`, `Community 112`, `Community 244`, `Community 247`, `Community 120`?**
   _High betweenness centrality (0.009) - this node is a cross-community bridge._
-- **Why does `AperturaCajaCantina` connect `Community 12` to `Community 129`, `Community 195`, `Community 69`, `Community 262`, `Community 168`, `Community 489`, `Community 77`, `Community 430`, `Community 60`, `Community 49`, `Community 18`, `Community 85`, `Community 25`, `Community 89`, `Community 347`, `Community 92`, `Community 798`, `Community 319`?**
+- **Why does `StandardResultsPagination` connect `Community 13` to `Community 576`, `Community 579`, `Community 326`, `Community 583`, `Community 359`, `Community 73`, `Community 106`, `Community 140`, `Community 45`, `Community 174`, `Community 81`, `Community 531`, `Community 116`, `Community 25`, `Community 250`, `Community 27`, `Community 220`, `Community 158`?**
   _High betweenness centrality (0.008) - this node is a cross-community bridge._
-- **Why does `RegistrarPagoFechaRetroactivaTest` connect `Community 192` to `Community 4`, `Community 106`, `Community 13`, `Community 303`, `Community 220`?**
-  _High betweenness centrality (0.007) - this node is a cross-community bridge._
+- **Why does `EvaluationCouncil` connect `Community 17` to `Community 35`, `Community 4`, `Community 328`, `Community 20`, `Community 124`?**
+  _High betweenness centrality (0.006) - this node is a cross-community bridge._
 - **Are the 782 inferred relationships involving `Decimal` (e.g. with `_calcular_legacy()` and `_calcular_plan()`) actually correct?**
   _`Decimal` has 782 INFERRED edges - model-reasoned connections that need verification._
-- **Are the 209 inferred relationships involving `Mensualidad` (e.g. with `MensualidadFilter` and `Meta`) actually correct?**
-  _`Mensualidad` has 209 INFERRED edges - model-reasoned connections that need verification._
-- **Are the 202 inferred relationships involving `Materia` (e.g. with `AsistenciaAdmin` and `BloqueEvaluacionAdmin`) actually correct?**
-  _`Materia` has 202 INFERRED edges - model-reasoned connections that need verification._
+- **Are the 253 inferred relationships involving `PeriodoEscolar` (e.g. with `AsistenciaAdmin` and `BloqueEvaluacionAdmin`) actually correct?**
+  _`PeriodoEscolar` has 253 INFERRED edges - model-reasoned connections that need verification._
+- **Are the 247 inferred relationships involving `Materia` (e.g. with `AsistenciaAdmin` and `BloqueEvaluacionAdmin`) actually correct?**
+  _`Materia` has 247 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `SERVICES`, `STEPS`, `VALUES` to the rest of the system?**
-  _3747 weakly-connected nodes found - possible documentation gaps or missing edges._
+  _3968 weakly-connected nodes found - possible documentation gaps or missing edges._
