@@ -681,3 +681,10 @@ el usuario; el resto sigue solo anotado.
 5. **`useBoletin.js`**: cambiar `periodoId` o `sedeId` no resetea `alumnoSeleccionado` y `buscarAlumnos` no filtra por `periodo_id`/`sede`.
 6. **Duplicación de navegación en `portal-docente/`**: `NAV_ITEMS` (`DocenteLayout.jsx`) e `ITEMS` (`DesktopRail.jsx`) mantienen listas separadas.
 7. **`useRendimientoPortal.js`**: re-invoca `getDashboard()` en vez de consumir `dashboardData` del `Outlet` context de `PortalLayout`.
+
+---
+
+## Recordatorios WhatsApp CxC Cantina/Librería — Montos históricos en bolívares (2026-12-07)
+
+- [POLÍTICA] En `octopus-api/notificaciones/recordatorios_cxc.py`, los importes en bolívares se calculan exclusivamente con el snapshot histórico `VentaCantina.tasa_aplicada` (o `VentaCantina.total_ves` almacenado si `tasa_aplicada` es inválida). Si existen cargos históricos cuya venta no tiene ni `tasa_aplicada > 0` ni `total_ves > 0`, el sistema **no** aplica silenciosamente la tasa BCV/Cantina vigente: `PrevisualizarCobroWhatsAppCxcView` y `RegistrarEnvioManualCobroWhatsAppCxcView` responden HTTP `422` con `codigo: "MONTO_HISTORICO_NO_DISPONIBLE"` y el listado de `cargos_sin_tasa` para regularización manual en base de datos.
+- [DEUDA] Si en producción existieran ventas legacy a crédito sin `tasa_aplicada` ni `total_ves`, conviene diseñar un comando de auditoría/backfill explícito (con aprobación administrativa) para sanear dichos registros históricos antes de enviarles recordatorios automáticos.

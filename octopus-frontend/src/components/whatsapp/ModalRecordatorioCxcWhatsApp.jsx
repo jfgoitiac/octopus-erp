@@ -22,11 +22,13 @@ export default function ModalRecordatorioCxcWhatsApp({ open, onClose, titular, a
   const [cargando, setCargando] = useState(true);
   const [enviando, setEnviando] = useState(false);
   const [confirmar, setConfirmar] = useState(false);
+  const [errorPreview, setErrorPreview] = useState('');
 
   const preparar = async (id) => {
     if (!id || !titular?.id) return;
     setCargando(true);
     setConfirmar(false);
+    setErrorPreview('');
     try {
       const { data } = await previsualizarCobroWhatsAppCxc({
         ...payloadTitular(titular), plantilla_id: Number(id),
@@ -34,7 +36,11 @@ export default function ModalRecordatorioCxcWhatsApp({ open, onClose, titular, a
       setPreview(data);
       setMensaje(data.mensaje || '');
     } catch (error) {
-      toast.error(error?.response?.data?.error || 'No se pudo preparar el recordatorio.');
+      const detalle = error?.response?.data?.error || 'No se pudo preparar el recordatorio.';
+      setPreview(null);
+      setMensaje('');
+      setErrorPreview(detalle);
+      toast.error(detalle);
     } finally {
       setCargando(false);
     }
@@ -50,6 +56,7 @@ export default function ModalRecordatorioCxcWhatsApp({ open, onClose, titular, a
         const elegida = disponibles.find(p => p.predeterminada) || disponibles[0];
         setPlantillas(disponibles);
         setPlantillaId(elegida ? String(elegida.id) : '');
+        setErrorPreview('');
         if (elegida) {
           const { data: vista } = await previsualizarCobroWhatsAppCxc({
             ...payloadTitular(titular), plantilla_id: Number(elegida.id),
@@ -58,9 +65,20 @@ export default function ModalRecordatorioCxcWhatsApp({ open, onClose, titular, a
             setPreview(vista);
             setMensaje(vista.mensaje || '');
           }
+        } else {
+          setPreview(null);
+          setMensaje('');
         }
       })
-      .catch(error => toast.error(error?.response?.data?.error || 'No se pudieron cargar las plantillas.'))
+      .catch(error => {
+        const detalle = error?.response?.data?.error || 'No se pudieron cargar las plantillas.';
+        if (activo) {
+          setPreview(null);
+          setMensaje('');
+          setErrorPreview(detalle);
+        }
+        toast.error(detalle);
+      })
       .finally(() => { if (activo) setCargando(false); });
     return () => { activo = false; };
   }, [open, titular, area]);
@@ -116,12 +134,12 @@ export default function ModalRecordatorioCxcWhatsApp({ open, onClose, titular, a
       )}
     >
       <div className="flex flex-col gap-4">
-        <div>
-          <p className="text-sm font-semibold" style={{ color: 'var(--jet)' }}>
+        <div className="min-w-0">
+          <p className="break-words text-sm font-semibold" style={{ color: 'var(--jet)' }}>
             {titular?.nombre} {titular?.apellido}
           </p>
-          <p className="text-xs" style={{ color: 'var(--ash)' }}>
-            El mensaje incluye la deuda real de cantina y librería.
+          <p className="mt-0.5 text-xs leading-relaxed" style={{ color: 'var(--ash)' }}>
+            Los precios corresponden al valor registrado cuando se realizó la compra.
           </p>
         </div>
         <label className="text-sm font-medium" style={{ color: 'var(--jet)' }}>
@@ -153,6 +171,11 @@ export default function ModalRecordatorioCxcWhatsApp({ open, onClose, titular, a
               style={{ border: '0.5px solid var(--border-md)', background: '#fff' }}
             />
           </label>
+        )}
+        {errorPreview && (
+          <p role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+            {errorPreview}
+          </p>
         )}
         {preview && !preview.telefono_valido && (
           <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
