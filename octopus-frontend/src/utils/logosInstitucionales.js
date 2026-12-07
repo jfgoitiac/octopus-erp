@@ -35,8 +35,9 @@ export async function getLogosInstitucionales() {
             cache = {
                 nombre: d.nombre_colegio || '',
                 rif: d.rif || '',
-                direccion: d.direccion_colegio || '',
+                direccion: d.direccion_colegio || d.direccion || '',
                 telefono: d.telefono_colegio || '',
+                correo: d.correo_colegio || '',
                 municipioEstado: [d.municipio, d.estado_colegio].filter(Boolean).join(', '),
                 logoColegio,
                 afiliacionNombre: res.data?.afiliacion_nombre || '',
@@ -45,7 +46,7 @@ export async function getLogosInstitucionales() {
             };
             return cache;
         })
-        .catch(() => ({ nombre: '', rif: '', direccion: '', telefono: '', municipioEstado: '', logoColegio: null, afiliacionNombre: '', encabezadoPersonalizado: null, piePaginaPersonalizado: null }))
+        .catch(() => ({ nombre: '', rif: '', direccion: '', telefono: '', correo: '', municipioEstado: '', logoColegio: null, afiliacionNombre: '', encabezadoPersonalizado: null, piePaginaPersonalizado: null }))
         .finally(() => { inflight = null; });
     return inflight;
 }
