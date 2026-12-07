@@ -6,7 +6,18 @@ import { mostrarCedula } from './cedulaEscolar';
 import { esResultadoProvisional, normalizarCalificacion, resumenProgresoCalificacion, usaEvaluacionesLegacy, valorVisibleCalificacion } from './calificaciones';
 import { formatearRif, normalizarInstitucionDocumento } from './institucionDocumento';
 
-const BRAND = '#003366';
+const BRAND = '#0fa3b1';
+
+function _hexARgb(hex, fallback = [15, 163, 177]) {
+  if (typeof hex !== 'string') return fallback;
+  const limpio = hex.trim().replace(/^#/, '');
+  if (!/^[0-9a-fA-F]{6}$/.test(limpio)) return fallback;
+  return [
+    parseInt(limpio.slice(0, 2), 16),
+    parseInt(limpio.slice(2, 4), 16),
+    parseInt(limpio.slice(4, 6), 16),
+  ];
+}
 
 function _medirImagenProporcional(doc, dataUri, maxW, maxH) {
   if (typeof dataUri !== 'string' || !dataUri.trim().startsWith('data:image/')) {
@@ -33,11 +44,23 @@ function _medirImagenProporcional(doc, dataUri, maxW, maxH) {
   }
 }
 
-function _dibujarEncabezadoInstitucional(doc, inst, { pageW, marginX, contentW }) {
+function _dibujarEncabezadoInstitucional(
+  doc,
+  inst,
+  {
+    pageW,
+    marginX,
+    contentW,
+    titulo = 'BOLETÍN DE CALIFICACIONES',
+    subtitulo = '',
+  },
+) {
   const topY = 8;
+  const brandRgb = _hexARgb(inst.colorPrimario || BRAND);
+  const subtituloLimpio = String(subtitulo || '').trim();
 
   if (inst.encabezadoPersonalizado) {
-    const bannerInfo = _medirImagenProporcional(doc, inst.encabezadoPersonalizado, contentW, 38);
+    const bannerInfo = _medirImagenProporcional(doc, inst.encabezadoPersonalizado, contentW, 34);
     if (bannerInfo) {
       try {
         const bannerX = marginX + (contentW - bannerInfo.drawW) / 2;
@@ -50,14 +73,21 @@ function _dibujarEncabezadoInstitucional(doc, inst, { pageW, marginX, contentW }
           bannerInfo.drawH,
         );
         let y = topY + bannerInfo.drawH + 2.5;
-        doc.setDrawColor(203, 213, 225);
+        doc.setDrawColor(226, 232, 240);
         doc.setLineWidth(0.35);
         doc.line(marginX, y, pageW - marginX, y);
-        y += 5.5;
-        doc.setTextColor(0, 51, 102);
+        y += 5.2;
+        doc.setTextColor(15, 23, 42);
         doc.setFont('helvetica', 'bold');
-        doc.setFontSize(10);
-        doc.text('BOLETÍN DE CALIFICACIONES', pageW / 2, y, { align: 'center' });
+        doc.setFontSize(9.8);
+        doc.text(titulo, pageW / 2, y, { align: 'center' });
+        if (subtituloLimpio) {
+          y += 3.8;
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(7.8);
+          doc.setTextColor(71, 85, 105);
+          doc.text(subtituloLimpio, pageW / 2, y, { align: 'center' });
+        }
         return { headerBottomY: y + 3, usaBannerPersonalizado: true, bannerDims: bannerInfo };
       } catch {
         // Fallback automático al encabezado estructurado si jsPDF no puede renderizar la imagen
@@ -65,9 +95,9 @@ function _dibujarEncabezadoInstitucional(doc, inst, { pageW, marginX, contentW }
     }
   }
 
-  // Encabezado estructurado (sin banner o tras fallo de imagen personalizada)
+  // Encabezado estructurado sobre fondo blanco limpio
   const logoInfo = inst.logoColegio
-    ? _medirImagenProporcional(doc, inst.logoColegio, 20, 20)
+    ? _medirImagenProporcional(doc, inst.logoColegio, 18, 18)
     : null;
   const tieneLogo = Boolean(logoInfo);
   const logoGap = tieneLogo ? 4 : 0;
@@ -82,7 +112,7 @@ function _dibujarEncabezadoInstitucional(doc, inst, { pageW, marginX, contentW }
   doc.setFontSize(11.5);
   const lineasNombre = limitarLineas(doc, inst.nombre, textAreaW, 2);
   const nombreLineH = 4.5;
-  bloques.push({ lineas: lineasNombre, lineH: nombreLineH, fontStyle: 'bold', fontSize: 11.5, color: [0, 51, 102], offsetY: textH });
+  bloques.push({ lineas: lineasNombre, lineH: nombreLineH, fontStyle: 'bold', fontSize: 11.5, color: brandRgb, offsetY: textH });
   textH += lineasNombre.length * nombreLineH;
 
   if (inst.afiliacionNombre) {
@@ -115,19 +145,16 @@ function _dibujarEncabezadoInstitucional(doc, inst, { pageW, marginX, contentW }
   }
 
   const accentH = 2.5;
-  const minBandH = tieneLogo ? logoInfo.drawH + 6 : 16;
-  const bandH = Math.max(minBandH, textH + 7);
+  const minBandH = tieneLogo ? logoInfo.drawH + 6 : 15;
+  const bandH = Math.max(minBandH, textH + 6);
   const bandBottomY = accentH + bandH;
 
-  doc.setFillColor(248, 250, 252);
-  doc.rect(0, accentH, pageW, bandH, 'F');
-
-  doc.setFillColor(BRAND);
+  doc.setFillColor(...brandRgb);
   doc.rect(0, 0, pageW, accentH, 'F');
 
-  doc.setDrawColor(203, 213, 225);
+  doc.setDrawColor(226, 232, 240);
   doc.setLineWidth(0.35);
-  doc.line(0, bandBottomY, pageW, bandBottomY);
+  doc.line(marginX, bandBottomY, pageW - marginX, bandBottomY);
 
   if (tieneLogo) {
     try {
@@ -148,11 +175,19 @@ function _dibujarEncabezadoInstitucional(doc, inst, { pageW, marginX, contentW }
     });
   });
 
-  const tituloY = bandBottomY + 5.5;
-  doc.setTextColor(0, 51, 102);
+  let tituloY = bandBottomY + 5.2;
+  doc.setTextColor(15, 23, 42);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10);
-  doc.text('BOLETÍN DE CALIFICACIONES', pageW / 2, tituloY, { align: 'center' });
+  doc.setFontSize(9.8);
+  doc.text(titulo, pageW / 2, tituloY, { align: 'center' });
+
+  if (subtituloLimpio) {
+    tituloY += 3.8;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.8);
+    doc.setTextColor(71, 85, 105);
+    doc.text(subtituloLimpio, pageW / 2, tituloY, { align: 'center' });
+  }
 
   return { headerBottomY: tituloY + 3, usaBannerPersonalizado: false, bannerDims: null };
 }
@@ -253,19 +288,25 @@ export function construirTablaBoletin(materias = [], promedio = null) {
 }
 
 export function generarBoletinPDF(boletin = {}, institucion = {}, { descargar = true } = {}) {
-  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'letter' });
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const pageW = doc.internal.pageSize.getWidth();
   const pageH = doc.internal.pageSize.getHeight();
   const marginX = 14;
   const contentW = pageW - marginX * 2;
 
   const inst = normalizarInstitucionDocumento(institucion, boletin?.colegio);
+  const cfgBoletin = boletin?.configuracion || {};
+  const firmante = cfgBoletin.firmante || {};
+  const tituloDoc = cfgBoletin.titulo_encabezado || 'BOLETÍN DE CALIFICACIONES';
+  const subtituloDoc = cfgBoletin.subtitulo_encabezado || '';
 
   // ── 1. Encabezado institucional en página 1 ──
   const { headerBottomY } = _dibujarEncabezadoInstitucional(doc, inst, {
     pageW,
     marginX,
     contentW,
+    titulo: tituloDoc,
+    subtitulo: subtituloDoc,
   });
   const { footerReservedH, footerImgInfo } = _prepararPieInstitucional(doc, inst, { contentW });
 
@@ -344,13 +385,32 @@ export function generarBoletinPDF(boletin = {}, institucion = {}, { descargar = 
   const promedio = boletin.promedio_general ?? boletin.resumen?.promedio_general ?? null;
   const tabla = construirTablaBoletin(boletin.materias || [], promedio);
 
+  const tableStartY = tablaStartY;
+  const brandRgb = _hexARgb(inst.colorPrimario || BRAND);
+  const pageBeforeTable = doc.internal.getNumberOfPages();
   autoTable(doc, {
-    startY: tablaStartY,
+    startY: tableStartY,
     head: [tabla.head],
     body: tabla.body,
-    styles: { fontSize: 8, cellPadding: 2.5 },
-    headStyles: { fillColor: BRAND, textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 8 },
-    alternateRowStyles: { fillColor: [245, 245, 245] },
+    theme: 'plain',
+    styles: {
+      fontSize: 8,
+      cellPadding: 2.6,
+      textColor: [30, 41, 59],
+      lineColor: [226, 232, 240],
+      lineWidth: 0.2,
+    },
+    headStyles: {
+      fillColor: brandRgb,
+      textColor: [255, 255, 255],
+      fontStyle: 'bold',
+      fontSize: 7.8,
+    },
+    bodyStyles: {
+      fillColor: [255, 255, 255],
+      lineWidth: { bottom: 0.18 },
+    },
+    alternateRowStyles: { fillColor: [248, 250, 252] },
     columnStyles: {
       0: { cellWidth: 55 },
       1: { halign: 'center' },
@@ -367,6 +427,12 @@ export function generarBoletinPDF(boletin = {}, institucion = {}, { descargar = 
       bottom: footerReservedH + 4,
     },
   });
+
+  if (doc.internal.getNumberOfPages() === pageBeforeTable && doc.lastAutoTable?.finalY > tableStartY) {
+    doc.setDrawColor(203, 213, 225);
+    doc.setLineWidth(0.35);
+    doc.roundedRect(marginX, tableStartY, contentW, doc.lastAutoTable.finalY - tableStartY, 2.5, 2.5, 'S');
+  }
 
   // ── 5. Asistencia y Firmas (evitando superposición con el pie) ──
   let afterTableY = (doc.lastAutoTable?.finalY ?? tablaStartY) + 8;
@@ -390,17 +456,32 @@ export function generarBoletinPDF(boletin = {}, institucion = {}, { descargar = 
   doc.text(`Total de días: ${ast.total_dias ?? '—'}`, 70, astY);
   doc.text(`Ausencias: ${ast.ausencias ?? '—'}`, 126, astY);
 
-  // ── 6. Firmas ──
+  // ── 6. Firmas (usando firmante unificado de ConfiguracionBoletin si existe) ──
   const sigY = astY + 18;
   doc.setDrawColor(100, 100, 100);
   doc.setLineWidth(0.3);
   doc.line(marginX, sigY, 80, sigY);
   doc.line(pageW - 80, sigY, pageW - marginX, sigY);
 
+  const nombreFirmante = [firmante.nombres, firmante.apellidos].filter(Boolean).join(' ').trim();
+  const cargoFirmante = firmante.cargo || 'Director(a)';
+
   doc.setFontSize(8);
-  doc.setTextColor(100, 100, 100);
+  doc.setTextColor(71, 85, 105);
   doc.text('Firma del Representante', 47, sigY + 4, { align: 'center' });
-  doc.text('Director(a)', pageW - 47, sigY + 4, { align: 'center' });
+  doc.setFont('helvetica', 'bold');
+  doc.setTextColor(30, 41, 59);
+  doc.text(truncarUnaLinea(doc, nombreFirmante || cargoFirmante, 66), pageW - 47, sigY + 4, { align: 'center' });
+  if (nombreFirmante || firmante.cedula) {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.2);
+    doc.setTextColor(100, 116, 139);
+    const detalleFirmante = [
+      nombreFirmante ? cargoFirmante : '',
+      firmante.cedula ? `C.I.: ${firmante.cedula}` : '',
+    ].filter(Boolean).join(' · ');
+    doc.text(truncarUnaLinea(doc, detalleFirmante, 66), pageW - 47, sigY + 7.8, { align: 'center' });
+  }
 
   // ── 7. Encabezado en páginas 2+ y pie en TODAS las páginas ──
   const totalPages = doc.internal.getNumberOfPages();
@@ -412,6 +493,8 @@ export function generarBoletinPDF(boletin = {}, institucion = {}, { descargar = 
         pageW,
         marginX,
         contentW,
+        titulo: tituloDoc,
+        subtitulo: subtituloDoc,
       });
     }
     _dibujarPieInstitucional(doc, inst, {
@@ -584,7 +667,10 @@ export function construirNombreArchivoBoletin(datosLote = {}) {
   return `boletines_${slugGrado}_${slugLapso}.pdf`;
 }
 
-export function generarLoteBoletinesPDF(datosLote = {}, { descargar = true } = {}) {
+export function generarLoteBoletinesPDF(
+  datosLote = {},
+  { descargar = true, institucion = {} } = {},
+) {
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const estudiantes = Array.isArray(datosLote?.estudiantes) ? datosLote.estudiantes : [];
 
@@ -605,15 +691,24 @@ export function generarLoteBoletinesPDF(datosLote = {}, { descargar = true } = {
   const lapsos = Array.isArray(datosLote?.lapsos) ? datosLote.lapsos : [];
   const resumenSeccion = datosLote?.resumen_seccion || {};
 
-  const nombreColegio = colegio.nombre_colegio || 'Institución Educativa';
-  const rifColegio = colegio.rif ? `RIF: ${colegio.rif}` : '';
-  const direccionColegio = colegio.direccion_colegio || colegio.direccion || '';
-  const lineaMetaColegio = [rifColegio, direccionColegio].filter(Boolean).join(' · ');
+  const inst = normalizarInstitucionDocumento(institucion, colegio);
+  const nombreColegio = inst.nombre;
+  const lineaMetaColegio = [formatearRif(inst.rif), inst.direccion].filter(Boolean).join(' · ');
   const tituloEncabezado =
     configuracion.titulo_encabezado || 'BOLETÍN INFORMATIVO DE RENDIMIENTO ACADÉMICO';
   const subtituloEncabezado =
     configuracion.subtitulo_encabezado ?? 'Educación Media General';
   const piePagina = (configuracion.pie_pagina || '').trim();
+
+  const bannerMediaInfo = inst.encabezadoPersonalizado
+    ? _medirImagenProporcional(doc, inst.encabezadoPersonalizado, contentW, 24)
+    : null;
+  const logoMediaInfo = !bannerMediaInfo && inst.logoColegio
+    ? _medirImagenProporcional(doc, inst.logoColegio, 16, 16)
+    : null;
+  const pieMediaInfo = inst.piePaginaPersonalizado
+    ? _medirImagenProporcional(doc, inst.piePaginaPersonalizado, contentW, 10)
+    : null;
 
   const fechaGenerado = format(new Date(), "dd 'de' MMMM yyyy", { locale: es });
 
@@ -625,95 +720,159 @@ export function generarLoteBoletinesPDF(datosLote = {}, { descargar = true } = {
     const materias = Array.isArray(est?.materias) ? est.materias : [];
     const densidad = perfilDensidadMediaGeneral(materias.length);
 
-    // ── 1. Membrete editorial moderno y ahorrador de tinta (posicionamiento dinámico) ──
-    const bloquesMembrete = [];
-    let yMembrete = 3 + 4.8; // debajo de banda superior de acento (3 mm)
+    // ── 1. Membrete editorial moderno sobre fondo blanco (banner personalizado o estructurado) ──
+    let headerH = 0;
+    let usoBanner = false;
+    if (bannerMediaInfo && inst.encabezadoPersonalizado) {
+      try {
+        const bannerTop = 6;
+        const bannerX = marginX + (contentW - bannerMediaInfo.drawW) / 2;
+        doc.addImage(
+          inst.encabezadoPersonalizado,
+          bannerMediaInfo.format,
+          bannerX,
+          bannerTop,
+          bannerMediaInfo.drawW,
+          bannerMediaInfo.drawH,
+        );
+        let yTitulo = bannerTop + bannerMediaInfo.drawH + 3.2;
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(densidad.titleFontSize);
+        doc.setTextColor(15, 23, 42);
+        const lineasTitulo = limitarLineas(doc, tituloEncabezado, contentW, 2);
+        const titleLineH = densidad.titleFontSize * 0.39;
+        lineasTitulo.forEach((linea, lIdx) => {
+          doc.text(linea, pageW / 2, yTitulo + lIdx * titleLineH, { align: 'center' });
+        });
+        yTitulo += lineasTitulo.length * titleLineH;
 
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(densidad.schoolFontSize);
-    const lineasColegio = limitarLineas(doc, nombreColegio, contentW, 2);
-    const schoolLineH = densidad.schoolFontSize * 0.39;
-    bloquesMembrete.push({
-      lineas: lineasColegio,
-      startY: yMembrete,
-      lineH: schoolLineH,
-      fontStyle: 'bold',
-      fontSize: densidad.schoolFontSize,
-      color: [0, 51, 102],
-    });
-    yMembrete += lineasColegio.length * schoolLineH;
-
-    if (lineaMetaColegio) {
-      yMembrete += 0.6;
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(7);
-      const lineasMeta = limitarLineas(doc, lineaMetaColegio, contentW, 2);
-      const metaLineH = 3.0;
-      bloquesMembrete.push({
-        lineas: lineasMeta,
-        startY: yMembrete,
-        lineH: metaLineH,
-        fontStyle: 'normal',
-        fontSize: 7,
-        color: [100, 116, 139],
-      });
-      yMembrete += lineasMeta.length * metaLineH;
+        const subtituloLimpio = String(subtituloEncabezado || '').trim();
+        if (subtituloLimpio) {
+          yTitulo += 0.4;
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(7.6);
+          doc.setTextColor(71, 85, 105);
+          const lineasSub = limitarLineas(doc, subtituloLimpio, contentW, 1);
+          doc.text(lineasSub[0], pageW / 2, yTitulo, { align: 'center' });
+          yTitulo += 3.0;
+        }
+        headerH = yTitulo + 1.2;
+        doc.setDrawColor(226, 232, 240);
+        doc.setLineWidth(0.35);
+        doc.line(marginX, headerH, pageW - marginX, headerH);
+        usoBanner = true;
+      } catch {
+        usoBanner = false;
+      }
     }
 
-    yMembrete += 1.4;
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(densidad.titleFontSize);
-    const lineasTitulo = limitarLineas(doc, tituloEncabezado, contentW, 3);
-    const titleLineH = densidad.titleFontSize * 0.4;
-    bloquesMembrete.push({
-      lineas: lineasTitulo,
-      startY: yMembrete,
-      lineH: titleLineH,
-      fontStyle: 'bold',
-      fontSize: densidad.titleFontSize,
-      color: [15, 23, 42],
-    });
-    yMembrete += lineasTitulo.length * titleLineH;
+    if (!usoBanner) {
+      const bloquesMembrete = [];
+      let yMembrete = 2.5 + 4.8;
+      const tieneLogo = Boolean(logoMediaInfo);
+      const textAreaX = tieneLogo ? marginX + logoMediaInfo.drawW + 4 : marginX;
+      const textAreaW = tieneLogo ? contentW - logoMediaInfo.drawW - 4 : contentW;
+      const textCenterX = textAreaX + textAreaW / 2;
 
-    const subtituloLimpio = String(subtituloEncabezado || '').trim();
-    if (subtituloLimpio) {
-      yMembrete += 0.5;
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(7.8);
-      const lineasSub = limitarLineas(doc, subtituloLimpio, contentW, 2);
-      const subLineH = 3.2;
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(densidad.schoolFontSize);
+      const lineasColegio = limitarLineas(doc, nombreColegio, textAreaW, 2);
+      const schoolLineH = densidad.schoolFontSize * 0.39;
       bloquesMembrete.push({
-        lineas: lineasSub,
+        lineas: lineasColegio,
         startY: yMembrete,
-        lineH: subLineH,
-        fontStyle: 'normal',
-        fontSize: 7.8,
-        color: [71, 85, 105],
+        lineH: schoolLineH,
+        fontStyle: 'bold',
+        fontSize: densidad.schoolFontSize,
+        color: [0, 51, 102],
       });
-      yMembrete += lineasSub.length * subLineH;
+      yMembrete += lineasColegio.length * schoolLineH;
+
+      if (lineaMetaColegio) {
+        yMembrete += 0.6;
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7);
+        const lineasMeta = limitarLineas(doc, lineaMetaColegio, textAreaW, 2);
+        const metaLineH = 3.0;
+        bloquesMembrete.push({
+          lineas: lineasMeta,
+          startY: yMembrete,
+          lineH: metaLineH,
+          fontStyle: 'normal',
+          fontSize: 7,
+          color: [100, 116, 139],
+        });
+        yMembrete += lineasMeta.length * metaLineH;
+      }
+
+      yMembrete += 1.4;
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(densidad.titleFontSize);
+      const lineasTitulo = limitarLineas(doc, tituloEncabezado, textAreaW, 3);
+      const titleLineH = densidad.titleFontSize * 0.4;
+      bloquesMembrete.push({
+        lineas: lineasTitulo,
+        startY: yMembrete,
+        lineH: titleLineH,
+        fontStyle: 'bold',
+        fontSize: densidad.titleFontSize,
+        color: [15, 23, 42],
+      });
+      yMembrete += lineasTitulo.length * titleLineH;
+
+      const subtituloLimpio = String(subtituloEncabezado || '').trim();
+      if (subtituloLimpio) {
+        yMembrete += 0.5;
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7.8);
+        const lineasSub = limitarLineas(doc, subtituloLimpio, textAreaW, 2);
+        const subLineH = 3.2;
+        bloquesMembrete.push({
+          lineas: lineasSub,
+          startY: yMembrete,
+          lineH: subLineH,
+          fontStyle: 'normal',
+          fontSize: 7.8,
+          color: [71, 85, 105],
+        });
+        yMembrete += lineasSub.length * subLineH;
+      }
+
+      headerH = Math.max(yMembrete + 1.5, tieneLogo ? 2.5 + logoMediaInfo.drawH + 5 : 0);
+
+      // Fondo blanco limpio + banda superior fina 2.5 mm en BRAND + borde inferior sutil
+      doc.setFillColor(BRAND);
+      doc.rect(0, 0, pageW, 2.5, 'F');
+
+      doc.setDrawColor(226, 232, 240);
+      doc.setLineWidth(0.35);
+      doc.line(marginX, headerH, pageW - marginX, headerH);
+
+      if (tieneLogo) {
+        try {
+          const logoY = 2.5 + (headerH - 2.5 - logoMediaInfo.drawH) / 2;
+          doc.addImage(
+            inst.logoColegio,
+            logoMediaInfo.format,
+            marginX,
+            logoY,
+            logoMediaInfo.drawW,
+            logoMediaInfo.drawH,
+          );
+        } catch {
+          // Continúa sin logo si falla la inserción
+        }
+      }
+
+      bloquesMembrete.forEach((bloque) => {
+        doc.setFont('helvetica', bloque.fontStyle);
+        doc.setFontSize(bloque.fontSize);
+        doc.setTextColor(...bloque.color);
+        bloque.lineas.forEach((linea, lIdx) => {
+          doc.text(linea, textCenterX, bloque.startY + lIdx * bloque.lineH, { align: 'center' });
+        });
+      });
     }
-
-    const headerH = yMembrete + 1.5;
-
-    // Fondo sutil #f8fafc + banda superior fina 3 mm en BRAND + borde inferior #cbd5e1
-    doc.setFillColor(248, 250, 252);
-    doc.rect(0, 3, pageW, Math.max(0, headerH - 3), 'F');
-
-    doc.setFillColor(BRAND);
-    doc.rect(0, 0, pageW, 3, 'F');
-
-    doc.setDrawColor(203, 213, 225);
-    doc.setLineWidth(0.35);
-    doc.line(0, headerH, pageW, headerH);
-
-    bloquesMembrete.forEach((bloque) => {
-      doc.setFont('helvetica', bloque.fontStyle);
-      doc.setFontSize(bloque.fontSize);
-      doc.setTextColor(...bloque.color);
-      bloque.lineas.forEach((linea, lIdx) => {
-        doc.text(linea, pageW / 2, bloque.startY + lIdx * bloque.lineH, { align: 'center' });
-      });
-    });
 
     // ── 2. Tarjeta de datos del estudiante ──
     let cursorY = headerH + densidad.gap;
@@ -763,31 +922,37 @@ export function generarLoteBoletinesPDF(datosLote = {}, { descargar = true } = {
 
     cursorY += densidad.cardH + densidad.gap;
 
-    // ── 3. Tabla de 3 lapsos + Definitiva ──
+    // ── 3. Tabla de 3 lapsos + Definitiva (fondo blanco + cabecera brand + marco semi redondeado) ──
+    const brandRgbLote = _hexARgb(inst.colorPrimario || BRAND);
     const tabla = construirFilasBoletinMediaGeneral(materias, lapsos);
+    const tablaTopY = cursorY;
     autoTable(doc, {
-      startY: cursorY,
+      startY: tablaTopY,
       head: [tabla.head],
       body: tabla.body,
-      theme: 'grid',
+      theme: 'plain',
       rowPageBreak: 'avoid',
       pageBreak: 'avoid',
       styles: {
         fontSize: densidad.fontSize,
         cellPadding: densidad.cellPadding,
-        textColor: [30, 35, 42],
-        lineColor: [215, 222, 230],
+        textColor: [30, 41, 59],
+        lineColor: [226, 232, 240],
         lineWidth: 0.2,
         overflow: 'ellipsize',
       },
       headStyles: {
-        fillColor: BRAND,
+        fillColor: brandRgbLote,
         textColor: [255, 255, 255],
         fontStyle: 'bold',
         fontSize: densidad.headFontSize,
         halign: 'center',
       },
-      alternateRowStyles: { fillColor: [247, 249, 252] },
+      bodyStyles: {
+        fillColor: [255, 255, 255],
+        lineWidth: { bottom: 0.18 },
+      },
+      alternateRowStyles: { fillColor: [248, 250, 252] },
       columnStyles: {
         0: { cellWidth: 102, halign: 'left' },
         1: { cellWidth: 20, halign: 'center' },
@@ -799,7 +964,7 @@ export function generarLoteBoletinesPDF(datosLote = {}, { descargar = true } = {
         if (data.section !== 'body') return;
         const raw = String(data.cell.raw ?? '').trim();
         if (data.column.index === 4) {
-          data.cell.styles.fillColor = [240, 245, 250];
+          data.cell.styles.fillColor = [241, 245, 249];
           data.cell.styles.textColor = [0, 51, 102];
           data.cell.styles.fontStyle = 'bold';
         }
@@ -813,7 +978,14 @@ export function generarLoteBoletinesPDF(datosLote = {}, { descargar = true } = {
       margin: { left: marginX, right: marginX, bottom: 42 },
     });
 
-    cursorY = (doc.lastAutoTable?.finalY || cursorY) + densidad.gap;
+    const tablaBottomY = doc.lastAutoTable?.finalY || tablaTopY;
+    if (tablaBottomY > tablaTopY) {
+      doc.setDrawColor(203, 213, 225);
+      doc.setLineWidth(0.35);
+      doc.roundedRect(marginX, tablaTopY, contentW, tablaBottomY - tablaTopY, 2.5, 2.5, 'S');
+    }
+
+    cursorY = tablaBottomY + densidad.gap;
 
     // ── 4. Tarjetas de resumen condicionales ──
     const tarjetas = [
@@ -975,19 +1147,44 @@ export function generarLoteBoletinesPDF(datosLote = {}, { descargar = true } = {
       { align: 'center' },
     );
 
-    // ── 7. Pie de página (máximo 2 líneas, posicionado dinámicamente arriba del borde A4) ──
-    const footerTexto = piePagina
-      ? `${piePagina} — Emitido el ${fechaGenerado}`
-      : `Emitido el ${fechaGenerado} — Octopus ERP`;
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(6.8);
-    doc.setTextColor(135, 145, 155);
-    const lineasFooter = limitarLineas(doc, footerTexto, contentW, 2);
-    const footerLineH = 3.0;
-    const footerStartY = pageH - 5 - (lineasFooter.length - 1) * footerLineH;
-    lineasFooter.forEach((linea, fIdx) => {
-      doc.text(linea, pageW / 2, footerStartY + fIdx * footerLineH, { align: 'center' });
-    });
+    // ── 7. Pie de página (banner personalizado si existe o texto institucional) ──
+    let usoPieImagen = false;
+    if (pieMediaInfo && inst.piePaginaPersonalizado) {
+      try {
+        const pieX = marginX + (contentW - pieMediaInfo.drawW) / 2;
+        const pieY = pageH - 6.5 - pieMediaInfo.drawH;
+        doc.addImage(
+          inst.piePaginaPersonalizado,
+          pieMediaInfo.format,
+          pieX,
+          pieY,
+          pieMediaInfo.drawW,
+          pieMediaInfo.drawH,
+        );
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(6.4);
+        doc.setTextColor(148, 163, 184);
+        doc.text(`Emitido el ${fechaGenerado}`, pageW / 2, pageH - 3.5, { align: 'center' });
+        usoPieImagen = true;
+      } catch {
+        usoPieImagen = false;
+      }
+    }
+
+    if (!usoPieImagen) {
+      const footerTexto = piePagina
+        ? `${piePagina} — Emitido el ${fechaGenerado}`
+        : `Emitido el ${fechaGenerado} — Octopus ERP`;
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(6.8);
+      doc.setTextColor(135, 145, 155);
+      const lineasFooter = limitarLineas(doc, footerTexto, contentW, 2);
+      const footerLineH = 3.0;
+      const footerStartY = pageH - 5 - (lineasFooter.length - 1) * footerLineH;
+      lineasFooter.forEach((linea, fIdx) => {
+        doc.text(linea, pageW / 2, footerStartY + fIdx * footerLineH, { align: 'center' });
+      });
+    }
   });
 
   if (descargar) {

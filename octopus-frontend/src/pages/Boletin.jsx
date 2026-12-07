@@ -278,37 +278,40 @@ const Boletin = () => {
       {loading && <SkeletonBoletin />}
 
       {!loading && boletin && (
-        <Card padding="none" className="overflow-hidden">
-          {/* Header institucional configurable */}
+        <div
+          className="rounded-2xl border border-slate-200 shadow-sm overflow-hidden bg-white"
+          style={{ background: '#ffffff' }}
+        >
+          {/* Header institucional configurable (unificado con ConfiguracionBoletin) */}
           <EncabezadoInstitucionalPreview
             institucion={institucionBoletin}
             colegio={boletin.colegio}
-            titulo="BOLETÍN DE CALIFICACIONES"
+            titulo={boletin.configuracion?.titulo_encabezado || 'BOLETÍN DE CALIFICACIONES'}
+            subtitulo={boletin.configuracion?.subtitulo_encabezado || ''}
             cargando={institucionCargando}
           />
 
-          {/* Datos del alumno */}
-          <div
-            className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 px-4 sm:px-6 py-4"
-            style={{ borderBottom: '0.5px solid var(--border-md)' }}
-          >
-            {[
-              { label: 'Alumno', val: `${boletin.alumno?.nombre} ${boletin.alumno?.apellido}` },
-              { label: 'Cédula Escolar', val: mostrarCedula(boletin.alumno?.cedula_escolar, 'N/A') },
-              { label: 'Grado', val: boletin.alumno?.grado_seccion || 'N/A' },
-              { label: 'Lapso', val: `${boletin.lapso?.nombre} — ${boletin.lapso?.periodo_escolar}` },
-            ].map(item => (
-              <div key={item.label}>
-                <p className="text-[10px] uppercase tracking-widest font-bold" style={{ color: 'var(--ash)' }}>
-                  {item.label}
-                </p>
-                <p className="text-sm font-medium mt-0.5" style={{ color: 'var(--jet)' }}>{item.val}</p>
-              </div>
-            ))}
-          </div>
+          <div className="p-4 sm:p-6 space-y-5 bg-white">
+            {/* Datos del alumno en tarjeta semi redondeada */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 p-4 rounded-xl border border-slate-200/90 bg-slate-50/70">
+              {[
+                { label: 'Alumno', val: `${boletin.alumno?.nombre} ${boletin.alumno?.apellido}` },
+                { label: 'Cédula Escolar', val: mostrarCedula(boletin.alumno?.cedula_escolar, 'N/A') },
+                { label: 'Grado', val: boletin.alumno?.grado_seccion || 'N/A' },
+                { label: 'Lapso', val: `${boletin.lapso?.nombre} — ${boletin.lapso?.periodo_escolar}` },
+              ].map(item => (
+                <div key={item.label}>
+                  <p className="text-[10px] uppercase tracking-widest font-bold text-slate-500">
+                    {item.label}
+                  </p>
+                  <p className="text-sm font-medium mt-0.5 text-slate-900">{item.val}</p>
+                </div>
+              ))}
+            </div>
 
-          {/* Tabla de materias */}
-          <Tabla columnas={columnas} minWidth={incluyeLegacy ? 760 : 520}>
+            {/* Tabla de materias con contenedor semi redondeado */}
+            <div className="rounded-xl border border-slate-200 overflow-hidden bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+              <Tabla columnas={columnas} minWidth={incluyeLegacy ? 760 : 520}>
             {[
               ...(boletin.materias || []).map((materia) => {
                 const m = normalizarCalificacion(materia);
@@ -366,42 +369,55 @@ const Boletin = () => {
                 </tr>
               )] : []),
             ]}
-          </Tabla>
+            </Tabla>
+            </div>
 
-          {/* Asistencia */}
-          {boletin.asistencia && (
-            <div className="px-6 py-4 flex flex-wrap gap-6" style={{ borderTop: '0.5px solid var(--border-md)' }}>
-              <p className="text-[11px] uppercase tracking-widest font-bold w-full" style={{ color: 'var(--ash)' }}>
-                Asistencia
-              </p>
-              {[
-                { label: 'Días presentes', val: boletin.asistencia.dias_presentes },
-                { label: 'Total de días', val: boletin.asistencia.total_dias },
-                { label: 'Ausencias', val: boletin.asistencia.ausencias ?? '—' },
-              ].map(item => (
-                <div key={item.label} className="text-center">
-                  <p className="text-xl font-bold" style={{ color: 'var(--jet)' }}>{item.val ?? '—'}</p>
-                  <p className="text-xs" style={{ color: 'var(--ash)' }}>{item.label}</p>
+            {/* Asistencia */}
+            {boletin.asistencia && (
+              <div className="p-4 rounded-xl border border-slate-200/90 bg-slate-50/60 flex flex-wrap gap-6">
+                <p className="text-[11px] uppercase tracking-widest font-bold w-full text-slate-500">
+                  Asistencia
+                </p>
+                {[
+                  { label: 'Días presentes', val: boletin.asistencia.dias_presentes },
+                  { label: 'Total de días', val: boletin.asistencia.total_dias },
+                  { label: 'Ausencias', val: boletin.asistencia.ausencias ?? '—' },
+                ].map(item => (
+                  <div key={item.label} className="text-center">
+                    <p className="text-xl font-bold text-slate-900">{item.val ?? '—'}</p>
+                    <p className="text-xs text-slate-500">{item.label}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Firmas (unificadas con firmante de ConfiguracionBoletin) */}
+            {(() => {
+              const firmante = boletin.configuracion?.firmante || {};
+              const nombreFirmante = [firmante.nombres, firmante.apellidos].filter(Boolean).join(' ').trim();
+              const cargoFirmante = firmante.cargo || 'Director(a)';
+              return (
+                <div className="pt-6 flex flex-col sm:flex-row gap-8 sm:gap-4 justify-between items-center sm:items-end border-t border-slate-200">
+                  <div className="text-center w-full sm:w-auto">
+                    <div className="w-40 max-w-full mx-auto border-t border-slate-400 pt-2">
+                      <p className="text-xs text-slate-500">Firma del Representante</p>
+                    </div>
+                  </div>
+                  <div className="text-center w-full sm:w-auto">
+                    <div className="w-48 max-w-full mx-auto border-t border-slate-400 pt-2">
+                      <p className="text-xs font-semibold text-slate-700">{nombreFirmante || cargoFirmante}</p>
+                      {(nombreFirmante || firmante.cedula) && (
+                        <p className="text-[11px] text-slate-500">
+                          {[nombreFirmante ? cargoFirmante : '', firmante.cedula ? `C.I.: ${firmante.cedula}` : '']
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </p>
+                      )}
+                    </div>
+                  </div>
                 </div>
-              ))}
-            </div>
-          )}
-
-          {/* Firmas */}
-          <div
-            className="px-4 sm:px-6 py-6 flex flex-col sm:flex-row gap-8 sm:gap-4 justify-between items-center sm:items-end"
-            style={{ borderTop: '0.5px solid var(--border-md)' }}
-          >
-            <div className="text-center w-full sm:w-auto">
-              <div className="w-40 max-w-full mx-auto border-t pt-2" style={{ borderColor: 'var(--ash)' }}>
-                <p className="text-xs" style={{ color: 'var(--ash)' }}>Firma del Representante</p>
-              </div>
-            </div>
-            <div className="text-center w-full sm:w-auto">
-              <div className="w-40 max-w-full mx-auto border-t pt-2" style={{ borderColor: 'var(--ash)' }}>
-                <p className="text-xs" style={{ color: 'var(--ash)' }}>Director(a)</p>
-              </div>
-            </div>
+              );
+            })()}
           </div>
 
           {/* Pie de página institucional */}
@@ -410,7 +426,7 @@ const Boletin = () => {
             colegio={boletin.colegio}
             cargando={institucionCargando}
           />
-        </Card>
+        </div>
       )}
 
       {!loading && !boletin && (

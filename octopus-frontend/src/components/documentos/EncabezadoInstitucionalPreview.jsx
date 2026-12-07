@@ -44,14 +44,14 @@ export const EncabezadoInstitucionalPreview = ({
 
   return (
     <div
-      className="w-full overflow-hidden"
+      className="w-full overflow-hidden bg-white"
       style={{
-        background: 'var(--porcelain, #ffffff)',
-        borderBottom: '0.5px solid var(--border-md)',
+        background: '#ffffff',
+        borderBottom: '1px solid #e2e8f0',
       }}
     >
       {mostrarBanner ? (
-        <div className="w-full px-3 pt-3 pb-2 sm:px-6 sm:pt-4">
+        <div className="w-full px-3 pt-3 pb-2 sm:px-6 sm:pt-4 bg-white">
           <img
             src={inst.encabezadoPersonalizado}
             alt={`Encabezado institucional de ${inst.nombre}`}
@@ -60,11 +60,10 @@ export const EncabezadoInstitucionalPreview = ({
           />
         </div>
       ) : (
-        <div className="w-full">
+        <div className="w-full bg-white">
           <div className="h-1.5 w-full" style={{ background: 'var(--pb, #003366)' }} />
           <div
-            className="px-4 py-4 sm:px-6 sm:py-5 flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4 text-center"
-            style={{ background: 'var(--surface, #f8fafc)' }}
+            className="px-4 py-4 sm:px-6 sm:py-5 flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4 text-center bg-white"
           >
             {mostrarLogo && (
               <img
@@ -163,10 +162,10 @@ export const PieInstitucionalPreview = ({
 
   return (
     <div
-      className="w-full px-3 py-3 sm:px-6"
+      className="w-full px-3 py-3 sm:px-6 bg-white"
       style={{
-        borderTop: '0.5px solid var(--border-md)',
-        background: 'var(--surface, #f8fafc)',
+        borderTop: '1px solid #e2e8f0',
+        background: '#ffffff',
       }}
     >
       {mostrarPieImagen ? (

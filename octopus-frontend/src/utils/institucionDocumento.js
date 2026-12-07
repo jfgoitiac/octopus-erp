@@ -114,6 +114,7 @@ export function normalizarInstitucionDocumento(institucion = {}, colegioBoletin 
     municipioEstado,
     telefono,
     correo,
+    colorPrimario: limpiarTexto(inst.colorPrimario || inst.color_primario || col.color_primario),
     logoColegio: esImagenValida(logoCandidato) ? limpiarTexto(logoCandidato) : null,
     afiliacionNombre,
     encabezadoPersonalizado: esImagenValida(encabezadoCandidato) ? limpiarTexto(encabezadoCandidato) : null,

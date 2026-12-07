@@ -36,6 +36,7 @@ import { ModalCicloVidaLote } from '../../components/boletines/ModalCicloVidaLot
 import { HistorialVersionesPanel } from '../../components/boletines/HistorialVersionesPanel';
 import { VistaPreviaBoletin } from '../../components/boletines/VistaPreviaBoletin';
 import { useContextoAcademico } from '../../hooks/useContextoAcademico';
+import { useInstitucionPDF } from '../../hooks/useInstitucionPDF';
 import { getGradosSecciones, getLapsos } from '../../api/academico.service';
 import {
   aprobarLoteBoletin,
@@ -103,6 +104,31 @@ const formatearFecha = (iso) => {
   return format(parsed, "dd 'de' MMM yyyy, HH:mm", { locale: es });
 };
 
+const nombreEstudianteLote = (est) => {
+  if (!est) return 'Sin nombre';
+  return (
+    est.alumno_nombre ||
+    est.nombre_completo ||
+    [est.apellido, est.nombre].filter(Boolean).join(', ') ||
+    'Sin nombre'
+  );
+};
+
+const conteosLote = (lote) => {
+  if (!lote) return { incluidos: 0, excluidos: 0, total: 0 };
+  const lista = Array.isArray(lote.estudiantes) ? lote.estudiantes : null;
+  const incluidos =
+    lote.incluidos_count ??
+    lote.total_incluidos ??
+    (lista ? lista.filter((e) => e.incluido).length : 0);
+  const excluidos =
+    lote.excluidos_count ??
+    lote.total_excluidos ??
+    (lista ? lista.filter((e) => !e.incluido).length : 0);
+  const total = lote.total_estudiantes ?? incluidos + excluidos;
+  return { incluidos, excluidos, total };
+};
+
 const BadgeEstadoLote = ({ estado }) => {
   const cfg = BADGE_ESTADO[estado] || BADGE_ESTADO.borrador;
   return (
@@ -122,6 +148,7 @@ export default function LotesBoletines() {
     (user?.rol || '').toLowerCase().trim() === 'director' || Boolean(user?.is_superuser);
 
   const { sedeId, periodos, periodoId, setPeriodoId, loadingPeriodos } = useContextoAcademico();
+  const institucion = useInstitucionPDF(sedeId);
 
   // Catálogos de selección
   const [lapsos, setLapsos] = useState([]);
@@ -341,7 +368,7 @@ export default function LotesBoletines() {
           motivo_exclusion: motivo,
         },
       ],
-      `${estudianteAExcluir.alumno_nombre} fue excluido del lote.`,
+      `${nombreEstudianteLote(estudianteAExcluir)} fue excluido del lote.`,
     );
   };
 
@@ -354,7 +381,7 @@ export default function LotesBoletines() {
           motivo_exclusion: '',
         },
       ],
-      `${est.alumno_nombre} fue re-incluido en el lote.`,
+      `${nombreEstudianteLote(est)} fue re-incluido en el lote.`,
     );
   };
 
@@ -407,7 +434,7 @@ export default function LotesBoletines() {
     }
     setDescargandoPdf(true);
     try {
-      generarLoteBoletinesPDF(datos, { descargar: true });
+      generarLoteBoletinesPDF(datos, { descargar: true, institucion });
       if (loteActivo?.id) {
         Promise.resolve(
           registrarDescargaInternaLote(loteActivo.id, {
@@ -473,7 +500,7 @@ export default function LotesBoletines() {
     const q = busquedaEstudiante.trim().toLowerCase();
     if (!q) return lista;
     return lista.filter((est) => {
-      const nombre = (est.alumno_nombre || '').toLowerCase();
+      const nombre = nombreEstudianteLote(est).toLowerCase();
       const cedula = (est.cedula || '').toLowerCase();
       const cedulaEscolar = (est.cedula_escolar || '').toLowerCase();
       return nombre.includes(q) || cedula.includes(q) || cedulaEscolar.includes(q);
@@ -698,6 +725,7 @@ export default function LotesBoletines() {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {lotesFiltrados.map((item) => {
                 const seleccionado = loteActivo?.id === item.id;
+                const { incluidos, total } = conteosLote(item);
                 return (
                   <button
                     key={item.id}
@@ -705,7 +733,7 @@ export default function LotesBoletines() {
                     onClick={() => abrirLote(item.id)}
                     className="text-left rounded-xl p-3.5 transition-all outline-none focus-visible:ring-2 focus-visible:ring-[var(--pb)]/40"
                     style={{
-                      background: seleccionado ? 'var(--pb-light, #eff6ff)' : 'var(--surface)',
+                      background: seleccionado ? 'var(--pb-light, #eff6ff)' : '#ffffff',
                       border: seleccionado
                         ? '1.5px solid var(--pb)'
                         : '1px solid var(--border)',
@@ -722,7 +750,7 @@ export default function LotesBoletines() {
                     </p>
                     <div className="mt-2 flex items-center justify-between text-xs" style={{ color: 'var(--ash)' }}>
                       <span>
-                        {item.incluidos_count} de {item.total_estudiantes} incluidos
+                        {incluidos} de {total} incluidos
                       </span>
                       <span className="inline-flex items-center gap-1 font-medium" style={{ color: 'var(--pb)' }}>
                         <FolderOpen size={13} aria-hidden="true" />
@@ -752,8 +780,8 @@ export default function LotesBoletines() {
           {/* Cabecera resumen del lote activo + selector de pasos + acciones editoriales */}
           <Card>
             <div className="flex flex-col gap-3">
-              <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                <div>
+              <div className="flex flex-col gap-3">
+                <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <h2 className="text-base sm:text-lg font-bold" style={{ color: 'var(--jet)' }}>
                       {loteActivo.grado_nombre} — {loteActivo.lapso_nombre}
@@ -768,19 +796,24 @@ export default function LotesBoletines() {
                       </span>
                     )}
                   </div>
-                  <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--ash)' }}>
-                    Período {loteActivo.periodo_nombre} ·{' '}
-                    <strong>
-                      {loteActivo.incluidos_count} de {loteActivo.total_estudiantes} incluidos
-                    </strong>
-                    {loteActivo.excluidos_count > 0 && ` · ${loteActivo.excluidos_count} excluido(s)`}
-                  </p>
+                  {(() => {
+                    const { incluidos, excluidos, total } = conteosLote(loteActivo);
+                    return (
+                      <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--ash)' }}>
+                        Período {loteActivo.periodo_nombre} ·{' '}
+                        <strong>
+                          {incluidos} de {total} incluidos
+                        </strong>
+                        {excluidos > 0 && ` · ${excluidos} excluido(s)`}
+                      </p>
+                    );
+                  })()}
                 </div>
 
                 <div
                   role="tablist"
                   aria-label="Pasos del lote de boletines"
-                  className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 w-full lg:w-auto"
+                  className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 w-full"
                 >
                   {PASOS_LOTE.map((paso) => {
                     const Icon = paso.icon;
@@ -792,19 +825,19 @@ export default function LotesBoletines() {
                         role="tab"
                         aria-selected={activo}
                         onClick={() => setPasoActivo(paso.id)}
-                        className="min-h-[44px] inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium transition-all"
+                        className="min-h-[44px] inline-flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium transition-all"
                         style={
                           activo
                             ? { background: 'var(--pb)', color: '#fff' }
                             : {
-                                background: 'var(--surface)',
+                                background: '#ffffff',
                                 color: 'var(--jet-mid)',
-                                border: '1px solid var(--border)',
+                                border: '1px solid var(--border-md)',
                               }
                         }
                       >
-                        <Icon size={15} aria-hidden="true" />
-                        <span>{paso.label}</span>
+                        <Icon size={15} className="shrink-0" aria-hidden="true" />
+                        <span className="truncate">{paso.label}</span>
                       </button>
                     );
                   })}
@@ -935,38 +968,44 @@ export default function LotesBoletines() {
                   />
                 </div>
 
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
-                  <span className="text-xs sm:text-sm font-medium" style={{ color: 'var(--jet-mid)' }}>
-                    {loteActivo.incluidos_count} de {loteActivo.total_estudiantes} incluidos
-                  </span>
-                  {loteActivo.excluidos_count > 0 && (
-                    <button
-                      type="button"
-                      onClick={handleIncluirTodos}
-                      disabled={actualizandoEstudiantes || loteCongelado}
-                      className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-50"
-                      style={{
-                        background: 'var(--surface)',
-                        border: '1px solid var(--border-md)',
-                        color: 'var(--pb)',
-                      }}
-                    >
-                      <UserCheck size={16} aria-hidden="true" />
-                      Incluir todos
-                    </button>
-                  )}
-                </div>
+                {(() => {
+                  const { incluidos, excluidos, total } = conteosLote(loteActivo);
+                  return (
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+                      <span className="text-xs sm:text-sm font-medium" style={{ color: 'var(--jet-mid)' }}>
+                        {incluidos} de {total} incluidos
+                      </span>
+                      {excluidos > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleIncluirTodos}
+                          disabled={actualizandoEstudiantes || loteCongelado}
+                          className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-50"
+                          style={{
+                            background: '#ffffff',
+                            border: '1px solid var(--border-md)',
+                            color: 'var(--pb)',
+                          }}
+                        >
+                          <UserCheck size={16} aria-hidden="true" />
+                          Incluir todos
+                        </button>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
 
-              <TablaScroll>
-                <table className="w-full min-w-[680px] border-collapse text-sm">
-                  <thead>
-                    <tr
-                      style={{
-                        background: 'var(--surface)',
-                        borderBottom: '1px solid var(--border-md)',
-                      }}
-                    >
+              <div className="rounded-xl border border-slate-200 overflow-hidden bg-white">
+                <TablaScroll>
+                  <table className="w-full min-w-[680px] border-collapse text-sm bg-white">
+                    <thead>
+                      <tr
+                        className="bg-slate-50/90"
+                        style={{
+                          borderBottom: '1px solid #e2e8f0',
+                        }}
+                      >
                       <th className="px-3 py-2.5 text-left text-xs uppercase tracking-wider font-semibold" style={{ color: 'var(--ash)' }}>
                         Incluir
                       </th>
@@ -1005,7 +1044,7 @@ export default function LotesBoletines() {
                               type="checkbox"
                               checked={Boolean(est.incluido)}
                               disabled={actualizandoEstudiantes || loteCongelado}
-                              aria-label={`${est.incluido ? 'Excluir' : 'Incluir'} a ${est.alumno_nombre}`}
+                              aria-label={`${est.incluido ? 'Excluir' : 'Incluir'} a ${nombreEstudianteLote(est)}`}
                               onChange={() => {
                                 if (loteCongelado) return;
                                 if (est.incluido) {
@@ -1018,7 +1057,7 @@ export default function LotesBoletines() {
                             />
                           </td>
                           <td className="px-3 py-3 font-medium" style={{ color: 'var(--jet)' }}>
-                            {est.alumno_nombre}
+                            {nombreEstudianteLote(est)}
                           </td>
                           <td className="px-3 py-3 text-xs sm:text-sm tabular-nums" style={{ color: 'var(--jet-mid)' }}>
                             {est.cedula || mostrarCedula(est.cedula_escolar, 'N/A')}
@@ -1091,9 +1130,10 @@ export default function LotesBoletines() {
                         </tr>
                       ))
                     )}
-                  </tbody>
-                </table>
-              </TablaScroll>
+                    </tbody>
+                  </table>
+                </TablaScroll>
+              </div>
             </Card>
           )}
 
@@ -1288,6 +1328,7 @@ export default function LotesBoletines() {
           {pasoActivo === 'preview' && (
             <VistaPreviaBoletin
               datosPdf={datosPdf}
+              institucion={institucion}
               loading={loadingPdf}
               error={errorPdf}
               onReintentar={() => {
@@ -1304,6 +1345,7 @@ export default function LotesBoletines() {
             <HistorialVersionesPanel
               loteId={loteActivo.id}
               refreshKey={versionesRefreshKey}
+              institucion={institucion}
             />
           )}
         </div>
