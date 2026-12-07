@@ -1,9 +1,14 @@
+from datetime import timedelta
 from decimal import Decimal
 import importlib
+from io import StringIO
 
 from django.apps import apps
 from django.contrib.auth import get_user_model
+from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.test import TestCase
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from authentication.models import PerfilUsuario
@@ -362,3 +367,86 @@ class RecordatoriosCxcTests(TestCase):
             'nombre': 'No permitida', 'cuerpo': 'Texto',
         }, format='json')
         self.assertEqual(respuesta.status_code, 403, respuesta.content)
+
+    def test_comando_sanear_tasas_dry_run_y_backfill_historico(self):
+        otro = ClienteCantina.objects.create(
+            nombre='Pedro', apellido='Salas', documento='V888', telefono='04148889900', tipo='otro',
+        )
+        fecha_venta = timezone.now() - timedelta(days=10)
+        tasa_antigua = TasaCambio.objects.create(valor_bs=Decimal('36.00'))
+        TasaCambio.objects.filter(pk=tasa_antigua.pk).update(fecha=fecha_venta - timedelta(days=1))
+        # Tasa posterior (actual): nunca debe usarse para la venta antigua
+        TasaCambio.objects.create(valor_bs=Decimal('120.00'))
+
+        venta = VentaCantina.objects.create(
+            cajero=self.user, cliente=otro, area='libreria',
+            total_usd=Decimal('5.00'), tasa_aplicada=Decimal('0.0000'), total_ves=Decimal('0.00'),
+            metodo_pago='credito_representante',
+        )
+        VentaCantina.objects.filter(pk=venta.pk).update(creado_en=fecha_venta)
+        DetalleVentaCantina.objects.create(
+            venta=venta, producto=self.lapiz, cantidad=5, precio_unitario=Decimal('1.00'), subtotal=Decimal('5.00'),
+        )
+        CargoCantina.objects.create(cliente=otro, venta=venta, area='libreria', monto_usd=Decimal('5.00'))
+
+        # Antes del saneamiento, previsualizar devuelve 422 controlado
+        self.assertEqual(self._previsualizar('otro', otro.id).status_code, 422)
+
+        # Dry-run no modifica BD
+        out_dry = StringIO()
+        call_command('sanear_tasas_cxc_historicas', stdout=out_dry)
+        venta.refresh_from_db()
+        self.assertEqual(venta.tasa_aplicada, Decimal('0.0000'))
+        self.assertIn('PROPUESTO', out_dry.getvalue())
+
+        # Aplicar usa la tasa histórica (36.00) y nunca la tasa posterior (120.00)
+        out_apply = StringIO()
+        call_command('sanear_tasas_cxc_historicas', aplicar=True, stdout=out_apply)
+        venta.refresh_from_db()
+        self.assertEqual(venta.tasa_aplicada, Decimal('36.0000'))
+        self.assertEqual(venta.total_ves, Decimal('180.00'))
+
+        # Tras sanear, previsualizar funciona en Bs. históricos
+        resp = self._previsualizar('otro', otro.id)
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.assertIn('• 5 × Lápiz — Bs. 180,00', resp.data['mensaje'])
+        self.assertIn('*Total pendiente: Bs. 180,00*', resp.data['mensaje'])
+
+    def test_comando_sanear_tasas_omite_sin_tasa_historica_y_permite_tasa_manual_puntual(self):
+        otro = ClienteCantina.objects.create(
+            nombre='Lucía', apellido='Mora', documento='V889', telefono='04148889911', tipo='otro',
+        )
+        fecha_venta = timezone.now() - timedelta(days=30)
+        # Solo existe una tasa posterior a la venta -> NO debe usarse
+        TasaCambio.objects.create(valor_bs=Decimal('200.00'))
+
+        venta = VentaCantina.objects.create(
+            cajero=self.user, cliente=otro, area='cantina',
+            total_usd=Decimal('2.00'), tasa_aplicada=Decimal('0.0000'), total_ves=Decimal('0.00'),
+            metodo_pago='credito_representante',
+        )
+        VentaCantina.objects.filter(pk=venta.pk).update(creado_en=fecha_venta)
+        CargoCantina.objects.create(cliente=otro, venta=venta, area='cantina', monto_usd=Decimal('2.00'))
+
+        out = StringIO()
+        call_command('sanear_tasas_cxc_historicas', aplicar=True, stdout=out)
+        venta.refresh_from_db()
+        self.assertEqual(venta.tasa_aplicada, Decimal('0.0000'))
+        self.assertIn('SIN_TASA_HISTORICA', out.getvalue())
+
+        # --tasa-manual sin --venta-id falla por seguridad
+        with self.assertRaises(CommandError):
+            call_command('sanear_tasas_cxc_historicas', tasa_manual='45.00', aplicar=True)
+
+        # Con --venta-id y --tasa-manual sí sanea explícitamente
+        out_manual = StringIO()
+        call_command(
+            'sanear_tasas_cxc_historicas',
+            venta_id=venta.id,
+            tasa_manual='45.00',
+            aplicar=True,
+            stdout=out_manual,
+        )
+        venta.refresh_from_db()
+        self.assertEqual(venta.tasa_aplicada, Decimal('45.0000'))
+        self.assertEqual(venta.total_ves, Decimal('90.00'))
