@@ -226,6 +226,17 @@ describe('LotesBoletines', () => {
     cleanup();
   });
 
+  it('consulta los lapsos por el ID del período académico', async () => {
+    renderPage();
+
+    await waitFor(() => {
+      expect(academicoService.getLapsos).toHaveBeenCalledWith(
+        { periodo_id: '5', sede: 1 },
+        expect.anything(),
+      );
+    });
+  });
+
   it('abre automáticamente el lote existente con toast.info cuando createLoteBoletin responde 409', async () => {
     boletinesService.createLoteBoletin.mockRejectedValue({
       response: {
