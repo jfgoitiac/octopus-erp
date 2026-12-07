@@ -14,9 +14,13 @@ export function useBoletin({ periodoId = '', sedeId = '' } = {}) {
   const [loading, setLoading] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
 
-  // Un único ref cancela tanto búsquedas como cargas de boletín en vuelo
-  const abortRef = useRef(null);
-  useEffect(() => () => abortRef.current?.abort(), []);
+  // Refs separados para que el debounce de búsqueda nunca aborte la carga del boletín
+  const searchAbortRef = useRef(null);
+  const boletinAbortRef = useRef(null);
+  useEffect(() => () => {
+    searchAbortRef.current?.abort();
+    boletinAbortRef.current?.abort();
+  }, []);
 
   useEffect(() => {
     getLapsos({ ...(periodoId ? { periodo_id: periodoId } : {}), ...(sedeId ? { sede: sedeId } : {}) })
@@ -31,6 +35,9 @@ export function useBoletin({ periodoId = '', sedeId = '' } = {}) {
 
   // Búsqueda de alumnos con debounce y cancelación
   useEffect(() => {
+    if (alumnoSeleccionado && busqueda === `${alumnoSeleccionado.nombre} ${alumnoSeleccionado.apellido}`) {
+      return;
+    }
     if (busqueda.length < 2) {
       setAlumnos([]);
       setShowDropdown(false);
@@ -38,9 +45,9 @@ export function useBoletin({ periodoId = '', sedeId = '' } = {}) {
     }
 
     const timer = setTimeout(async () => {
-      abortRef.current?.abort();
+      searchAbortRef.current?.abort();
       const controller = new AbortController();
-      abortRef.current = controller;
+      searchAbortRef.current = controller;
 
       setBusquedaLoading(true);
       try {
@@ -56,7 +63,7 @@ export function useBoletin({ periodoId = '', sedeId = '' } = {}) {
     }, 500);
 
     return () => clearTimeout(timer);
-  }, [busqueda]);
+  }, [busqueda, alumnoSeleccionado]);
 
   const handleChangeBusqueda = useCallback((valor) => {
     setBusqueda(valor);
@@ -80,9 +87,9 @@ export function useBoletin({ periodoId = '', sedeId = '' } = {}) {
     if (!alumnoSeleccionado) { toast.warning('Selecciona un alumno.'); return; }
     if (!lapsoId) { toast.warning('Selecciona un lapso.'); return; }
 
-    abortRef.current?.abort();
+    boletinAbortRef.current?.abort();
     const controller = new AbortController();
-    abortRef.current = controller;
+    boletinAbortRef.current = controller;
 
     setLoading(true);
     try {

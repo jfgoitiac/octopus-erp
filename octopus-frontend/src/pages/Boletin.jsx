@@ -1,12 +1,19 @@
-import { useRef, useEffect } from 'react';
+import { useRef, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
+import { toast } from 'react-toastify';
 import { Download, Eye, Search, User, Loader2, GraduationCap, Settings, FileStack } from 'lucide-react';
 import { useBoletin } from '../hooks/useBoletin';
+import { useInstitucionPDF } from '../hooks/useInstitucionPDF';
 import { generarBoletinPDF } from '../utils/boletinPdf';
+import { normalizarInstitucionDocumento } from '../utils/institucionDocumento';
 import { mostrarCedula } from '../utils/cedulaEscolar';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Card } from '../components/ui/Card';
 import { Tabla } from '../components/ui/Tabla';
+import {
+  EncabezadoInstitucionalPreview,
+  PieInstitucionalPreview,
+} from '../components/documentos/EncabezadoInstitucionalPreview';
 import { esResultadoProvisional, etiquetaEstadoCalificacion, normalizarCalificacion, resumenProgresoCalificacion, usaEvaluacionesLegacy, valorVisibleCalificacion } from '../utils/calificaciones';
 import { PeriodoEscolarSelect } from '../components/academico/PeriodoEscolarSelect';
 import { useContextoAcademico } from '../hooks/useContextoAcademico';
@@ -89,6 +96,8 @@ const SkeletonBoletin = () => (
 
 const Boletin = () => {
   const contexto = useContextoAcademico();
+  const institucion = useInstitucionPDF();
+  const institucionCargando = Boolean(institucion?.loading);
   const {
     busqueda, alumnos, busquedaLoading, alumnoSeleccionado,
     lapsos, lapsoId, boletin, loading, showDropdown, promedioGeneral,
@@ -97,6 +106,19 @@ const Boletin = () => {
   } = useBoletin({ periodoId: contexto.periodoId, sedeId: contexto.sedeId });
   const columnas = columnasBoletin(boletin?.materias);
   const incluyeLegacy = columnas.some(columna => columna.key === 'eval1');
+  const institucionBoletin = useMemo(
+    () => normalizarInstitucionDocumento(institucion, boletin?.colegio),
+    [institucion, boletin?.colegio],
+  );
+
+  const handleDescargarPDF = () => {
+    if (!boletin || loading || institucionCargando) return;
+    try {
+      generarBoletinPDF(boletin, institucion);
+    } catch {
+      toast.error('No se pudo generar el PDF del boletín.');
+    }
+  };
 
   const searchRef = useRef(null);
 
@@ -241,12 +263,13 @@ const Boletin = () => {
         {boletin && (
           <button
             type="button"
-            onClick={() => generarBoletinPDF(boletin)}
-            className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-medium text-white transition-all min-h-[44px] outline-none focus-visible:ring-2 focus-visible:ring-[var(--green)]/40 hover:brightness-95"
+            onClick={handleDescargarPDF}
+            disabled={loading || institucionCargando}
+            className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-medium text-white transition-all disabled:opacity-50 min-h-[44px] outline-none focus-visible:ring-2 focus-visible:ring-[var(--green)]/40 hover:enabled:brightness-95"
             style={{ background: 'var(--success, #16a34a)' }}
           >
             <Download size={16} />
-            Descargar PDF
+            {institucionCargando ? 'Preparando configuración...' : 'Descargar PDF'}
           </button>
         )}
       </div>
@@ -256,18 +279,17 @@ const Boletin = () => {
 
       {!loading && boletin && (
         <Card padding="none" className="overflow-hidden">
-          {/* Header del colegio */}
-          <div className="px-6 py-5 text-white text-center" style={{ background: 'var(--pb)' }}>
-            <p className="font-bold text-lg">{boletin.colegio?.nombre_colegio || 'Institución Educativa'}</p>
-            {boletin.colegio?.direccion_colegio && (
-              <p className="text-xs opacity-80 mt-0.5">{boletin.colegio.direccion_colegio}</p>
-            )}
-            <p className="text-sm font-medium mt-1 opacity-90">BOLETÍN DE CALIFICACIONES</p>
-          </div>
+          {/* Header institucional configurable */}
+          <EncabezadoInstitucionalPreview
+            institucion={institucionBoletin}
+            colegio={boletin.colegio}
+            titulo="BOLETÍN DE CALIFICACIONES"
+            cargando={institucionCargando}
+          />
 
           {/* Datos del alumno */}
           <div
-            className="grid grid-cols-2 md:grid-cols-4 gap-4 px-6 py-4"
+            className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 px-4 sm:px-6 py-4"
             style={{ borderBottom: '0.5px solid var(--border-md)' }}
           >
             {[
@@ -367,20 +389,27 @@ const Boletin = () => {
 
           {/* Firmas */}
           <div
-            className="px-6 py-6 flex justify-between items-end"
+            className="px-4 sm:px-6 py-6 flex flex-col sm:flex-row gap-8 sm:gap-4 justify-between items-center sm:items-end"
             style={{ borderTop: '0.5px solid var(--border-md)' }}
           >
-            <div className="text-center">
-              <div className="w-40 border-t pt-2" style={{ borderColor: 'var(--ash)' }}>
+            <div className="text-center w-full sm:w-auto">
+              <div className="w-40 max-w-full mx-auto border-t pt-2" style={{ borderColor: 'var(--ash)' }}>
                 <p className="text-xs" style={{ color: 'var(--ash)' }}>Firma del Representante</p>
               </div>
             </div>
-            <div className="text-center">
-              <div className="w-40 border-t pt-2" style={{ borderColor: 'var(--ash)' }}>
+            <div className="text-center w-full sm:w-auto">
+              <div className="w-40 max-w-full mx-auto border-t pt-2" style={{ borderColor: 'var(--ash)' }}>
                 <p className="text-xs" style={{ color: 'var(--ash)' }}>Director(a)</p>
               </div>
             </div>
           </div>
+
+          {/* Pie de página institucional */}
+          <PieInstitucionalPreview
+            institucion={institucionBoletin}
+            colegio={boletin.colegio}
+            cargando={institucionCargando}
+          />
         </Card>
       )}
 
