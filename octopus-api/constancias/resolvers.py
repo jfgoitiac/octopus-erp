@@ -144,21 +144,22 @@ def _seccion_desde_grado_seccion(grado_seccion: str) -> str:
 
 
 def periodo_escolar_de_alumno(alumno) -> str:
-    from secretaria.models import ConfiguracionSistema, Inscripcion
+    from secretaria.models import Inscripcion
+    from secretaria.services.configuracion_institucional import obtener_configuracion_sistema
 
     inscripcion = (
         Inscripcion.objects.filter(alumno=alumno).order_by('-fecha_inscripcion').first()
     )
     if inscripcion:
         return inscripcion.periodo_escolar
-    config = ConfiguracionSistema.objects.first()
+    config = obtener_configuracion_sistema(alumno=alumno, permitir_fallback_global=True)
     return config.periodo_escolar_activo if config else ''
 
 
 def periodo_escolar_activo() -> str:
-    from secretaria.models import ConfiguracionSistema
+    from secretaria.services.configuracion_institucional import obtener_configuracion_sistema
 
-    config = ConfiguracionSistema.objects.first()
+    config = obtener_configuracion_sistema(permitir_fallback_global=True)
     return config.periodo_escolar_activo if config else ''
 
 
@@ -299,9 +300,9 @@ def resolver_datos(plantilla, alumno=None, trabajador=None, datos_capturados=Non
         # esperado y aprobado por el contrato, no es un bug.
 
     # institucion — siempre presente
-    from secretaria.models import ConfiguracionSistema
+    from secretaria.services.configuracion_institucional import obtener_configuracion_sistema
 
-    config = ConfiguracionSistema.objects.first()
+    config = obtener_configuracion_sistema(alumno=alumno, permitir_fallback_global=True)
     datos_institucion: dict = {}
     if config is not None:
         if config.nombre_colegio:

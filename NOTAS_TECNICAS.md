@@ -2,6 +2,19 @@
 
 Deuda técnica detectada durante auditorías y refactorings.
 
+## Encabezados y pies institucionales en boletines académicos (07/12/2026)
+
+Se centralizó la resolución institucional en `octopus-api/secretaria/services/configuracion_institucional.py` (`resolver_configuracion_institucional`, `obtener_configuracion_sistema`, `construir_datos_colegio`), se normalizó el contrato `colegio` en `BoletinView`, `construir_snapshot_cierre` y `boletines_services.py::_resolver_datos_colegio` (incluyendo `direccion_colegio` y manteniendo `direccion` por compatibilidad temporal), y se conectó `Boletin.jsx` + `boletinPdf.js` con `useInstitucionPDF(sedeId)` sin identidad hardcodeada.
+
+Deuda técnica resuelta en esta misma entrega:
+- `GET/POST /api/secretaria/configuracion/?sede=<id>` ahora resuelve y vincula `Sede.configuracion` validando permisos por sede; `useConfiguracion(sedeId)`, `getLogosInstitucionales(sedeId)` y `useInstitucionPDF(sedeId)` soportan caché y consulta por sede.
+- Se retiraron los fallbacks institucionales hardcodeados remanentes en `nominaPDF.js` (`INST_DEFAULT`) y `ReceiptPreview.jsx` (`INST_FALLBACK`), sustituyéndolos por valores neutros.
+- `boletines_services.py::_resolver_datos_colegio` delega ahora en `construir_datos_colegio()`.
+- Todos los consumidores backend de `ConfiguracionSistema.objects.first()` (`secretaria`, `common`, `cobranza`, `consejo_evaluacion`, `constancias`, `notificaciones`, `portal`) fueron migrados a `obtener_configuracion_sistema(...)`.
+
+Pendiente arquitectónico futuro (requiere migración opcional):
+- `ConfiguracionSistema` sigue vinculándose a `Sede` a través de `Sede.configuracion` (`OneToOneField`, nullable). La pantalla `Configuracion.jsx` edita la configuración global actual; si se requiere gestionar varias sedes desde la misma UI, convendrá añadir un selector de sede en `Configuracion.jsx` conectado al nuevo parámetro `?sede=<id>`.
+
 ## Auditoría de Cobranza Inteligente (06/11/2026)
 
 Corregido durante esta auditoría: cuotas futuras que inflaban la prioridad,

@@ -5,9 +5,15 @@ from django.core.mail import EmailMessage
 from django.conf import settings
 from secretaria.models import Alumno
 from usuarios.models import LogAuditoria
+from .configuracion_institucional import (
+    construir_datos_colegio,
+    obtener_configuracion_sistema,
+    resolver_configuracion_institucional,
+)
 
 # Configuración del logger para rastrear fallos en envíos
 logger = logging.getLogger(__name__)
+
 
 class NotificadorService:
     @staticmethod
@@ -51,8 +57,9 @@ class NotificadorService:
             "Gracias por su compromiso con la institución."
         )
         destinatario = pago.alumno.representante.correo
-        
+
         return NotificadorService.enviar_correo(destinatario, asunto, cuerpo)
+
 
 def generate_temporary_cedula_escolar(request_user):
     """
@@ -63,10 +70,10 @@ def generate_temporary_cedula_escolar(request_user):
     while True:
         now = datetime.datetime.now()
         timestamp_part = now.strftime("%Y%m%d%H%M%S")
-        random_part = str(random.randint(0, 9999)).zfill(4) # Asegura 4 dígitos, rellenando con ceros si es necesario
-        
+        random_part = str(random.randint(0, 9999)).zfill(4)
+
         generated_id = f"99{timestamp_part}{random_part}"
-        
+
         # Verifica unicidad contra TODOS los alumnos (incluye retirados), ya que
         # la constraint unique de la BD no distingue por el campo `activo`.
         if not Alumno.todos.filter(cedula_escolar=generated_id).exists():
@@ -79,6 +86,15 @@ def dia_limite_pago_global():
     Fuente de verdad para alumnos nuevos; al cambiarlo en Configuración se
     propaga a los alumnos existentes (ConfiguracionSistemaView).
     """
-    from .models import ConfiguracionSistema
-    config = ConfiguracionSistema.objects.first()
+    config = obtener_configuracion_sistema(permitir_fallback_global=True)
     return config.dia_limite_pago if config and config.dia_limite_pago else 5
+
+
+__all__ = [
+    'NotificadorService',
+    'generate_temporary_cedula_escolar',
+    'dia_limite_pago_global',
+    'obtener_configuracion_sistema',
+    'resolver_configuracion_institucional',
+    'construir_datos_colegio',
+]

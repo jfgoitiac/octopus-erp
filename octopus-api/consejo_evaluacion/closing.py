@@ -337,7 +337,8 @@ def construir_boletines_consolidados(council):
     """Genera los boletines de la sección compatibles con ``generarBoletinPDF``."""
     cfg = council.configuracion_efectiva
     umbral = Decimal(str(cfg['umbral_aprobatorio']))
-    config_sys = ConfiguracionSistema.objects.first()
+    from secretaria.services.configuracion_institucional import obtener_configuracion_sistema
+    config_sys = obtener_configuracion_sistema(sede=getattr(council, 'sede', None), permitir_fallback_global=True)
     colegio = {}
     if config_sys:
         colegio = {

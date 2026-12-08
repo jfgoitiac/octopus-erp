@@ -295,7 +295,8 @@ class Alumno(models.Model):
         """
         if not self.activo:
             return 'retirado'
-        config = ConfiguracionSistema.objects.first()
+        from secretaria.services.configuracion_institucional import obtener_configuracion_sistema
+        config = obtener_configuracion_sistema(alumno=self, permitir_fallback_global=True)
         periodo_activo = config.periodo_escolar_activo if config else None
         if periodo_activo and Inscripcion.objects.filter(alumno=self, periodo_escolar=periodo_activo).exists():
             return 'inscrito'

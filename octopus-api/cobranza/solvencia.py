@@ -18,8 +18,8 @@ _LOCK_NUMERO_SOLVENCIA = 7_315_001
 
 
 def periodo_activo():
-    from secretaria.models import ConfiguracionSistema
-    config = ConfiguracionSistema.objects.first()
+    from secretaria.services.configuracion_institucional import obtener_configuracion_sistema
+    config = obtener_configuracion_sistema(permitir_fallback_global=True)
     return config.periodo_escolar_activo if config else None
 
 

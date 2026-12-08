@@ -33,12 +33,8 @@ export const getLapsos = (periodoEscolar, signal) => {
   return apiClient.get(url, signal ? { signal } : undefined);
 };
 
-// Notas
-export const getNotasGrado = (materiaId, lapsoId, signal) =>
-  apiClient.get(`academico/notas/?materia_id=${materiaId}&lapso_id=${lapsoId}`, { signal });
-
-export const saveNotas = (materiaId, lapsoId, notas) =>
-  apiClient.post('academico/notas/', { materia_id: materiaId, lapso_id: lapsoId, notas });
+// Notas (compatibilidad transitoria; el workspace canónico usa features/calificaciones/api/calificaciones.service)
+export { getNotasGrado, saveNotas } from '../../api/academico.service';
 
 export const getFuenteCalificacion = (materiaId, lapsoId, signal) =>
   apiClient.get(

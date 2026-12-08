@@ -42,8 +42,8 @@ def _log(canal, tipo, destinatario, asunto, mensaje, estado, error='',
 
 def _config_colegio():
     try:
-        from secretaria.models import ConfiguracionSistema
-        cfg = ConfiguracionSistema.objects.first()
+        from secretaria.services.configuracion_institucional import obtener_configuracion_sistema
+        cfg = obtener_configuracion_sistema(permitir_fallback_global=True)
         if cfg:
             return {
                 'nombre_colegio': cfg.nombre_colegio or 'Mi Colegio',
@@ -404,9 +404,9 @@ def _payload_push(titulo, cuerpo, url):
     logo se omite y el Service Worker usa el icono generico."""
     payload = {'title': titulo, 'body': cuerpo, 'url': url}
     try:
-        from secretaria.models import ConfiguracionSistema
+        from secretaria.services.configuracion_institucional import obtener_configuracion_sistema
         from portal.app_instalable import url_icono_app
-        icono = url_icono_app(ConfiguracionSistema.objects.first(), 192)
+        icono = url_icono_app(obtener_configuracion_sistema(permitir_fallback_global=True), 192)
     except Exception:
         logger.warning('No se pudo resolver el icono del colegio para el push', exc_info=True)
         icono = ''

@@ -112,9 +112,13 @@ def obtener_materias_visibles_boletin(periodo, grado):
 def obtener_alumnos_seccion(periodo, grado):
     """Retorna ``Alumno`` activos de la sección/sede ordenados por apellido y nombre.
 
-    Prioriza ``Inscripcion`` del período; si no existen inscripciones registradas
-    para la sección, aplica fallback a ``grado_seccion__iexact=grado.nombre``
-    compatibilizando instalaciones single-sede y multi-sede.
+    - En períodos activos o planificados combina (unión) los alumnos activos con
+      ``Inscripcion`` en el período/grado y los alumnos activos asignados
+      directamente a ``grado_seccion__iexact=grado.nombre`` en la misma sede.
+      Esto evita omitir estudiantes cargados/asignados al grado sin registro
+      formal de inscripción en el período actual.
+    - En períodos cerrados (históricos) prioriza ``Inscripcion`` cuando exista
+      para no mezclar promociones posteriores, con fallback a ``grado_seccion``.
     """
     from secretaria.models import Alumno, Inscripcion
 
@@ -124,6 +128,7 @@ def obtener_alumnos_seccion(periodo, grado):
         if es_multisede
         else (Q(sede_id=periodo.sede_id) | Q(sede__isnull=True))
     )
+    nombre_grado = (grado.nombre or '').strip()
 
     insc_ids = list(
         Inscripcion.objects.filter(
@@ -131,7 +136,7 @@ def obtener_alumnos_seccion(periodo, grado):
             | (
                 Q(grado__isnull=True)
                 & (Q(periodo=periodo) | Q(periodo__isnull=True, periodo_escolar=periodo.nombre))
-                & Q(grado_seccion__iexact=grado.nombre)
+                & Q(grado_seccion__iexact=nombre_grado)
                 & q_sede
             )
         )
@@ -139,16 +144,28 @@ def obtener_alumnos_seccion(periodo, grado):
         .distinct()
     )
 
-    if insc_ids:
+    if getattr(periodo, 'estado', None) == 'cerrado':
+        if insc_ids:
+            return (
+                Alumno.objects.filter(activo=True, id__in=insc_ids)
+                .filter(q_sede)
+                .order_by('apellido', 'nombre', 'id')
+            )
         return (
-            Alumno.objects.filter(activo=True, id__in=insc_ids)
+            Alumno.objects.filter(activo=True, grado_seccion__iexact=nombre_grado)
             .filter(q_sede)
             .order_by('apellido', 'nombre', 'id')
         )
 
+    q_seccion = Q(grado_seccion__iexact=nombre_grado)
+    if insc_ids:
+        q_seccion = q_seccion | Q(id__in=insc_ids)
+
     return (
-        Alumno.objects.filter(activo=True, grado_seccion__iexact=grado.nombre)
+        Alumno.objects.filter(activo=True)
+        .filter(q_seccion)
         .filter(q_sede)
+        .distinct()
         .order_by('apellido', 'nombre', 'id')
     )
 
@@ -461,37 +478,14 @@ def recalcular_estado_lote(lote: LoteBoletin, *, devolver_cache: bool = False):
 
 
 def _resolver_datos_colegio(lote: LoteBoletin) -> dict:
+    from secretaria.services.configuracion_institucional import construir_datos_colegio
+
     sede = lote.sede if lote.sede_id else None
-    config_sistema = None
-    if sede is not None and sede.configuracion_id:
-        config_sistema = sede.configuracion
-    if config_sistema is None:
-        config_sistema = ConfiguracionSistema.objects.first()
-
-    if config_sistema is not None:
-        return {
-            'nombre_colegio': config_sistema.nombre_colegio or (sede.nombre if sede else ''),
-            'rif': config_sistema.rif or (sede.rif if sede else ''),
-            'direccion': config_sistema.direccion_colegio or (sede.direccion if sede else ''),
-            'telefono': config_sistema.telefono_colegio or (sede.telefono if sede else ''),
-            'correo': config_sistema.correo_colegio or (sede.correo if sede else ''),
-            'municipio': config_sistema.municipio or (sede.municipio if sede else ''),
-            'estado': config_sistema.estado_colegio or (sede.estado if sede else ''),
-            'periodo_escolar': lote.periodo.nombre,
-            'sede_nombre': sede.nombre if sede else '',
-        }
-
-    return {
-        'nombre_colegio': sede.nombre if sede else '',
-        'rif': sede.rif if sede else '',
-        'direccion': sede.direccion if sede else '',
-        'telefono': sede.telefono if sede else '',
-        'correo': sede.correo if sede else '',
-        'municipio': sede.municipio if sede else '',
-        'estado': sede.estado if sede else '',
-        'periodo_escolar': lote.periodo.nombre,
-        'sede_nombre': sede.nombre if sede else '',
-    }
+    return construir_datos_colegio(
+        sede=sede,
+        periodo=lote.periodo,
+        periodo_escolar=lote.periodo.nombre,
+    )
 
 
 def _resolver_lapsos_periodo(lote: LoteBoletin):

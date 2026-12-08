@@ -62,8 +62,8 @@ def _tiene_permiso(user):
 
 
 def tolerancia_global():
-    from secretaria.models import ConfiguracionSistema
-    config = ConfiguracionSistema.objects.first()
+    from secretaria.services.configuracion_institucional import obtener_configuracion_sistema
+    config = obtener_configuracion_sistema(permitir_fallback_global=True)
     valor = getattr(config, 'tolerancia_conciliacion_ves', None)
     return Decimal(valor) if valor is not None else TOLERANCIA_DEFECTO
 

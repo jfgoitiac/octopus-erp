@@ -1,10 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import jsPDF from 'jspdf';
 import {
   construirFilasBoletinMediaGeneral,
   construirNombreArchivoBoletin,
   construirTablaBoletin,
+  generarBoletinPDF,
   generarLoteBoletinesPDF,
 } from './boletinPdf';
+import { normalizarInstitucionDocumento } from './institucionDocumento';
 
 describe('construirTablaBoletin', () => {
   it('omite Eval 1–4 cuando todas las materias usan el plan de evaluación', () => {
@@ -211,5 +214,297 @@ describe('generarLoteBoletinesPDF', () => {
     expect(construirNombreArchivoBoletin(crearDatosLote(10, 3))).toBe(
       'boletines_3er_año_a_1er_lapso.pdf',
     );
+  });
+});
+
+// PNG válido de 1x1 píxel (base64 real para pruebas sin mockear jsPDF)
+const PNG_VALIDO_1X1 =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+const crearBoletinIndividual = (cantidadMaterias = 4, colegio = null) => ({
+  alumno: {
+    id: 1,
+    nombre: 'Luis',
+    apellido: 'Ramírez',
+    cedula_escolar: '1123456789',
+    grado_seccion: '2do Año B',
+  },
+  lapso: {
+    id: 1,
+    nombre: '1er Lapso',
+    periodo_escolar: '2026-2027',
+    activo: false,
+  },
+  materias: Array.from({ length: cantidadMaterias }, (_, idx) => ({
+    materia_id: idx + 1,
+    materia_nombre: `Materia Académica ${idx + 1}`,
+    resultado: {
+      fuente: 'plan',
+      modalidad: 'numerica',
+      estado: 'cerrado',
+      definitiva: String(14 + (idx % 6)),
+      aprobado: true,
+      progreso: { evaluados: 4, esperados: 4, porcentaje: 100 },
+    },
+  })),
+  promedio_general: '16.50',
+  asistencia: {
+    dias_presentes: 44,
+    total_dias: 46,
+    ausencias: 2,
+  },
+  colegio: colegio ?? {
+    nombre_colegio: 'U.E. Colegio Prueba',
+    rif: 'J-12345678-9',
+    direccion: 'Av. Principal #10',
+    direccion_colegio: 'Av. Principal #10',
+    telefono: '0212-5550001',
+    correo: 'contacto@prueba.edu.ve',
+    municipio: 'Chacao',
+    estado: 'Miranda',
+  },
+});
+
+describe('normalizarInstitucionDocumento', () => {
+  it('normaliza direccion y direccion_colegio sin duplicar municipio/estado', () => {
+    const inst = normalizarInstitucionDocumento(
+      {
+        nombre: 'Colegio Norte',
+        direccion: 'Av. Sucre 10, Chacao, Miranda',
+        municipioEstado: 'Chacao, Miranda',
+      },
+      {},
+    );
+    expect(inst.direccion).toBe('Av. Sucre 10, Chacao, Miranda');
+
+    const desdeBoletin = normalizarInstitucionDocumento(
+      {},
+      {
+        nombre_colegio: 'Colegio Sur',
+        direccion: 'Calle 4',
+        municipio: 'Baruta',
+        estado: 'Miranda',
+      },
+    );
+    expect(desdeBoletin.nombre).toBe('Colegio Sur');
+    expect(desdeBoletin.direccion).toBe('Calle 4, Baruta, Miranda');
+  });
+
+  it('usa valores neutros y nunca identidad hardcodeada cuando falta configuración', () => {
+    const inst = normalizarInstitucionDocumento({}, {});
+    expect(inst.nombre).toBe('Institución Educativa');
+    expect(inst.rif).toBe('');
+    expect(inst.direccion).toBe('');
+    expect(inst.telefono).toBe('');
+    expect(inst.correo).toBe('');
+    expect(inst.logoColegio).toBeNull();
+    expect(inst.encabezadoPersonalizado).toBeNull();
+    expect(inst.piePaginaPersonalizado).toBeNull();
+  });
+});
+
+describe('generarBoletinPDF — encabezados y pies institucionales', () => {
+  it('inserta encabezado y pie personalizados conservando relación de aspecto', () => {
+    const addImageSpy = vi.spyOn(jsPDF.API, 'addImage');
+    const getPropsSpy = vi.spyOn(jsPDF.API, 'getImageProperties').mockReturnValue({
+      width: 2200,
+      height: 410,
+      fileType: 'PNG',
+    });
+
+    try {
+      const doc = generarBoletinPDF(
+        crearBoletinIndividual(5),
+        {
+          nombre: 'U.E. Colegio Banner',
+          rif: 'J-20000001-1',
+          direccion: 'Av. Central 100',
+          encabezadoPersonalizado: PNG_VALIDO_1X1,
+          piePaginaPersonalizado: PNG_VALIDO_1X1,
+        },
+        { descargar: false },
+      );
+
+      expect(doc.getNumberOfPages()).toBe(1);
+      // Debe haberse insertado banner + pie
+      expect(addImageSpy).toHaveBeenCalledTimes(2);
+      const [, , , , bannerW, bannerH] = addImageSpy.mock.calls[0];
+      const ratioEsperado = 2200 / 410;
+      expect(bannerW / bannerH).toBeCloseTo(ratioEsperado, 2);
+    } finally {
+      addImageSpy.mockRestore();
+      getPropsSpy.mockRestore();
+    }
+  });
+
+  it('renderiza encabezado estructurado con logo y datos institucionales cuando no hay banner', () => {
+    const addImageSpy = vi.spyOn(jsPDF.API, 'addImage');
+    try {
+      const doc = generarBoletinPDF(
+        crearBoletinIndividual(4),
+        {
+          nombre: 'U.E. Colegio Con Logo',
+          rif: 'J-30000002-2',
+          direccion: 'Calle Bolívar 5',
+          telefono: '0212-5559999',
+          correo: 'info@conlogo.edu.ve',
+          logoColegio: PNG_VALIDO_1X1,
+          encabezadoPersonalizado: null,
+          piePaginaPersonalizado: null,
+        },
+        { descargar: false },
+      );
+
+      expect(doc.getNumberOfPages()).toBe(1);
+      expect(addImageSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      addImageSpy.mockRestore();
+    }
+  });
+
+  it('funciona sin encabezado ni logo usando valores neutros', () => {
+    const addImageSpy = vi.spyOn(jsPDF.API, 'addImage');
+    try {
+      const doc = generarBoletinPDF(
+        crearBoletinIndividual(3, {}),
+        {},
+        { descargar: false },
+      );
+
+      expect(doc.getNumberOfPages()).toBe(1);
+      expect(addImageSpy).not.toHaveBeenCalled();
+    } finally {
+      addImageSpy.mockRestore();
+    }
+  });
+
+  it('cae al encabezado y pie estructurados si la imagen personalizada es inválida', () => {
+    const doc = generarBoletinPDF(
+      crearBoletinIndividual(4),
+      {
+        nombre: 'U.E. Colegio Fallback',
+        rif: 'J-40000003-3',
+        direccion: 'Av. Este 99',
+        encabezadoPersonalizado: 'data:image/png;base64,INVALIDO_NO_ES_PNG_REAL_1234567890',
+        piePaginaPersonalizado: 'data:image/png;base64,INVALIDO_PIE_NO_ES_PNG_1234567890',
+      },
+      { descargar: false },
+    );
+
+    expect(doc.getNumberOfPages()).toBe(1);
+  });
+
+  it('mantiene compatibilidad defensiva si se llama sin el segundo argumento institucion', () => {
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    const originalCreateObjectURL = URL.createObjectURL;
+    const originalRevokeObjectURL = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn(() => 'blob:mock-boletin');
+    URL.revokeObjectURL = vi.fn();
+    try {
+      const doc = generarBoletinPDF(crearBoletinIndividual(4));
+      expect(doc.getNumberOfPages()).toBe(1);
+    } finally {
+      clickSpy.mockRestore();
+      URL.createObjectURL = originalCreateObjectURL;
+      URL.revokeObjectURL = originalRevokeObjectURL;
+    }
+  });
+
+  it('genera documento multipágina repitiendo encabezado y pie sin superposición', () => {
+    const addImageSpy = vi.spyOn(jsPDF.API, 'addImage');
+    const getPropsSpy = vi.spyOn(jsPDF.API, 'getImageProperties').mockReturnValue({
+      width: 2200,
+      height: 360,
+      fileType: 'PNG',
+    });
+
+    try {
+      const doc = generarBoletinPDF(
+        crearBoletinIndividual(40),
+        {
+          nombre: 'U.E. Colegio Multipágina',
+          rif: 'J-50000004-4',
+          direccion: 'Av. Universidad 500',
+          encabezadoPersonalizado: PNG_VALIDO_1X1,
+          piePaginaPersonalizado: PNG_VALIDO_1X1,
+        },
+        { descargar: false },
+      );
+
+      const totalPages = doc.getNumberOfPages();
+      expect(totalPages).toBeGreaterThanOrEqual(2);
+      // En cada página debe haberse dibujado encabezado + pie (2 imágenes por página)
+      expect(addImageSpy).toHaveBeenCalledTimes(totalPages * 2);
+    } finally {
+      addImageSpy.mockRestore();
+      getPropsSpy.mockRestore();
+    }
+  });
+});
+
+describe('generarLoteBoletinesPDF — footer personalizado y etiqueta Observaciones', () => {
+  it('separa firmas del pie personalizado sin solapamiento y titula solo OBSERVACIONES', () => {
+    const addImageSpy = vi.spyOn(jsPDF.API, 'addImage');
+    const getPropsSpy = vi.spyOn(jsPDF.API, 'getImageProperties').mockImplementation((uri) => {
+      if (uri === PNG_VALIDO_1X1) {
+        return { width: 2200, height: 220, fileType: 'PNG' };
+      }
+      return { width: 2200, height: 410, fileType: 'PNG' };
+    });
+
+    try {
+      const doc = generarLoteBoletinesPDF(
+        {
+          lote: { grado_nombre: '1er Año', periodo_nombre: '2026-2027', lapso_nombre: '1er Lapso' },
+          colegio: { nombre: 'U.E. Colegio Ejemplo', rif: 'J-12345678-9' },
+          configuracion: {
+            titulo_encabezado: 'BOLETÍN INFORMATIVO DE RENDIMIENTO ACADÉMICO',
+            subtitulo_encabezado: 'Educación Media General',
+            firmante: { nombres: 'María', apellidos: 'Pérez', cargo: 'Director(a)', cedula: 'V-12.345.678' },
+            indicadores: { mostrar_observaciones: true },
+          },
+          lapsos: [{ numero: 1, futuro: false }, { numero: 2, futuro: true }, { numero: 3, futuro: true }],
+          resumen_seccion: { promedio_seccion: 16.42 },
+          estudiantes: [
+            {
+              nombre_completo: 'Aldama Blanco, María Gabriela',
+              cedula: '37778867',
+              promedio_estudiante: 17.88,
+              posicion: 2,
+              asistencia: { inasistencias: 1 },
+              observacion: 'Excelente rendimiento académico.',
+              materias: [{ nombre: 'Castellano', lapso_1: '18', definitiva: '18' }],
+            },
+          ],
+        },
+        {
+          descargar: false,
+          institucion: {
+            nombre: 'U.E. Colegio Ejemplo',
+            encabezadoPersonalizado: PNG_VALIDO_1X1,
+            piePaginaPersonalizado: PNG_VALIDO_1X1,
+          },
+        },
+      );
+
+      expect(doc.getNumberOfPages()).toBe(1);
+      expect(addImageSpy).toHaveBeenCalledTimes(2);
+
+      const pageStream = (doc.internal.pages[1] || []).join('\n');
+      expect(pageStream).toContain('(OBSERVACIONES) Tj');
+      expect(pageStream).not.toMatch(/PROFESOR GU/i);
+      expect(pageStream).not.toMatch(/Octopus ERP/i);
+      expect(pageStream).toContain('(37.778.867) Tj');
+
+      // El pie personalizado (15mm alto -> pieTopY = 274.5mm) debe quedar claramente por debajo del bloque de firmas
+      const pieCall = addImageSpy.mock.calls[1];
+      const pieTopY = pieCall[3];
+      const pieHeight = pieCall[5];
+      expect(pieHeight).toBeCloseTo(15, 1);
+      expect(pieTopY).toBeGreaterThanOrEqual(274);
+    } finally {
+      addImageSpy.mockRestore();
+      getPropsSpy.mockRestore();
+    }
   });
 });

@@ -121,7 +121,11 @@ class LogoutView(APIView):
     siendo válido hasta su expiración (24h) aunque el usuario "cerrara
     sesión" en el frontend. Exclusivo del panel admin — el portal de
     representantes tiene su propio JWT y no se toca aquí.
-    POST /api/authentication/logout/
+    POST /api/token/logout/
+
+    La ruta legacy /api/authentication/logout/ se conserva por compatibilidad,
+    pero la ruta canónica vive bajo /api/token/ para que el navegador adjunte
+    la cookie, cuyo Path está restringido deliberadamente a ese prefijo.
     """
     permission_classes = [permissions.IsAuthenticated]
 
