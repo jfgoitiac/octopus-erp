@@ -4,8 +4,12 @@ import { es } from 'date-fns/locale';
 import { AlertCircle, ChevronLeft, ChevronRight, Download, FileText, Loader2, RefreshCw } from 'lucide-react';
 import { Card } from '../ui/Card';
 import { TablaScroll } from '../ui/TablaScroll';
+import {
+  EncabezadoInstitucionalPreview,
+  PieInstitucionalPreview,
+} from '../documentos/EncabezadoInstitucionalPreview';
 import { construirFilasBoletinMediaGeneral } from '../../utils/boletinPdf';
-import { mostrarCedula } from '../../utils/cedulaEscolar';
+import { formatearCedula } from '../../utils/cedulaEscolar';
 import { INPUT_STYLE } from '../../constants/styles';
 
 const formatearDecimal2 = (valor) => {
@@ -16,6 +20,7 @@ const formatearDecimal2 = (valor) => {
 
 export function VistaPreviaBoletin({
   datosPdf,
+  institucion = {},
   loading = false,
   error = null,
   onReintentar,
@@ -116,8 +121,7 @@ export function VistaPreviaBoletin({
   const tabla = construirFilasBoletinMediaGeneral(estudiante.materias || [], lapsos);
   const nombreFirmante = [firmante.nombres, firmante.apellidos].filter(Boolean).join(' ').trim();
   const cargoFirmante = firmante.cargo || 'Director(a)';
-  const cedulaEstudiante =
-    estudiante.cedula || mostrarCedula(estudiante.cedula_escolar, 'N/A');
+  const cedulaEstudiante = formatearCedula(estudiante.cedula || estudiante.cedula_escolar, 'N/A');
   const subtituloEncabezado = (configuracion.subtitulo_encabezado ?? '').trim();
   const piePagina = (configuracion.pie_pagina || '').trim();
   const fechaGenerado = format(new Date(), "dd 'de' MMMM yyyy", { locale: es });
@@ -224,7 +228,7 @@ export function VistaPreviaBoletin({
           <button
             type="button"
             onClick={() => onDescargarPdf?.(datosPdf)}
-            disabled={descargando}
+            disabled={descargando || Boolean(institucion?.loading)}
             className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-medium text-white transition-all disabled:opacity-50"
             style={{ background: '#15803d' }}
           >
@@ -233,151 +237,133 @@ export function VistaPreviaBoletin({
             ) : (
               <Download size={16} aria-hidden="true" />
             )}
-            Descargar PDF del lote
+            {institucion?.loading ? 'Preparando configuración...' : 'Descargar PDF del lote'}
           </button>
         </div>
       </Card>
 
-      {/* Hoja de vista previa en marco A4 realista fiel al PDF */}
+      {/* Hoja de vista previa moderna con fondo blanco y tablas semi redondeadas */}
       <div className="bg-slate-100/70 p-3 sm:p-6 rounded-2xl">
-        <Card padding="none" className="overflow-hidden max-w-[820px] mx-auto shadow-md bg-white">
-          {/* Membrete editorial institucional */}
-          <div className="h-1.5 w-full" style={{ background: 'var(--pb)' }} aria-hidden="true" />
-          <div
-            className="px-4 py-4 sm:px-6 sm:py-5 text-center"
-            style={{ background: '#f8fafc', borderBottom: '1px solid #cbd5e1' }}
-          >
-            <p className="font-bold text-base sm:text-lg" style={{ color: 'var(--pb)' }}>
-              {colegio.nombre_colegio || 'Institución Educativa'}
-            </p>
-            {(colegio.rif || colegio.direccion_colegio || colegio.direccion) && (
-              <p className="text-xs mt-0.5" style={{ color: '#64748b' }}>
-                {[colegio.rif ? `RIF: ${colegio.rif}` : '', colegio.direccion_colegio || colegio.direccion || '']
-                  .filter(Boolean)
-                  .join(' · ')}
-              </p>
-            )}
-            <p className="text-sm font-bold mt-2" style={{ color: '#0f172a' }}>
-              {configuracion.titulo_encabezado || 'BOLETÍN INFORMATIVO DE RENDIMIENTO ACADÉMICO'}
-            </p>
-            {subtituloEncabezado && (
-              <p className="text-xs mt-0.5" style={{ color: '#475569' }}>
-                {subtituloEncabezado}
-              </p>
-            )}
-          </div>
+        <div
+          className="overflow-hidden max-w-[820px] mx-auto rounded-2xl border border-slate-200 shadow-sm bg-white"
+          style={{ background: '#ffffff' }}
+        >
+          {/* Membrete institucional configurable (banner personalizado o estructurado) */}
+          <EncabezadoInstitucionalPreview
+            institucion={institucion}
+            colegio={colegio}
+            titulo={configuracion.titulo_encabezado || 'BOLETÍN INFORMATIVO DE RENDIMIENTO ACADÉMICO'}
+            subtitulo={subtituloEncabezado}
+            cargando={Boolean(institucion?.loading)}
+          />
 
-          {/* Datos del estudiante */}
-          <div
-            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 px-4 py-4 sm:px-6"
-            style={{ borderBottom: '0.5px solid var(--border-md)', background: 'var(--surface)' }}
-          >
-            <div>
-              <p className="text-[10px] uppercase tracking-widest font-bold" style={{ color: 'var(--ash)' }}>
-                Estudiante
-              </p>
-              <p className="text-sm font-semibold mt-0.5" style={{ color: 'var(--jet)' }}>
-                {estudiante.nombre_completo}
-              </p>
+          <div className="p-4 sm:p-6 space-y-5 bg-white">
+            {/* Datos del estudiante en tarjeta semi redondeada */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 p-4 rounded-xl border border-slate-200/90 bg-slate-50/70">
+              <div>
+                <p className="text-[10px] uppercase tracking-widest font-bold text-slate-500">
+                  Estudiante
+                </p>
+                <p className="text-sm font-semibold mt-0.5 text-slate-900">
+                  {estudiante.nombre_completo}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase tracking-widest font-bold text-slate-500">
+                  Cédula
+                </p>
+                <p className="text-sm font-medium mt-0.5 text-slate-800">
+                  {cedulaEstudiante}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase tracking-widest font-bold text-slate-500">
+                  Grado / Sección
+                </p>
+                <p className="text-sm font-medium mt-0.5 text-slate-800">
+                  {estudiante.grado_nombre || lote.grado_nombre || 'N/A'}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase tracking-widest font-bold text-slate-500">
+                  Período Escolar
+                </p>
+                <p className="text-sm font-medium mt-0.5 text-slate-800">
+                  {lote.periodo_nombre || 'N/A'}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase tracking-widest font-bold text-slate-500">
+                  Lapso Evaluado
+                </p>
+                <p className="text-sm font-medium mt-0.5 text-slate-800">
+                  {lote.lapso_nombre || 'N/A'}
+                </p>
+              </div>
             </div>
-            <div>
-              <p className="text-[10px] uppercase tracking-widest font-bold" style={{ color: 'var(--ash)' }}>
-                Cédula
-              </p>
-              <p className="text-sm font-medium mt-0.5" style={{ color: 'var(--jet)' }}>
-                {cedulaEstudiante}
-              </p>
-            </div>
-            <div>
-              <p className="text-[10px] uppercase tracking-widest font-bold" style={{ color: 'var(--ash)' }}>
-                Grado / Sección
-              </p>
-              <p className="text-sm font-medium mt-0.5" style={{ color: 'var(--jet)' }}>
-                {estudiante.grado_nombre || lote.grado_nombre || 'N/A'}
-              </p>
-            </div>
-            <div>
-              <p className="text-[10px] uppercase tracking-widest font-bold" style={{ color: 'var(--ash)' }}>
-                Período Escolar
-              </p>
-              <p className="text-sm font-medium mt-0.5" style={{ color: 'var(--jet)' }}>
-                {lote.periodo_nombre || 'N/A'}
-              </p>
-            </div>
-            <div>
-              <p className="text-[10px] uppercase tracking-widest font-bold" style={{ color: 'var(--ash)' }}>
-                Lapso Evaluado
-              </p>
-              <p className="text-sm font-medium mt-0.5" style={{ color: 'var(--jet)' }}>
-                {lote.lapso_nombre || 'N/A'}
-              </p>
-            </div>
-          </div>
 
-          {/* Tabla de 3 lapsos + Definitiva */}
-          <div className="p-4 sm:p-6">
-            <TablaScroll>
-              <table className="w-full min-w-[540px] border-collapse text-sm">
-                <thead>
-                  <tr style={{ background: 'var(--pb)', color: '#fff' }}>
-                    {tabla.head.map((col, idx) => (
-                      <th
-                        key={col}
-                        className={`px-3 py-2.5 text-xs font-semibold uppercase tracking-wide ${
-                          idx === 0 ? 'text-left' : 'text-center'
-                        }`}
-                      >
-                        {col}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {tabla.body.map((fila, rIdx) => (
-                    <tr
-                      key={`${fila[0]}-${rIdx}`}
-                      style={{
-                        borderBottom: '0.5px solid var(--border)',
-                        background: rIdx % 2 === 1 ? 'var(--surface)' : '#fff',
-                      }}
-                    >
-                      <td className="px-3 py-2.5 font-medium" style={{ color: 'var(--jet)' }}>
-                        {fila[0]}
-                      </td>
-                      {fila.slice(1).map((celda, cIdx) => {
-                        const esDef = cIdx === 3;
-                        const esNE = celda === 'N/E';
-                        const esGuion = celda === '—';
-                        return (
-                          <td
-                            key={cIdx}
-                            className={`px-3 py-2.5 text-center tabular-nums ${
-                              esDef || esNE ? 'font-bold' : ''
-                            }`}
-                            style={{
-                              background: esDef ? '#f0f5fa' : undefined,
-                              color: esNE
-                                ? '#b45309'
-                                : esGuion
-                                  ? '#94a3b8'
-                                  : esDef
-                                    ? 'var(--pb)'
-                                    : 'var(--jet-mid)',
-                            }}
-                          >
-                            {celda}
-                          </td>
-                        );
-                      })}
+            {/* Tabla de 3 lapsos + Definitiva con contenedor semi redondeado */}
+            <div className="rounded-xl border border-slate-200 overflow-hidden bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+              <TablaScroll>
+                <table className="w-full min-w-[540px] border-collapse text-sm bg-white">
+                  <thead>
+                    <tr style={{ background: 'var(--pb)', color: '#ffffff' }}>
+                      {tabla.head.map((col, idx) => (
+                        <th
+                          key={col}
+                          className={`px-3.5 py-2.5 text-xs font-semibold uppercase tracking-wider ${
+                            idx === 0 ? 'text-left' : 'text-center'
+                          }`}
+                        >
+                          {col}
+                        </th>
+                      ))}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </TablaScroll>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 bg-white">
+                    {tabla.body.map((fila, rIdx) => (
+                      <tr
+                        key={`${fila[0]}-${rIdx}`}
+                        className={rIdx % 2 === 1 ? 'bg-slate-50/50' : 'bg-white'}
+                      >
+                        <td className="px-3.5 py-2.5 font-medium text-slate-800">
+                          {fila[0]}
+                        </td>
+                        {fila.slice(1).map((celda, cIdx) => {
+                          const esDef = cIdx === 3;
+                          const esNE = celda === 'N/E';
+                          const esGuion = celda === '—';
+                          return (
+                            <td
+                              key={cIdx}
+                              className={`px-3.5 py-2.5 text-center tabular-nums ${
+                                esDef || esNE ? 'font-bold' : ''
+                              }`}
+                              style={{
+                                background: esDef ? '#f1f5f9' : undefined,
+                                color: esNE
+                                  ? '#b45309'
+                                  : esGuion
+                                    ? '#94a3b8'
+                                    : esDef
+                                      ? 'var(--pb)'
+                                      : '#334155',
+                              }}
+                            >
+                              {celda}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </TablaScroll>
+            </div>
 
             {/* Tarjetas de resumen condicionales */}
             <div
-              className={`grid gap-3 mt-5 ${
+              className={`grid gap-3 ${
                 tarjetas.length >= 5
                   ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-5'
                   : 'grid-cols-2 sm:grid-cols-2 lg:grid-cols-4'
@@ -386,10 +372,9 @@ export function VistaPreviaBoletin({
               {tarjetas.map((t) => (
                 <div
                   key={t.id}
-                  className="rounded-xl p-3 text-center"
-                  style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}
+                  className="rounded-xl p-3 text-center bg-slate-50/70 border border-slate-200/90"
                 >
-                  <p className="text-[11px] uppercase tracking-wider font-semibold" style={{ color: 'var(--ash)' }}>
+                  <p className="text-[11px] uppercase tracking-wider font-semibold text-slate-500">
                     {t.label}
                   </p>
                   <p className="text-lg font-bold mt-1 tabular-nums" style={{ color: 'var(--pb)' }}>
@@ -399,55 +384,58 @@ export function VistaPreviaBoletin({
               ))}
             </div>
 
-            {/* Observaciones del profesor guía */}
+            {/* Observaciones */}
             {indicadores.mostrar_observaciones !== false && (
-              <div
-                className="mt-5 rounded-xl p-4"
-                style={{ background: '#fff', border: '1px solid var(--border)' }}
-              >
+              <div className="rounded-xl p-4 bg-white border border-slate-200">
                 <p className="text-[11px] uppercase tracking-wider font-bold mb-1.5" style={{ color: 'var(--pb)' }}>
-                  Observaciones del profesor guía
+                  Observaciones
                 </p>
-                <p className="text-sm whitespace-pre-line" style={{ color: 'var(--jet)' }}>
+                <p className="text-sm whitespace-pre-line text-slate-700">
                   {(estudiante.observacion || '').trim() || 'Sin observaciones registradas.'}
                 </p>
               </div>
             )}
 
             {/* Bloque de firmas */}
-            <div
-              className="mt-6 pt-6 grid grid-cols-1 sm:grid-cols-2 gap-6"
-              style={{ borderTop: '0.5px solid var(--border-md)' }}
-            >
+            <div className="pt-6 grid grid-cols-1 sm:grid-cols-2 gap-6 border-t border-slate-200">
               <div className="text-center">
-                <div className="mx-auto w-48 border-t pt-2" style={{ borderColor: 'var(--ash)' }}>
-                  <p className="text-xs font-medium" style={{ color: 'var(--jet-mid)' }}>
+                <div className="mx-auto w-48 border-t border-slate-400 pt-2">
+                  <p className="text-xs font-medium text-slate-600">
                     Firma del Representante
                   </p>
                 </div>
               </div>
               <div className="text-center">
-                <div className="mx-auto w-56 border-t pt-2" style={{ borderColor: 'var(--ash)' }}>
-                  <p className="text-xs font-semibold" style={{ color: 'var(--jet)' }}>
+                <div className="mx-auto w-56 border-t border-slate-400 pt-2">
+                  <p className="text-xs font-semibold text-slate-800">
                     {nombreFirmante || cargoFirmante}
                   </p>
-                  <p className="text-xs" style={{ color: 'var(--ash)' }}>
-                    {[nombreFirmante ? cargoFirmante : '', firmante.cedula ? `C.I.: ${firmante.cedula}` : '']
+                  <p className="text-xs text-slate-500">
+                    {[nombreFirmante ? cargoFirmante : '', firmante.cedula ? `C.I.: ${formatearCedula(firmante.cedula, firmante.cedula)}` : '']
                       .filter(Boolean)
                       .join(' · ') || 'Firma y Sello del Plantel'}
                   </p>
                 </div>
               </div>
             </div>
+          </div>
 
-            {/* Pie de página con fecha de emisión */}
-            <p className="mt-5 text-center text-xs" style={{ color: 'var(--ash)' }}>
-              {piePagina
+          {/* Pie de página institucional configurable */}
+          <PieInstitucionalPreview
+            institucion={institucion}
+            colegio={colegio}
+            cargando={Boolean(institucion?.loading)}
+          />
+
+          {/* Fecha de emisión al pie del documento */}
+          <div className="px-4 pb-3 pt-1 bg-white">
+            <p className="text-center text-[11px] text-slate-400">
+              {piePagina && !institucion?.piePaginaPersonalizado
                 ? `${piePagina} — Emitido el ${fechaGenerado}`
-                : `Emitido el ${fechaGenerado} — Octopus ERP`}
+                : `Emitido el ${fechaGenerado}`}
             </p>
           </div>
-        </Card>
+        </div>
       </div>
     </div>
   );

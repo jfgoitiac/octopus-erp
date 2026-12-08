@@ -2,7 +2,7 @@ import { useState, useCallback, useEffect } from 'react';
 import axiosInstance from '../api/apiClient';
 import { toast } from 'react-toastify';
 
-export function useConfiguracion() {
+export function useConfiguracion(sedeId = null) {
     const [config, setConfig] = useState({
         nombre_colegio: '',
         rif: '',
@@ -33,7 +33,8 @@ export function useConfiguracion() {
     const fetchConfig = useCallback(async () => {
         setLoading(true);
         try {
-            const res = await axiosInstance.get('secretaria/configuracion/');
+            const params = sedeId ? { sede: sedeId } : undefined;
+            const res = await axiosInstance.get('secretaria/configuracion/', params ? { params } : undefined);
             setConfig(res?.data || {});
         } catch (err) {
             const msg = err.response?.data?.error || err.response?.data?.detail || "Error al cargar la configuración.";
@@ -41,7 +42,7 @@ export function useConfiguracion() {
         } finally {
             setLoading(false);
         }
-    }, []);
+    }, [sedeId]);
 
     useEffect(() => { fetchConfig(); }, [fetchConfig]);
 

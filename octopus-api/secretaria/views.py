@@ -19,7 +19,12 @@ from .models import (
     Alumno, Beca, BienNacional, ConfiguracionGrado, ConfiguracionSistema,
     Inscripcion, Representante
 )
-from .services import generate_temporary_cedula_escolar, dia_limite_pago_global
+from .services import (
+    generate_temporary_cedula_escolar,
+    dia_limite_pago_global,
+    obtener_configuracion_sistema,
+    resolver_configuracion_institucional,
+)
 from .import_estudiantes import parsear_planilla
 from authentication.views import IsSystemAdminOrDirector
 from usuarios.models import LogAuditoria
@@ -162,15 +167,47 @@ class ConfiguracionSistemaView(APIView):
             return [IsDocenteOrAbove()]
         return [IsSystemAdminOrDirector()]
 
+    def _resolver_sede_request(self, request):
+        sede_raw = request.query_params.get('sede')
+        if sede_raw in (None, '') and request.method != 'GET':
+            sede_raw = request.data.get('sede')
+        if sede_raw in (None, ''):
+            return None, None
+        try:
+            sede_id = int(sede_raw)
+        except (TypeError, ValueError):
+            return None, Response({'error': 'Parámetro sede inválido.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        from multisede.models import Sede
+        from academico.permissions import sede_permitida
+        sede = Sede.objects.select_related('configuracion').filter(pk=sede_id).first()
+        if not sede:
+            return None, Response({'error': 'Sede no encontrada.'}, status=status.HTTP_404_NOT_FOUND)
+        if not sede_permitida(request.user, sede.id):
+            return None, Response({'error': 'Sede no autorizada.'}, status=status.HTTP_403_FORBIDDEN)
+        return sede, None
+
     def get(self, request):
-        config = ConfiguracionSistema.objects.first()
+        sede, error = self._resolver_sede_request(request)
+        if error is not None:
+            return error
+        if sede is not None:
+            config, _ = resolver_configuracion_institucional(sede=sede)
+        else:
+            config = obtener_configuracion_sistema(permitir_fallback_global=True)
         if not config:
             return Response({}, status=status.HTTP_200_OK)
         serializer = ConfiguracionSistemaSerializer(config, context={'request': request})
         return Response(serializer.data)
 
     def post(self, request):
-        config = ConfiguracionSistema.objects.first()
+        sede, error = self._resolver_sede_request(request)
+        if error is not None:
+            return error
+        if sede is not None:
+            config = sede.configuracion
+        else:
+            config = obtener_configuracion_sistema(permitir_fallback_global=True)
         estaba_abierto = config.inscripciones_abiertas if config else False
 
         if config:
@@ -180,6 +217,9 @@ class ConfiguracionSistemaView(APIView):
 
         serializer.is_valid(raise_exception=True)
         config = serializer.save()
+        if sede is not None and sede.configuracion_id != config.id:
+            sede.configuracion = config
+            sede.save(update_fields=['configuracion'])
 
         # DRF's FileField rechaza string vacío como "invalid" (no lo interpreta como
         # borrar), así que el frontend manda un flag aparte para eliminar un logo.
@@ -304,7 +344,7 @@ class CargarCuotasInscripcionView(APIView):
         from cobranza.models import CuotaInscripcion, CuotaProyectoInversion, ParametroGlobal
         from cobranza.services import monto_proyecto_inversion_defecto, tipo_cargo_proyecto_inversion
 
-        config = ConfiguracionSistema.objects.first()
+        config = obtener_configuracion_sistema(permitir_fallback_global=True)
         periodo = config.periodo_escolar_activo if config else None
         if not periodo:
             return Response(
@@ -412,7 +452,7 @@ class PromocionAlumnosView(APIView):
     }
     @transaction.atomic
     def post(self, request):
-        config = ConfiguracionSistema.objects.first()
+        config = obtener_configuracion_sistema(permitir_fallback_global=True)
         periodo_origen  = config.periodo_escolar_activo if config else "2024-2025"
         periodo_destino = request.data.get('periodo_destino', '2025-2026')
 
@@ -692,7 +732,7 @@ class AlumnoListView(viewsets.ModelViewSet):
         # Estado de inscripción EN VIVO para el período escolar activo: se anota
         # `inscrito_periodo_activo` para que el serializer no dependa de
         # `grado_seccion` (que no se limpia al cambiar de año escolar).
-        config = ConfiguracionSistema.objects.first()
+        config = obtener_configuracion_sistema(permitir_fallback_global=True)
         periodo_activo = config.periodo_escolar_activo if config else None
         if periodo_activo:
             qs = qs.annotate(
@@ -790,7 +830,7 @@ class AlumnoListView(viewsets.ModelViewSet):
         cuota_solvencia_actual = None
         if 'monto_solvencia' in serializer.validated_data or 'concepto_solvencia' in serializer.validated_data:
             from cobranza.models import CuotaSolvencia
-            config  = ConfiguracionSistema.objects.first()
+            config  = obtener_configuracion_sistema(alumno=alumno, permitir_fallback_global=True)
             periodo = config.periodo_escolar_activo if config else None
             cuota_solvencia_actual = CuotaSolvencia.objects.filter(alumno=alumno, periodo_escolar=periodo).first()
 
@@ -1953,7 +1993,7 @@ class RepresentanteViewSet(viewsets.ModelViewSet):
         # Prefetch de la cuota de Proyecto de Inversión del período activo (a lo
         # sumo una por representante, por unique_together) para que el serializer
         # no dispare una query por fila en el listado.
-        config = ConfiguracionSistema.objects.first()
+        config = obtener_configuracion_sistema(permitir_fallback_global=True)
         periodo = config.periodo_escolar_activo if config else None
         # Siempre se adjunta el prefetch (con queryset vacío si no hay período
         # activo) para que el serializer nunca caiga en su fallback por-fila.
@@ -2052,7 +2092,7 @@ class RepresentanteViewSet(viewsets.ModelViewSet):
         from cobranza.services import monto_proyecto_inversion_defecto, tipo_cargo_proyecto_inversion
 
         rep = self.get_object()
-        config = ConfiguracionSistema.objects.first()
+        config = obtener_configuracion_sistema(permitir_fallback_global=True)
         periodo = config.periodo_escolar_activo if config else None
         if not periodo:
             return Response(
@@ -2181,7 +2221,7 @@ class BecaViewSet(
     def perform_create(self, serializer):
         from rest_framework.exceptions import ValidationError as DRFValidationError
 
-        config = ConfiguracionSistema.objects.first()
+        config = obtener_configuracion_sistema(permitir_fallback_global=True)
         if not config or not config.periodo_escolar_activo or not config.fecha_inicio_ano_escolar or not config.fecha_fin_ano_escolar:
             raise DRFValidationError(
                 'Configure primero el período escolar activo para otorgar una beca.'
@@ -2256,7 +2296,7 @@ class InscripcionStatsView(APIView):
         from cobranza.permissions import filtrar_por_sede
         from common.periodo import periodo_escolar_activo
 
-        config = ConfiguracionSistema.objects.first()
+        config = obtener_configuracion_sistema(permitir_fallback_global=True)
         periodo_query = request.query_params.get('periodo')
 
         # Criterio del 400: no hay NINGUNA ConfiguracionSistema cargada Y

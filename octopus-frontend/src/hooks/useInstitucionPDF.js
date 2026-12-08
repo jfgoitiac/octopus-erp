@@ -1,55 +1,108 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useConfiguracion } from './useConfiguracion';
 import { getLogosInstitucionales } from '../utils/logosInstitucionales';
-
-const NOMBRE_FALLBACK    = 'U.E. COLEGIO LOS HIJOS DE MARÍA AUXILIADORA';
-const DIRECCION_FALLBACK = 'Calle el Samán, detrás de la Guardia Nacional en el Municipio Cacique Manaure, Yaracal, Estado Falcón.';
-const TELEFONO_FALLBACK  = '0259 938 1347  -  0426 563 1569';
-const RIF_FALLBACK       = 'RIF-J-085222910';
+import { combinarDireccion } from '../utils/institucionDocumento';
 
 /**
- * Devuelve un objeto `institucion` listo para pasar a cualquier generador de PDF
- * de nómina (nominaPDF.js, boletinPdf.js, etc.).
+ * Devuelve un objeto `institucion` normalizado listo para pasar a generadores
+ * de PDF y vistas previas institucionales (boletinPdf.js, nominaPDF.js, etc.).
  *
  * Campos:
- *   nombre         — nombre_colegio de la configuración del sistema
- *   direccion      — direccion_colegio + municipio/estado (si están configurados)
- *   telefono       — telefono_colegio
- *   rif            — rif del colegio
- *   logoColegio    — base64 del escudo (subido en Configuración › Logos)
- *   afiliacionNombre — nombre de la afiliación institucional (ej. "AVEC"), vacío si no aplica (solo texto, sin logo propio)
- *   encabezadoPersonalizado — base64 del banner que reemplaza el bloque logo+texto, si el colegio lo configuró
- *   piePaginaPersonalizado — base64 del banner que reemplaza el pie de página de dirección/contacto, si el colegio lo configuró
- *
- * Los fallbacks solo se usan si el colegio no ha completado su ficha en
- * Configuración — evita que un PDF salga con campos vacíos, pero cualquier
- * colegio que complete sus datos ve los suyos, no los de otro colegio.
+ *   nombre                  — nombre_colegio de la configuración del sistema (neutro si falta)
+ *   rif                     — rif del colegio
+ *   direccion               — direccion_colegio + municipio/estado (si están configurados)
+ *   municipioEstado         — municipio y estado del colegio
+ *   telefono                — telefono_colegio
+ *   correo                  — correo_colegio
+ *   logoColegio             — base64 del escudo (subido en Configuración › Logos)
+ *   afiliacionNombre        — nombre de la afiliación institucional, vacío si no aplica
+ *   encabezadoPersonalizado — base64 del banner que reemplaza el bloque logo+texto
+ *   piePaginaPersonalizado  — base64 del banner que reemplaza el pie de página
+ *   loading                 — true mientras se resuelve configuración o recursos gráficos
  */
-export function useInstitucionPDF() {
-    const { config } = useConfiguracion();
-    const [logos, setLogos] = useState({ logoColegio: null, encabezadoPersonalizado: null, piePaginaPersonalizado: null });
+export function useInstitucionPDF(sedeId = null) {
+    const { config, loading: configLoading } = useConfiguracion(sedeId);
+    const [logosState, setLogosState] = useState({
+        sedeKey: null,
+        data: {
+            logoColegio: null,
+            encabezadoPersonalizado: null,
+            piePaginaPersonalizado: null,
+        },
+    });
+    const sedeKey = sedeId ? String(sedeId) : 'default';
 
     useEffect(() => {
-        getLogosInstitucionales().then(setLogos);
-    }, []);
+        let activo = true;
+        getLogosInstitucionales(sedeId)
+            .then((data) => {
+                if (activo) {
+                    setLogosState({
+                        sedeKey,
+                        data: data || {
+                            logoColegio: null,
+                            encabezadoPersonalizado: null,
+                            piePaginaPersonalizado: null,
+                        },
+                    });
+                }
+            })
+            .catch(() => {
+                if (activo) {
+                    setLogosState({
+                        sedeKey,
+                        data: {
+                            logoColegio: null,
+                            encabezadoPersonalizado: null,
+                            piePaginaPersonalizado: null,
+                        },
+                    });
+                }
+            });
+        return () => {
+            activo = false;
+        };
+    }, [sedeId, sedeKey]);
+
+    const logosLoading = logosState.sedeKey !== sedeKey;
+    const logos = logosState.sedeKey === sedeKey
+        ? logosState.data
+        : { logoColegio: null, encabezadoPersonalizado: null, piePaginaPersonalizado: null };
 
     return useMemo(() => {
-        const direccionColegio = config?.direccion_colegio?.trim();
-        const municipioEstado  = [config?.municipio, config?.estado_colegio].filter(Boolean).join(', ') || null;
-        const direccion = direccionColegio
-            ? [direccionColegio, municipioEstado].filter(Boolean).join(', ')
-            : DIRECCION_FALLBACK;
+        const direccionBase = config?.direccion_colegio?.trim() || config?.direccion?.trim() || '';
+        const municipioEstado = [config?.municipio?.trim(), config?.estado_colegio?.trim()]
+            .filter(Boolean)
+            .join(', ');
+        const direccion = combinarDireccion(direccionBase, municipioEstado);
 
         return {
-            nombre:        config?.nombre_colegio    || NOMBRE_FALLBACK,
+            nombre: config?.nombre_colegio?.trim() || '',
+            rif: config?.rif?.trim() || '',
             direccion,
-            municipioEstado: municipioEstado || 'YARACAL ESTADO FALCÓN',
-            telefono:      config?.telefono_colegio  || TELEFONO_FALLBACK,
-            rif:           config?.rif               || RIF_FALLBACK,
-            logoColegio:   logos.logoColegio,
-            afiliacionNombre: config?.afiliacion_nombre || '',
-            encabezadoPersonalizado: logos.encabezadoPersonalizado,
-            piePaginaPersonalizado: logos.piePaginaPersonalizado,
+            municipioEstado,
+            telefono: config?.telefono_colegio?.trim() || '',
+            correo: config?.correo_colegio?.trim() || '',
+            colorPrimario: config?.color_primario?.trim() || '',
+            logoColegio: logos.logoColegio || null,
+            afiliacionNombre: config?.afiliacion_nombre?.trim() || '',
+            encabezadoPersonalizado: logos.encabezadoPersonalizado || null,
+            piePaginaPersonalizado: logos.piePaginaPersonalizado || null,
+            loading: Boolean(configLoading || logosLoading),
         };
-    }, [config?.nombre_colegio, config?.direccion_colegio, config?.municipio, config?.estado_colegio, config?.telefono_colegio, config?.rif, config?.afiliacion_nombre, logos]);
+    }, [
+        config?.nombre_colegio,
+        config?.direccion_colegio,
+        config?.direccion,
+        config?.municipio,
+        config?.estado_colegio,
+        config?.telefono_colegio,
+        config?.correo_colegio,
+        config?.color_primario,
+        config?.rif,
+        config?.afiliacion_nombre,
+        configLoading,
+        logos,
+        logosLoading,
+    ]);
 }

@@ -13,6 +13,7 @@ from rest_framework.views import APIView
 from common.busqueda import filtrar_busqueda
 from authentication.serializers import PerfilDocenteSerializer, PerfilFotoSerializer
 from secretaria.models import Alumno, ConfiguracionGrado, ConfiguracionSistema
+from secretaria.services.configuracion_institucional import construir_datos_colegio
 from .filters import AsistenciaFilter, IncidenteFilter, NotaFilter
 from .models import (
     AlertaRendimiento,
@@ -1879,7 +1880,8 @@ class BoletinView(APIView):
 
         try:
             alumno = alumno_queryset_para(
-                request.user, Alumno.objects.select_related('representante', 'sede')
+                request.user,
+                Alumno.objects.select_related('representante', 'sede', 'sede__configuracion'),
             ).get(pk=alumno_id)
         except Alumno.DoesNotExist:
             return Response({'error': 'Alumno no encontrado.'}, status=status.HTTP_404_NOT_FOUND)
@@ -1986,20 +1988,33 @@ class BoletinView(APIView):
         total_dias     = asistencias.count()
         dias_presentes = asistencias.filter(presente=True).count()
 
-        # Datos del colegio desde ConfiguracionSistema
-        config = ConfiguracionSistema.objects.first()
-        datos_colegio = {}
-        if config:
-            datos_colegio = {
-                'nombre_colegio':   config.nombre_colegio,
-                'rif':              config.rif,
-                'direccion':        config.direccion_colegio,
-                'telefono':         config.telefono_colegio,
-                'correo':           config.correo_colegio,
-                'municipio':        config.municipio,
-                'estado':           config.estado_colegio,
-                'periodo_escolar':  config.periodo_escolar_activo,
-            }
+        # Datos institucionales normalizados del colegio según contexto de sede
+        datos_colegio = construir_datos_colegio(
+            alumno=alumno,
+            periodo=lapso.periodo,
+            periodo_escolar=lapso.periodo_escolar,
+        )
+
+        # Configuración unificada de boletines (título, subtítulo, pie, firmante, indicadores)
+        from .models import ConfiguracionBoletin
+        from .boletines_serializers import serializar_configuracion_boletin
+
+        config_boletin = None
+        if alumno.sede_id:
+            config_boletin = ConfiguracionBoletin.objects.filter(
+                sede_id=alumno.sede_id,
+                nivel='media_general',
+            ).first()
+        if config_boletin is None:
+            config_boletin = ConfiguracionBoletin.objects.filter(
+                sede__isnull=True,
+                nivel='media_general',
+            ).first()
+        configuracion_boletin = serializar_configuracion_boletin(
+            config_boletin,
+            sede_id=alumno.sede_id,
+            nivel='media_general',
+        )
 
         return Response({
             'alumno': {
@@ -2025,6 +2040,7 @@ class BoletinView(APIView):
                 'ausencias':      total_dias - dias_presentes,
             },
             'colegio': datos_colegio,
+            'configuracion': configuracion_boletin,
         })
 
 
