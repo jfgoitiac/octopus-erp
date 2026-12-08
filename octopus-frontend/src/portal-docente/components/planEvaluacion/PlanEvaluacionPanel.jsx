@@ -83,6 +83,49 @@ export default function PlanEvaluacionPanel({
   const cancelarEdicion = () => setEditando(false);
 
   const agregarBloque = () => setBloquesForm(prev => [...prev, nuevoBloque(fechaInicio, fechaFin)]);
+  const aplicarPlantillaRapida = useCallback((ptsRasgosInput, cantidadEvalsInput) => {
+    const disponible = plan?.presupuesto_disponible ?? 20;
+    const ptsRasgos = Math.max(0, Math.min(disponible - 1, Number(ptsRasgosInput) || 0));
+    const ptsContenido = Number((disponible - ptsRasgos).toFixed(2));
+    const numEvals = Math.max(1, Math.min(8, parseInt(cantidadEvalsInput, 10) || 3));
+    const fechaBase = fechaInicialParaLapso(format(new Date(), 'yyyy-MM-dd'), fechaInicio, fechaFin);
+
+    const nuevosBloques = [
+      {
+        id: nuevoId(),
+        nombre: 'Contenido',
+        total_puntos: String(ptsContenido),
+        modo: 'promedio',
+        orden: 0,
+        items: Array.from({ length: numEvals }, (_, idx) => ({
+          id: nuevoId(),
+          nombre: `Evaluación ${idx + 1}`,
+          fecha: fechaBase,
+          valor_maximo: String(ptsContenido),
+          orden: idx,
+        })),
+      },
+    ];
+    if (ptsRasgos > 0) {
+      nuevosBloques.push({
+        id: nuevoId(),
+        nombre: 'Rasgos',
+        total_puntos: String(ptsRasgos),
+        modo: 'puntos',
+        orden: 1,
+        items: [
+          {
+            id: nuevoId(),
+            nombre: 'Rasgos',
+            fecha: fechaBase,
+            valor_maximo: String(ptsRasgos),
+            orden: 0,
+          },
+        ],
+      });
+    }
+    setBloquesForm(nuevosBloques);
+  }, [plan?.presupuesto_disponible, fechaInicio, fechaFin]);
   const quitarBloque = (bloqueId) => setBloquesForm(prev => prev.filter(b => b.id !== bloqueId));
   const cambiarBloque = (bloqueId, campo, valor) =>
     setBloquesForm(prev => prev.map(b => (b.id !== bloqueId ? b : { ...b, [campo]: valor })));
@@ -238,6 +281,7 @@ export default function PlanEvaluacionPanel({
           saving={savingPlan}
           lapsoActivo={lapsoActivo}
           onAgregarBloque={agregarBloque}
+          onAplicarPlantilla={aplicarPlantillaRapida}
           onQuitarBloque={quitarBloque}
           onCambiarBloque={cambiarBloque}
           onAgregarItem={agregarItem}
@@ -425,10 +469,16 @@ export default function PlanEvaluacionPanel({
 function BuilderPlan({
   bloques, esLiteral, plan, saving, lapsoActivo,
   fechaInicio, fechaFin,
-  onAgregarBloque, onQuitarBloque, onCambiarBloque,
+  onAgregarBloque, onAplicarPlantilla, onQuitarBloque, onCambiarBloque,
   onAgregarItem, onQuitarItem, onCambiarItem,
   onGuardar, onCancelar,
 }) {
+  const [ptsRasgosPlantilla, setPtsRasgosPlantilla] = useState('2');
+  const [numEvalsPlantilla, setNumEvalsPlantilla] = useState('3');
+  const disponiblePlantilla = plan?.presupuesto_disponible ?? 20;
+  const ptsRasgosNum = Math.max(0, Math.min(disponiblePlantilla - 1, Number(ptsRasgosPlantilla) || 0));
+  const ptsContenidoCalc = Number((disponiblePlantilla - ptsRasgosNum).toFixed(2));
+
   return (
     <div className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] p-4 space-y-4">
       <div className="flex items-center justify-between">
@@ -446,6 +496,50 @@ function BuilderPlan({
         <p className="text-xs font-medium text-[var(--yellow)] bg-[var(--yellow-light)] rounded-lg px-3 py-2">
           Este lapso está cerrado — puedes revisar el plan, pero no guardar cambios.
         </p>
+      )}
+
+      {!esLiteral && lapsoActivo && onAplicarPlantilla && (
+        <div
+          className="rounded-xl p-3 space-y-2"
+          style={{ background: 'var(--surface-sunken, #f8fafc)', border: '0.5px solid var(--border-md)' }}
+        >
+          <p className="text-xs font-semibold text-[var(--jet)]">
+            Plantilla rápida: Contenido ({ptsContenidoCalc} pts) {ptsRasgosNum > 0 ? `+ Rasgos (${ptsRasgosNum} pts)` : ''}
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="flex items-center gap-1.5 text-[11px] text-[var(--ash)]">
+              Evaluaciones:
+              <input
+                type="number"
+                min="1"
+                max="8"
+                step="1"
+                value={numEvalsPlantilla}
+                onChange={e => setNumEvalsPlantilla(e.target.value)}
+                className="w-14 border border-[var(--border)] rounded-lg px-2 py-1 text-xs bg-white text-[var(--jet)] text-center"
+              />
+            </label>
+            <label className="flex items-center gap-1.5 text-[11px] text-[var(--ash)]">
+              Rasgos (pts):
+              <input
+                type="number"
+                min="0"
+                max={Math.max(0, disponiblePlantilla - 1)}
+                step="0.5"
+                value={ptsRasgosPlantilla}
+                onChange={e => setPtsRasgosPlantilla(e.target.value)}
+                className="w-16 border border-[var(--border)] rounded-lg px-2 py-1 text-xs bg-white text-[var(--jet)] text-center"
+              />
+            </label>
+            <button
+              type="button"
+              onClick={() => onAplicarPlantilla(ptsRasgosPlantilla, numEvalsPlantilla)}
+              className="ml-auto px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-[var(--docente-primary)] hover:bg-[var(--docente-primary-dark)] transition-colors"
+            >
+              Aplicar plantilla
+            </button>
+          </div>
+        </div>
       )}
 
       {!esLiteral && (plan?.aportes_externos_plan?.length > 0) && (() => {
