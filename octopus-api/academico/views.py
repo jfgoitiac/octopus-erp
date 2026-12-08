@@ -4085,6 +4085,7 @@ def _validar_payload_plan(materia, lapso, bloques):
                     )
     if materia.tipo_evaluacion == 'numerica':
         aportantes = Materia.objects.filter(
+            activa=True,
             sede_id=materia.sede_id,
             grado_seccion=materia.grado_seccion,
             tipo_evaluacion='numerica',
@@ -4092,17 +4093,22 @@ def _validar_payload_plan(materia, lapso, bloques):
             configuraciones_calificacion__lapso=lapso,
             configuraciones_calificacion__motor='plan',
         ).exclude(pk=materia.pk)
+        if materia.periodo_id:
+            aportantes = aportantes.filter(periodo_id=materia.periodo_id)
         presupuesto += sum(_presupuesto_plan_existente(m, lapso) for m in aportantes)
     if materia.tipo_evaluacion == 'numerica' and presupuesto > Decimal('20'):
         errores.append('El presupuesto total del plan no puede superar 20 puntos.')
     if materia.tipo_evaluacion == 'numerica' and materia.aporta_a_todas_las_materias:
         destinos = Materia.objects.filter(
+            activa=True,
             sede_id=materia.sede_id,
             grado_seccion=materia.grado_seccion,
             tipo_evaluacion='numerica',
             configuraciones_calificacion__lapso=lapso,
             configuraciones_calificacion__motor='plan',
         ).exclude(pk=materia.pk)
+        if materia.periodo_id:
+            destinos = destinos.filter(periodo_id=materia.periodo_id)
         for destino in destinos:
             total_destino = _presupuesto_plan_existente(destino, lapso) + presupuesto
             if total_destino > Decimal('20'):
@@ -4192,6 +4198,30 @@ class PlanEvaluacionView(APIView):
         data = PlanEvaluacionSerializer(plan).data
         config = ConfiguracionCalificacion.objects.filter(materia=materia, lapso=lapso).first()
         data['motor_activo'] = config.motor if config else None
+        aportes_externos_plan = []
+        if materia.tipo_evaluacion == 'numerica':
+            aportantes = Materia.objects.filter(
+                activa=True,
+                sede_id=materia.sede_id,
+                grado_seccion=materia.grado_seccion,
+                tipo_evaluacion='numerica',
+                aporta_a_todas_las_materias=True,
+                configuraciones_calificacion__lapso=lapso,
+                configuraciones_calificacion__motor='plan',
+            ).exclude(pk=materia.pk)
+            if materia.periodo_id:
+                aportantes = aportantes.filter(periodo_id=materia.periodo_id)
+            for aportante in aportantes:
+                pts = _presupuesto_plan_existente(aportante, lapso)
+                if pts > 0:
+                    aportes_externos_plan.append({
+                        'materia_id': aportante.id,
+                        'materia_nombre': aportante.nombre,
+                        'puntos': float(pts),
+                    })
+        total_externo = sum(a['puntos'] for a in aportes_externos_plan)
+        data['aportes_externos_plan'] = aportes_externos_plan
+        data['presupuesto_disponible'] = max(0.0, round(20.0 - total_externo, 2))
         return Response(data)
 
     def post(self, request):

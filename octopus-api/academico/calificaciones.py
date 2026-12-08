@@ -39,6 +39,22 @@ def _moda_conservadora(valores):
     return max(empatadas, key=lambda letra: ORDEN_LITERAL[letra])
 
 
+def _aportantes_activas_queryset(materia, lapso):
+    """Materias activas del mismo contexto que aportan puntos (ej. EREC) en este lapso."""
+    qs = materia.__class__.objects.filter(
+        activa=True,
+        sede_id=materia.sede_id,
+        grado_seccion=materia.grado_seccion,
+        aporta_a_todas_las_materias=True,
+        tipo_evaluacion='numerica',
+        configuraciones_calificacion__lapso=lapso,
+        configuraciones_calificacion__motor='plan',
+    ).exclude(pk=materia.pk)
+    if materia.periodo_id:
+        qs = qs.filter(periodo_id=materia.periodo_id)
+    return qs
+
+
 def resolver_fuente(materia, lapso):
     """Retorna la configuración autoritativa, sin inferir por existencia.
 
@@ -81,15 +97,9 @@ def validar_configuracion(materia, lapso):
                     inconsistencias.append(f'bloque_{bloque.id}_maximos_no_coinciden')
             elif any(i.valor_maximo is None or i.valor_maximo <= 0 for i in items):
                 inconsistencias.append(f'bloque_{bloque.id}_maximos_requeridos')
-        aportantes = materia.__class__.objects.filter(
-            sede_id=materia.sede_id,
-            grado_seccion=materia.grado_seccion,
-            aporta_a_todas_las_materias=True,
-            tipo_evaluacion='numerica',
+        aportantes = _aportantes_activas_queryset(materia, lapso).filter(
             planes_evaluacion__lapso=lapso,
-            configuraciones_calificacion__lapso=lapso,
-            configuraciones_calificacion__motor='plan',
-        ).exclude(pk=materia.pk).prefetch_related('planes_evaluacion__bloques')
+        ).prefetch_related('planes_evaluacion__bloques')
         for aportante in aportantes:
             plan_aporte = next(
                 (p for p in aportante.planes_evaluacion.all() if p.lapso_id == lapso.id),
@@ -265,14 +275,7 @@ def _calcular_plan(alumno, materia, lapso, config, inconsistencias):
     # Los aportes externos consumen el mismo presupuesto de 20 y forman parte
     # de la completitud, nunca se suman fuera del contrato canónico.
     if materia.tipo_evaluacion == 'numerica':
-        aportantes = materia.__class__.objects.filter(
-            sede_id=materia.sede_id,
-            grado_seccion=materia.grado_seccion,
-            aporta_a_todas_las_materias=True,
-            tipo_evaluacion='numerica',
-            configuraciones_calificacion__lapso=lapso,
-            configuraciones_calificacion__motor='plan',
-        ).exclude(pk=materia.pk)
+        aportantes = _aportantes_activas_queryset(materia, lapso)
         for aportante in aportantes:
             plan_aporte = PlanEvaluacion.objects.filter(
                 materia=aportante, lapso=lapso,

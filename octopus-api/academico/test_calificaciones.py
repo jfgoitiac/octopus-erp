@@ -497,3 +497,119 @@ class FuenteCalificacionAPITests(CalificacionesBase):
             ConfiguracionCalificacion.objects.get(materia=m_qui, lapso=self.lapso).motor, 'plan',
         )
 
+
+class AporteERECTests(CalificacionesBase):
+    """Pruebas exhaustivas de la lógica de Educación Religiosa (aporta_a_todas_las_materias)."""
+
+    def _crear_erec(self, *, modo='puntos', total_puntos=Decimal('2.00'), valor_maximo=Decimal('2.00'), activa=True):
+        erec = self.materia('Educación Religiosa', 'numerica')
+        erec.aporta_a_todas_las_materias = True
+        erec.activa = activa
+        erec.save(update_fields=['aporta_a_todas_las_materias', 'activa'])
+        self.configurar(erec, 'plan')
+        plan = PlanEvaluacion.objects.create(materia=erec, lapso=self.lapso)
+        bloque = BloqueEvaluacion.objects.create(
+            plan=plan, nombre='Aporte EREC', modo=modo, total_puntos=total_puntos,
+        )
+        item = ItemEvaluacion.objects.create(
+            bloque=bloque, nombre='Evaluación EREC', valor_maximo=valor_maximo, orden=1,
+        )
+        return erec, plan, bloque, item
+
+    def _crear_materia_destino(self, nombre='Matemática', total_puntos=Decimal('18.00'), tipo='numerica'):
+        materia = self.materia(nombre, tipo)
+        self.configurar(materia, 'plan')
+        plan = PlanEvaluacion.objects.create(materia=materia, lapso=self.lapso)
+        bloque = BloqueEvaluacion.objects.create(
+            plan=plan, nombre='Contenido', modo='puntos',
+            total_puntos=total_puntos if tipo == 'numerica' else None,
+        )
+        item = ItemEvaluacion.objects.create(
+            bloque=bloque, nombre='Examen',
+            valor_maximo=total_puntos if tipo == 'numerica' else None, orden=1,
+        )
+        return materia, plan, bloque, item
+
+    def test_erec_modo_puntos_suma_a_materia_destino_y_cierra_definitiva(self):
+        erec, _, _, item_erec = self._crear_erec(modo='puntos', total_puntos=Decimal('2.00'), valor_maximo=Decimal('2.00'))
+        mate, _, _, item_mate = self._crear_materia_destino('Matemática', total_puntos=Decimal('18.00'))
+
+        NotaItemEvaluacion.objects.create(item=item_mate, alumno=self.alumno, valor_numerico=Decimal('14.00'))
+        NotaItemEvaluacion.objects.create(item=item_erec, alumno=self.alumno, valor_numerico=Decimal('1.50'))
+
+        # Lapso abierto -> provisional = 14 + 1.5 = 15.5, progreso 2/2 (100%)
+        abierto = calcular_calificacion(self.alumno, mate, self.lapso)
+        self.assertEqual(abierto['valor_provisional'], Decimal('15.50'))
+        self.assertIsNone(abierto['definitiva'])
+        self.assertEqual(abierto['estado'], 'completo')
+        self.assertEqual(abierto['progreso'], {'evaluados': 2, 'esperados': 2, 'porcentaje': 100.0})
+        self.assertEqual(len(abierto['aportes_externos']), 1)
+        self.assertEqual(abierto['aportes_externos'][0]['materia_id'], erec.id)
+        self.assertEqual(abierto['aportes_externos'][0]['valor'], Decimal('1.50'))
+        self.assertEqual(abierto['inconsistencias'], [])
+
+        # EREC no se duplica a sí misma
+        propia_erec = calcular_calificacion(self.alumno, erec, self.lapso)
+        self.assertEqual(propia_erec['valor_provisional'], Decimal('1.50'))
+        self.assertEqual(propia_erec['aportes_externos'], [])
+
+        # Lapso cerrado -> definitiva = 15.50, aprobado = True
+        self.lapso.activo = False
+        self.lapso.save(update_fields=['activo'])
+        cerrado = calcular_calificacion(self.alumno, mate, self.lapso)
+        self.assertEqual(cerrado['estado'], 'cerrado')
+        self.assertEqual(cerrado['definitiva'], Decimal('15.50'))
+        self.assertTrue(cerrado['aprobado'])
+
+    def test_erec_modo_promedio_normaliza_escala_20_a_peso_del_bloque(self):
+        # EREC evalúa sobre 20 pts pero pesa 2 pts en cada materia
+        _, _, _, item_erec = self._crear_erec(modo='promedio', total_puntos=Decimal('2.00'), valor_maximo=Decimal('20.00'))
+        mate, _, _, item_mate = self._crear_materia_destino('Física', total_puntos=Decimal('18.00'))
+
+        NotaItemEvaluacion.objects.create(item=item_mate, alumno=self.alumno, valor_numerico=Decimal('15.00'))
+        # 15 / 20 * 2 = 1.50 pts aportados
+        NotaItemEvaluacion.objects.create(item=item_erec, alumno=self.alumno, valor_numerico=Decimal('15.00'))
+
+        res = calcular_calificacion(self.alumno, mate, self.lapso)
+        self.assertEqual(res['valor_provisional'], Decimal('16.50'))
+        self.assertEqual(res['aportes_externos'][0]['valor'], Decimal('1.50'))
+
+    def test_erec_sin_nota_mantiene_materia_destino_en_progreso(self):
+        self._crear_erec(modo='puntos', total_puntos=Decimal('2.00'), valor_maximo=Decimal('2.00'))
+        mate, _, _, item_mate = self._crear_materia_destino('Biología', total_puntos=Decimal('18.00'))
+        NotaItemEvaluacion.objects.create(item=item_mate, alumno=self.alumno, valor_numerico=Decimal('16.00'))
+
+        res = calcular_calificacion(self.alumno, mate, self.lapso)
+        self.assertEqual(res['valor_provisional'], Decimal('16.00'))
+        self.assertEqual(res['estado'], 'en_progreso')
+        self.assertEqual(res['progreso'], {'evaluados': 1, 'esperados': 2, 'porcentaje': 50.0})
+
+    def test_erec_no_aporta_a_materias_literales_ni_detecta_error_si_suma_es_20(self):
+        self._crear_erec(modo='puntos', total_puntos=Decimal('2.00'), valor_maximo=Decimal('2.00'))
+        arte, _, _, item_arte = self._crear_materia_destino('Arte', tipo='literal')
+        NotaItemEvaluacion.objects.create(item=item_arte, alumno=self.alumno, valor_letra='A')
+
+        res_arte = calcular_calificacion(self.alumno, arte, self.lapso)
+        self.assertEqual(res_arte['valor_literal_provisional'], 'A')
+        self.assertEqual(res_arte['aportes_externos'], [])
+
+    def test_erec_y_materia_destino_que_suman_mas_de_20_reporta_presupuesto_supera_20(self):
+        self._crear_erec(modo='puntos', total_puntos=Decimal('2.00'), valor_maximo=Decimal('2.00'))
+        quimica, _, _, _ = self._crear_materia_destino('Química', total_puntos=Decimal('20.00'))
+
+        inconsistencias = validar_configuracion(quimica, self.lapso)
+        self.assertIn('presupuesto_supera_20', inconsistencias)
+
+    def test_erec_inactiva_no_aporta_puntos_ni_infla_presupuesto(self):
+        _, _, _, item_erec = self._crear_erec(
+            modo='puntos', total_puntos=Decimal('2.00'), valor_maximo=Decimal('2.00'), activa=False,
+        )
+        quimica, _, _, item_qui = self._crear_materia_destino('Química', total_puntos=Decimal('20.00'))
+        NotaItemEvaluacion.objects.create(item=item_erec, alumno=self.alumno, valor_numerico=Decimal('2.00'))
+        NotaItemEvaluacion.objects.create(item=item_qui, alumno=self.alumno, valor_numerico=Decimal('17.00'))
+
+        res = calcular_calificacion(self.alumno, quimica, self.lapso)
+        self.assertEqual(res['valor_provisional'], Decimal('17.00'))
+        self.assertEqual(res['aportes_externos'], [])
+        self.assertEqual(res['inconsistencias'], [])
+

@@ -99,7 +99,17 @@ const Materias = () => {
                 className={`w-full px-4 py-3 text-left flex items-center justify-between gap-4 transition-colors ${soloLectura ? '' : 'hover:bg-[var(--ash-light)]'}`}
               >
                 <div className="min-w-0">
-                  <p className="text-sm font-semibold truncate" style={{ color: 'var(--jet)' }}>{materia.nombre}</p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-sm font-semibold truncate" style={{ color: 'var(--jet)' }}>{materia.nombre}</p>
+                    {materia.aporta_a_todas_las_materias && (
+                      <span
+                        className="text-[10px] font-semibold px-2 py-0.5 rounded-full"
+                        style={{ background: 'var(--pb-light, #e0f2fe)', color: 'var(--pb)' }}
+                      >
+                        Aporta a todas
+                      </span>
+                    )}
+                  </div>
                   <p className="text-xs mt-1 flex items-center gap-1.5" style={{ color: 'var(--ash)' }}>
                     <GraduationCap size={13} /> {materia.grado_seccion}
                     <span aria-hidden="true">·</span>

@@ -404,6 +404,27 @@ function BuilderPlan({
         </p>
       )}
 
+      {!esLiteral && (plan?.aportes_externos_plan?.length > 0) && (() => {
+        const sumaActual = bloques.reduce((acc, b) => acc + (Number(b.total_puntos) || 0), 0);
+        const disponible = plan.presupuesto_disponible ?? 20;
+        const excede = sumaActual > disponible;
+        const resumenAportes = plan.aportes_externos_plan
+          .map(a => `${a.materia_nombre} (${a.puntos} pts)`)
+          .join(', ');
+        return (
+          <p
+            className="text-xs rounded-lg px-3 py-2"
+            style={{
+              background: excede ? '#fef2f2' : '#eff6ff',
+              color: excede ? '#b91c1c' : '#1d4ed8',
+            }}
+          >
+            Aporte externo activo: <strong>{resumenAportes}</strong>. Tu plan puede sumar hasta{' '}
+            <strong>{disponible} pts</strong> (actualmente: <strong>{Number(sumaActual.toFixed(2))} pts</strong>).
+          </p>
+        );
+      })()}
+
       {bloques.map(b => (
         <div key={b.id} className="rounded-xl border border-[var(--border)] p-3 space-y-3">
           <div className="flex items-start gap-2">

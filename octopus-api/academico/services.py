@@ -632,12 +632,16 @@ def calcular_plan_notas(materia, lapso):
     aporte_bloques = {}
     aporte_notas_map = {}
     if materia.tipo_evaluacion == 'numerica':
-        materias_aporte = list(Materia.objects.filter(
+        aportantes_qs = Materia.objects.filter(
+            activa=True,
             grado_seccion=materia.grado_seccion,
             sede_id=materia.sede_id,
             aporta_a_todas_las_materias=True,
             tipo_evaluacion='numerica',
-        ).exclude(pk=materia.pk))
+        ).exclude(pk=materia.pk)
+        if materia.periodo_id:
+            aportantes_qs = aportantes_qs.filter(periodo_id=materia.periodo_id)
+        materias_aporte = list(aportantes_qs)
 
         for m in materias_aporte:
             plan_aporte = PlanEvaluacion.objects.filter(materia=m, lapso=lapso).prefetch_related(

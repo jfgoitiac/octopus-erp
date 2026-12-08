@@ -229,16 +229,23 @@ export const ModalMateria = ({ materia, mostrarGrado = false, saving, onClose, o
               <input
                 type="checkbox"
                 id="materia-aporta-todas"
-                checked={form.aporta_a_todas_las_materias}
+                checked={form.tipo_evaluacion === 'numerica' && form.aporta_a_todas_las_materias}
+                disabled={form.tipo_evaluacion !== 'numerica'}
                 onChange={setCheckbox('aporta_a_todas_las_materias')}
-                className="w-4 h-4 rounded"
+                className="w-4 h-4 rounded disabled:opacity-50"
               />
-              <label htmlFor="materia-aporta-todas" className="text-sm" style={{ color: 'var(--jet)' }}>
+              <label
+                htmlFor="materia-aporta-todas"
+                className="text-sm"
+                style={{ color: form.tipo_evaluacion === 'numerica' ? 'var(--jet)' : 'var(--ash)' }}
+              >
                 Aporta puntos a todas las materias del grado (ej. EREC/Religión)
               </label>
             </div>
             <p className="text-[11px] mt-1.5 pl-6" style={{ color: 'var(--ash)' }}>
-              Suma automáticamente los puntos de esta materia al total de las demás materias del mismo grado y lapso.
+              {form.tipo_evaluacion === 'numerica'
+                ? 'Suma automáticamente los puntos del Plan de Evaluación de esta materia a todas las demás materias numéricas activas del mismo grado y lapso (dentro del tope de 20 pts).'
+                : 'Solo disponible para materias con evaluación numérica.'}
             </p>
           </div>
 

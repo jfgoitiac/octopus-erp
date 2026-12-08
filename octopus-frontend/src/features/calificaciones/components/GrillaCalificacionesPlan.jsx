@@ -45,6 +45,24 @@ export function GrillaCalificacionesPlan({
     (bloque.items || []).map((item) => ({ ...item, bloqueNombre: bloque.nombre })),
   );
 
+  // Materias externas que aportan puntos a esta grilla (ej. Educación Religiosa / EREC)
+  const aportantesExternos = [];
+  if (!esLiteral) {
+    const vistos = new Set();
+    for (const fila of filas) {
+      const lista = fila.aportes_externos || fila.resultado?.aportes_externos || [];
+      for (const ap of lista) {
+        if (ap?.materia_id != null && !vistos.has(ap.materia_id)) {
+          vistos.add(ap.materia_id);
+          aportantesExternos.push({
+            materia_id: ap.materia_id,
+            materia_nombre: ap.materia_nombre || 'Aporte externo',
+          });
+        }
+      }
+    }
+  }
+
   if (loading) {
     return (
       <div
@@ -111,6 +129,24 @@ export function GrillaCalificacionesPlan({
                   )}
                 </th>
               ))}
+              {aportantesExternos.map((ap) => (
+                <th
+                  key={`aporte-head-${ap.materia_id}`}
+                  rowSpan={2}
+                  className="px-3 py-2 text-center text-[11px] font-semibold uppercase tracking-wider"
+                  style={{
+                    color: 'var(--pb)',
+                    background: 'var(--porcelain)',
+                    borderBottom: '0.5px solid var(--border-md)',
+                    borderRight: '0.5px solid var(--border)',
+                  }}
+                >
+                  <span className="block whitespace-nowrap">+ {ap.materia_nombre}</span>
+                  <span className="block text-[10px] font-normal normal-case tracking-normal" style={{ color: 'var(--ash)' }}>
+                    Aporte externo
+                  </span>
+                </th>
+              ))}
               <th
                 rowSpan={2}
                 className="px-4 py-3 text-[11px] uppercase tracking-widest text-center"
@@ -163,7 +199,7 @@ export function GrillaCalificacionesPlan({
             {filas.length === 0 ? (
               <tr>
                 <td
-                  colSpan={itemsPlanos.length + 3}
+                  colSpan={itemsPlanos.length + aportantesExternos.length + 3}
                   className="px-4 py-14 text-center text-sm"
                   style={{ color: 'var(--ash)' }}
                 >
@@ -241,6 +277,28 @@ export function GrillaCalificacionesPlan({
                               }`}
                             />
                           )}
+                        </td>
+                      );
+                    })}
+
+                    {aportantesExternos.map((ap) => {
+                      const aportesFila = (fila.aportes_externos || fila.resultado?.aportes_externos || [])
+                        .filter((item) => item.materia_id === ap.materia_id && item.valor != null);
+                      const suma = aportesFila.length
+                        ? aportesFila.reduce((acc, item) => acc + Number(item.valor), 0)
+                        : null;
+                      return (
+                        <td
+                          key={`aporte-val-${fila.alumno_id}-${ap.materia_id}`}
+                          className="px-3 py-2.5 text-center whitespace-nowrap"
+                          style={{ borderRight: '0.5px solid var(--border)' }}
+                        >
+                          <span
+                            className="text-xs font-semibold"
+                            style={{ color: suma != null ? 'var(--pb)' : 'var(--ash)' }}
+                          >
+                            {suma != null ? `+${Number(suma.toFixed(2))}` : '—'}
+                          </span>
                         </td>
                       );
                     })}
