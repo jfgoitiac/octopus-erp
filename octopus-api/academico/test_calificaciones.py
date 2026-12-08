@@ -7,10 +7,15 @@ que deben compartir panel, portal, boletín, rendimiento, alertas y PDF.
 from datetime import date
 from decimal import Decimal
 
+from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from django.core.management import call_command, CommandError
 from django.test import TestCase
+from rest_framework.test import APIClient
 
+User = get_user_model()
+
+from authentication.models import PerfilUsuario
 from common.periodo import periodo_escolar_activo
 from secretaria.models import Alumno, Representante
 
@@ -322,4 +327,135 @@ class AutoridadYConsistenciaTests(CalificacionesBase):
                 item=item_1, alumno=self.alumno,
                 valor_numerico=10, valor_letra='A',
             )
+
+
+class FuenteCalificacionAPITests(CalificacionesBase):
+    def setUp(self):
+        super().setUp()
+        self.director = User.objects.create_user(username='dir_fuente', password='x')
+        PerfilUsuario.objects.update_or_create(user=self.director, defaults={'rol': 'director'})
+        self.director = User.objects.select_related('perfil').get(pk=self.director.pk)
+        self.docente = User.objects.create_user(username='doc_fuente', password='x')
+        PerfilUsuario.objects.update_or_create(user=self.docente, defaults={'rol': 'docente'})
+        self.docente = User.objects.select_related('perfil').get(pk=self.docente.pk)
+        self.secretaria = User.objects.create_user(username='sec_fuente', password='x')
+        PerfilUsuario.objects.update_or_create(user=self.secretaria, defaults={'rol': 'secretaria'})
+        self.secretaria = User.objects.select_related('perfil').get(pk=self.secretaria.pk)
+
+        self.client_director = APIClient()
+        self.client_director.force_authenticate(user=self.director)
+        self.client_docente = APIClient()
+        self.client_docente.force_authenticate(user=self.docente)
+        self.client_secretaria = APIClient()
+        self.client_secretaria.force_authenticate(user=self.secretaria)
+
+    def test_admin_consulta_y_reconcilia_coexistencia_por_api(self):
+        materia = self.materia('Biología')
+        materia.docente = self.docente
+        materia.save(update_fields=['docente'])
+        self.configurar(materia, None)
+        Nota.objects.create(alumno=self.alumno, materia=materia, lapso=self.lapso, evaluacion_1=14)
+        _, _, item_1, _ = self.plan_numerico(materia)
+        NotaItemEvaluacion.objects.create(item=item_1, alumno=self.alumno, valor_numerico=8)
+
+        # Listado de pendientes para administración
+        res_lista = self.client_director.get(f'/api/academico/notas/fuente/?lapso_id={self.lapso.id}')
+        self.assertEqual(res_lista.status_code, 200)
+        self.assertEqual(len(res_lista.data['pendientes']), 1)
+        pendiente = res_lista.data['pendientes'][0]
+        self.assertTrue(pendiente['requiere_reconciliacion'])
+        self.assertEqual(pendiente['legacy']['alumnos_con_notas'], 1)
+        self.assertEqual(pendiente['plan']['notas_cargadas'], 1)
+
+        # Docente puede consultar su materia pero no reconciliar ni listar todas
+        res_doc_get = self.client_docente.get(
+            f'/api/academico/notas/fuente/?materia_id={materia.id}&lapso_id={self.lapso.id}'
+        )
+        self.assertEqual(res_doc_get.status_code, 200)
+        self.assertFalse(res_doc_get.data['puede_reconciliar'])
+        self.assertEqual(self.client_docente.get('/api/academico/notas/fuente/').status_code, 403)
+        self.assertEqual(
+            self.client_docente.post(
+                '/api/academico/notas/fuente/',
+                {'materia_id': materia.id, 'lapso_id': self.lapso.id, 'motor': 'plan'},
+                format='json',
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client_secretaria.post(
+                '/api/academico/notas/fuente/',
+                {'materia_id': materia.id, 'lapso_id': self.lapso.id, 'motor': 'plan'},
+                format='json',
+            ).status_code,
+            403,
+        )
+
+        # Director activa 'plan' por API
+        res_post = self.client_director.post(
+            '/api/academico/notas/fuente/',
+            {'materia_id': materia.id, 'lapso_id': self.lapso.id, 'motor': 'plan'},
+            format='json',
+        )
+        self.assertEqual(res_post.status_code, 200)
+        self.assertEqual(res_post.data['motor_activo'], 'plan')
+        self.assertFalse(res_post.data['requiere_reconciliacion'])
+        config = ConfiguracionCalificacion.objects.get(materia=materia, lapso=self.lapso)
+        self.assertEqual(config.motor, 'plan')
+        self.assertEqual(config.origen, 'reconciliacion_web')
+
+        # Ya no aparece en pendientes
+        res_lista_despues = self.client_director.get(f'/api/academico/notas/fuente/?lapso_id={self.lapso.id}')
+        self.assertEqual(res_lista_despues.data['pendientes'], [])
+
+    def test_crear_plan_con_nota_legacy_vacia_activa_plan_sin_coexistencia(self):
+        materia = self.materia('Química')
+        materia.docente = self.docente
+        materia.save(update_fields=['docente'])
+        # Fila vacía (placeholder sin evaluaciones ni observaciones)
+        Nota.objects.create(alumno=self.alumno, materia=materia, lapso=self.lapso)
+
+        payload = {
+            'bloques': [{
+                'nombre': 'Evaluaciones',
+                'modo': 'puntos',
+                'total_puntos': '20.00',
+                'orden': 1,
+                'items': [{'nombre': 'Examen 1', 'valor_maximo': '20.00', 'orden': 1}],
+            }],
+        }
+        res = self.client_docente.post(
+            f'/api/academico/docente/plan-evaluacion/?materia_id={materia.id}&lapso_id={self.lapso.id}',
+            payload,
+            format='json',
+        )
+        self.assertEqual(res.status_code, 201)
+        config = ConfiguracionCalificacion.objects.get(materia=materia, lapso=self.lapso)
+        self.assertEqual(config.motor, 'plan')
+        self.assertFalse(Nota.objects.filter(materia=materia, lapso=self.lapso).exists())
+
+    def test_crear_plan_con_nota_legacy_real_mantiene_reconciliacion_pendiente(self):
+        materia = self.materia('Física')
+        materia.docente = self.docente
+        materia.save(update_fields=['docente'])
+        Nota.objects.create(alumno=self.alumno, materia=materia, lapso=self.lapso, evaluacion_1=15)
+
+        payload = {
+            'bloques': [{
+                'nombre': 'Evaluaciones',
+                'modo': 'puntos',
+                'total_puntos': '20.00',
+                'orden': 1,
+                'items': [{'nombre': 'Examen 1', 'valor_maximo': '20.00', 'orden': 1}],
+            }],
+        }
+        res = self.client_docente.post(
+            f'/api/academico/docente/plan-evaluacion/?materia_id={materia.id}&lapso_id={self.lapso.id}',
+            payload,
+            format='json',
+        )
+        self.assertEqual(res.status_code, 201)
+        config = ConfiguracionCalificacion.objects.get(materia=materia, lapso=self.lapso)
+        self.assertIsNone(config.motor)
+        self.assertTrue(Nota.objects.filter(materia=materia, lapso=self.lapso).exists())
 

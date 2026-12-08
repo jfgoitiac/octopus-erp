@@ -47,6 +47,10 @@ from .models import (
 from .calificaciones import (
     calcular_calificacion,
     calcular_calificaciones_seccion,
+    limpiar_notas_legacy_vacias,
+    reconciliar_fuente_calificacion,
+    resumen_fuentes_calificacion,
+    tiene_notas_legacy_reales,
     validar_captura,
 )
 from .services import (
@@ -4254,9 +4258,11 @@ class PlanEvaluacionView(APIView):
                     materia=materia, lapso=lapso,
                     defaults={'motor': None, 'origen': 'plan_manual'},
                 )
-                # Un plan nuevo solo se activa automáticamente cuando no existe
-                # captura legacy. La coexistencia requiere reconciliación explícita.
-                if not Nota.objects.filter(materia=materia, lapso=lapso).exists():
+                # Un plan nuevo solo se activa automáticamente cuando no existen
+                # notas clásicas con datos reales. Filas vacías sin evaluaciones
+                # ni observaciones se depuran para evitar falsas coexistencias.
+                if not tiene_notas_legacy_reales(materia, lapso):
+                    limpiar_notas_legacy_vacias(materia, lapso)
                     config.motor = 'plan'
                     config.origen = 'plan_manual'
                     config.save(update_fields=['motor', 'origen', 'actualizado_en'])
@@ -4456,7 +4462,8 @@ class PlanEvaluacionNotasView(APIView):
 
         config = ConfiguracionCalificacion.objects.filter(materia=materia, lapso=lapso).first()
         if config is None and PlanEvaluacion.objects.filter(materia=materia, lapso=lapso).exists() \
-                and not Nota.objects.filter(materia=materia, lapso=lapso).exists():
+                and not tiene_notas_legacy_reales(materia, lapso):
+            limpiar_notas_legacy_vacias(materia, lapso)
             config = ConfiguracionCalificacion.objects.create(
                 materia=materia, lapso=lapso, motor='plan', origen='captura_plan',
             )
@@ -4544,3 +4551,133 @@ class PlanEvaluacionNotasView(APIView):
             'errores':   errores,
             'resultados': resultados,
         }, status=status.HTTP_200_OK)
+
+
+class FuenteCalificacionView(APIView):
+    """
+    GET  /api/academico/notas/fuente/?materia_id=&lapso_id=
+         Retorna el resumen de fuentes (clásica vs plan) y estado de activación.
+         Sin materia_id (solo administración): lista todos los pares pendientes
+         de reconciliación dentro de las sedes permitidas.
+    POST /api/academico/notas/fuente/
+         Body: {materia_id, lapso_id, motor: 'legacy'|'plan'}
+         Activa explícitamente la fuente canónica (solo roles de gestión académica).
+    """
+    permission_classes = [IsAcademicoRead]
+
+    def get(self, request):
+        materia_id = request.query_params.get('materia_id')
+        lapso_id = request.query_params.get('lapso_id')
+        puede_reconciliar = IsAdminOrAbove().has_permission(request, self)
+
+        if materia_id and lapso_id:
+            try:
+                materia = _materia_operacion_para(request, materia_id)
+            except Materia.DoesNotExist:
+                return Response({'error': 'Materia no encontrada.'}, status=status.HTTP_404_NOT_FOUND)
+
+            if not IsSecretariaOrAbove().has_permission(request, self):
+                if _get_rol(request) != 'docente' or materia.docente_id != request.user.id:
+                    return Response(
+                        {'error': 'No tienes permisos para consultar esta materia.'},
+                        status=status.HTTP_403_FORBIDDEN,
+                    )
+
+            lapso = _lapso_para_materia(request, materia, lapso_id)
+            if lapso is None:
+                return Response({'error': 'Lapso no encontrado.'}, status=status.HTTP_404_NOT_FOUND)
+
+            resumen = resumen_fuentes_calificacion(materia, lapso)
+            resumen['puede_reconciliar'] = puede_reconciliar
+            return Response(resumen)
+
+        if not puede_reconciliar:
+            return Response(
+                {'error': 'No tienes permisos para listar fuentes pendientes.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        materias_qs = materia_queryset_para(request.user, Materia.objects)
+        materia_ids = set(materias_qs.values_list('id', flat=True))
+        if not materia_ids:
+            return Response({'pendientes': []})
+
+        filtros_lapso = {'lapso_id': lapso_id} if lapso_id else {}
+        configs_sin_motor = set(
+            ConfiguracionCalificacion.objects.filter(
+                materia_id__in=materia_ids, motor__isnull=True, **filtros_lapso,
+            ).values_list('materia_id', 'lapso_id')
+        )
+        pares_legacy = set(
+            Nota.objects.filter(
+                materia_id__in=materia_ids, **filtros_lapso,
+            ).values_list('materia_id', 'lapso_id').distinct()
+        )
+        pares_plan = set(
+            PlanEvaluacion.objects.filter(
+                materia_id__in=materia_ids, **filtros_lapso,
+            ).values_list('materia_id', 'lapso_id').distinct()
+        )
+        configs_resueltas = set(
+            ConfiguracionCalificacion.objects.filter(
+                materia_id__in=materia_ids, motor__isnull=False, **filtros_lapso,
+            ).values_list('materia_id', 'lapso_id')
+        )
+        pares_pendientes = sorted((configs_sin_motor | (pares_legacy & pares_plan)) - configs_resueltas)
+        if not pares_pendientes:
+            return Response({'pendientes': []})
+
+        materias_map = {
+            m.id: m for m in materias_qs.filter(pk__in={m_id for m_id, _ in pares_pendientes})
+        }
+        lapsos_map = {
+            l.id: l for l in Lapso.objects.filter(pk__in={l_id for _, l_id in pares_pendientes})
+        }
+        pendientes = []
+        for m_id, l_id in pares_pendientes:
+            materia = materias_map.get(m_id)
+            lapso = lapsos_map.get(l_id)
+            if materia is None or lapso is None:
+                continue
+            item = resumen_fuentes_calificacion(materia, lapso)
+            item['puede_reconciliar'] = True
+            pendientes.append(item)
+
+        return Response({'pendientes': pendientes})
+
+    def post(self, request):
+        if not IsAdminOrAbove().has_permission(request, self):
+            return Response(
+                {'error': 'Solo Dirección, Coordinación o Administración pueden definir la fuente de calificaciones.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        materia_id = request.data.get('materia_id')
+        lapso_id = request.data.get('lapso_id')
+        motor = request.data.get('motor')
+
+        if not materia_id or not lapso_id or motor not in ('legacy', 'plan'):
+            return Response(
+                {'error': "Debe indicar materia_id, lapso_id y motor ('legacy' o 'plan')."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            materia = _materia_operacion_para(request, materia_id)
+        except Materia.DoesNotExist:
+            return Response({'error': 'Materia no encontrada.'}, status=status.HTTP_404_NOT_FOUND)
+
+        lapso = _lapso_para_materia(request, materia, lapso_id)
+        if lapso is None:
+            return Response({'error': 'Lapso no encontrado.'}, status=status.HTTP_404_NOT_FOUND)
+
+        try:
+            reconciliar_fuente_calificacion(
+                materia, lapso, motor, origen='reconciliacion_web',
+            )
+        except ValueError as exc:
+            return Response({'error': str(exc)}, status=status.HTTP_409_CONFLICT)
+
+        resumen = resumen_fuentes_calificacion(materia, lapso)
+        resumen['puede_reconciliar'] = True
+        return Response(resumen, status=status.HTTP_200_OK)

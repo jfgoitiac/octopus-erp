@@ -8,7 +8,8 @@ manteniendo los valores parciales separados de una definitiva cerrada.
 from collections import Counter
 from decimal import Decimal, ROUND_HALF_UP
 
-from django.db.models import Prefetch
+from django.db import transaction
+from django.db.models import Prefetch, Q
 
 from .models import (
     ConfiguracionCalificacion,
@@ -349,4 +350,133 @@ def calcular_calificaciones_seccion(materia, lapso):
         'alumno_id': alumno.id,
         'alumno_nombre': f'{alumno.nombre} {alumno.apellido}',
     } for alumno in alumnos.order_by('apellido', 'nombre')]
+
+
+_Q_NOTA_LEGACY_CON_DATOS = (
+    Q(evaluacion_1__isnull=False)
+    | Q(evaluacion_2__isnull=False)
+    | Q(evaluacion_3__isnull=False)
+    | Q(evaluacion_4__isnull=False)
+    | ~Q(observaciones='')
+)
+
+
+def tiene_notas_legacy_reales(materia, lapso):
+    """True si existe al menos una nota clásica con evaluaciones u observaciones reales."""
+    return Nota.objects.filter(
+        materia=materia, lapso=lapso,
+    ).filter(_Q_NOTA_LEGACY_CON_DATOS).exists()
+
+
+def limpiar_notas_legacy_vacias(materia, lapso):
+    """Elimina filas placeholder de Nota sin ninguna evaluación ni observación."""
+    return Nota.objects.filter(
+        materia=materia,
+        lapso=lapso,
+        evaluacion_1__isnull=True,
+        evaluacion_2__isnull=True,
+        evaluacion_3__isnull=True,
+        evaluacion_4__isnull=True,
+        observaciones='',
+    ).delete()[0]
+
+
+def resumen_fuentes_calificacion(materia, lapso):
+    """Describe el estado de las fuentes (clásica vs plan) para una materia y lapso."""
+    config = resolver_fuente(materia, lapso)
+    inconsistencias = validar_configuracion(materia, lapso)
+
+    notas_qs = Nota.objects.filter(materia=materia, lapso=lapso)
+    registros_legacy = notas_qs.count()
+    alumnos_legacy_con_notas = notas_qs.filter(
+        Q(evaluacion_1__isnull=False)
+        | Q(evaluacion_2__isnull=False)
+        | Q(evaluacion_3__isnull=False)
+        | Q(evaluacion_4__isnull=False)
+    ).count()
+
+    plan = PlanEvaluacion.objects.filter(
+        materia=materia, lapso=lapso,
+    ).prefetch_related('bloques__items').first()
+    bloques_count = 0
+    items_count = 0
+    notas_plan_count = 0
+    if plan is not None:
+        bloques = list(plan.bloques.all())
+        bloques_count = len(bloques)
+        items_count = sum(len(b.items.all()) for b in bloques)
+        notas_plan_count = NotaItemEvaluacion.objects.filter(
+            item__bloque__plan=plan,
+        ).count()
+
+    inconsistencias_plan = [
+        inc for inc in inconsistencias
+        if inc not in ('fuente_sin_resolver', 'coexistencia_legacy_plan')
+    ]
+    tiene_legacy = registros_legacy > 0
+    tiene_plan_valido = plan is not None and items_count > 0 and not inconsistencias_plan
+    motor_activo = config.motor if config else None
+    requiere_reconciliacion = (
+        motor_activo is None and tiene_legacy and plan is not None
+    )
+
+    return {
+        'materia_id': materia.id,
+        'materia_nombre': materia.nombre,
+        'grado_seccion': materia.grado_seccion,
+        'lapso_id': lapso.id,
+        'lapso_nombre': str(lapso),
+        'motor_activo': motor_activo,
+        'origen': config.origen if config else None,
+        'requiere_reconciliacion': requiere_reconciliacion,
+        'inconsistencias': inconsistencias,
+        'legacy': {
+            'disponible': tiene_legacy,
+            'alumnos_con_notas': alumnos_legacy_con_notas,
+            'registros_totales': registros_legacy,
+            'puede_activar': tiene_legacy,
+        },
+        'plan': {
+            'disponible': plan is not None,
+            'bloques': bloques_count,
+            'items': items_count,
+            'notas_cargadas': notas_plan_count,
+            'puede_activar': tiene_plan_valido,
+            'inconsistencias': inconsistencias_plan,
+        },
+    }
+
+
+@transaction.atomic
+def reconciliar_fuente_calificacion(materia, lapso, motor, *, origen='reconciliacion_manual'):
+    """Activa explícitamente el motor canónico ('legacy' o 'plan') para materia+lapso.
+
+    Preserva los datos de la otra fuente como respaldo sombra y revierte
+    atómicamente si el motor elegido mantiene inconsistencias estructurales.
+    """
+    if motor not in ('legacy', 'plan'):
+        raise ValueError("El motor debe ser 'legacy' o 'plan'.")
+
+    if motor == 'legacy' and not Nota.objects.filter(materia=materia, lapso=lapso).exists():
+        raise ValueError('No existen notas legacy para seleccionar esa fuente.')
+    if motor == 'plan' and not PlanEvaluacion.objects.filter(
+        materia=materia, lapso=lapso, bloques__items__isnull=False,
+    ).exists():
+        raise ValueError('No existe un plan con ítems para seleccionar esa fuente.')
+
+    config, _ = ConfiguracionCalificacion.objects.update_or_create(
+        materia=materia,
+        lapso=lapso,
+        defaults={'motor': motor, 'origen': origen},
+    )
+    inconsistencias = set(validar_configuracion(materia, lapso))
+    # La coexistencia es precisamente el caso que esta reconciliación resuelve:
+    # los datos sombra se preservan, pero solo una fuente queda autorizada.
+    inconsistencias.discard('coexistencia_legacy_plan')
+    if inconsistencias:
+        raise ValueError(
+            'La fuente no puede activarse mientras existan inconsistencias: '
+            + ', '.join(sorted(inconsistencias))
+        )
+    return config
 

@@ -4,7 +4,7 @@ from .models import (
     Nota, Asistencia, Materia, Lapso, HorarioClase, IncidenteDisciplinario, MaterialEstudio, EventoCalendario,
     PlanEvaluacion, BloqueEvaluacion, ItemEvaluacion, NotaItemEvaluacion, Docente,
     PeriodoEscolar, GradoSeccion, IncidenciaMigracionAcademica,
-    DiaCalendarioEscolar, JornadaAsistencia,
+    DiaCalendarioEscolar, JornadaAsistencia, ConfiguracionCalificacion,
 )
 
 
@@ -135,3 +135,10 @@ class ItemEvaluacionAdmin(admin.ModelAdmin):
 class NotaItemEvaluacionAdmin(admin.ModelAdmin):
     list_display = ('alumno', 'item', 'valor_numerico', 'valor_letra')
     search_fields = ('alumno__nombre', 'alumno__apellido')
+
+
+@admin.register(ConfiguracionCalificacion)
+class ConfiguracionCalificacionAdmin(admin.ModelAdmin):
+    list_display = ('materia', 'lapso', 'motor', 'origen', 'actualizado_en')
+    list_filter = ('motor', 'origen', 'lapso')
+    search_fields = ('materia__nombre', 'materia__grado_seccion')

@@ -8,7 +8,7 @@ import 'react-datepicker/dist/react-datepicker.css';
 import { datepickerPopperContainer } from '../../utils/datepickerPortal';
 import { ArrowLeft, BookOpen, Calendar, FileText, Save, Loader2, Plus, AlertTriangle, Users, ClipboardList, TrendingUp, TrendingDown, CloudOff, RefreshCw, CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 
-import { getMateria, getLapsos, getNotasGrado, saveNotas } from '../api/academico.service';
+import { getMateria, getLapsos, getNotasGrado, saveNotas, getFuenteCalificacion } from '../api/academico.service';
 import { useDocenteMateriales } from '../hooks/useDocenteMateriales';
 import { useDocenteComparacionMateria } from '../hooks/useDocenteComparacionMateria';
 import { useAsistenciaClase } from '../hooks/useAsistenciaClase';
@@ -16,6 +16,7 @@ import { useBorradorAsistencia } from '../hooks/useBorradorAsistencia';
 import { enviarPendientes, usePendienteEnvio } from '../utils/colaAsistencia';
 import { extraerCalificaciones, normalizarCalificacion } from '../../utils/calificaciones';
 import { TablaNotas } from '../../components/notas/TablaNotas';
+import { ReconciliarFuenteCard } from '../../components/notas/ReconciliarFuenteCard';
 import FilaAlumno from '../../components/asistencia/FilaAlumno';
 import SkeletonFila from '../../components/asistencia/SkeletonFila';
 import PaseListaTarjetas from '../../components/asistencia/PaseListaTarjetas';
@@ -93,6 +94,7 @@ const DocenteMateriaDetalle = () => {
   const [lapsos, setLapsos] = useState([]);
   const [lapsoId, setLapsoId] = useState(lapsoInicial || '');
   const [notas, setNotas] = useState([]);
+  const [fuenteNotas, setFuenteNotas] = useState(null);
   const [loadingNotas, setLoadingNotas] = useState(false);
   const [savingNotas, setSavingNotas] = useState(false);
   const [dirtyNotas, setDirtyNotas] = useState(false);
@@ -112,14 +114,18 @@ const DocenteMateriaDetalle = () => {
   }, []);
 
   useEffect(() => {
-    if (!lapsoId) { setNotas([]); return; }
+    if (!lapsoId) { setNotas([]); setFuenteNotas(null); return; }
     const controller = new AbortController();
     setLoadingNotas(true);
     setDirtyNotas(false);
-    getNotasGrado(materiaId, lapsoId, controller.signal)
-      .then(res => {
+    Promise.all([
+      getNotasGrado(materiaId, lapsoId, controller.signal),
+      getFuenteCalificacion(materiaId, lapsoId, controller.signal).catch(() => ({ data: null })),
+    ])
+      .then(([resNotas, resFuente]) => {
         if (controller.signal.aborted) return;
-        setNotas(extraerCalificaciones(res.data).map(normalizarCalificacion));
+        setNotas(extraerCalificaciones(resNotas.data).map(normalizarCalificacion));
+        setFuenteNotas(resFuente?.data || null);
       })
       .catch(err => {
         if (err.code === 'ERR_CANCELED' || controller.signal.aborted) return;
@@ -334,7 +340,9 @@ const DocenteMateriaDetalle = () => {
             )}
           </div>
 
-          {lapsoId && comparacion && comparacion.otras_secciones_count > 0 && (
+          {lapsoId && comparacion && comparacion.otras_secciones_count > 0
+            && comparacion.porcentaje_propio != null
+            && comparacion.porcentaje_otras_secciones != null && (
             <p className="text-xs text-[var(--ash)] flex items-center gap-1.5">
               {comparacion.porcentaje_propio >= comparacion.porcentaje_otras_secciones
                 ? <TrendingUp size={13} className="text-[var(--green)] flex-shrink-0" />
@@ -348,6 +356,8 @@ const DocenteMateriaDetalle = () => {
               <BookOpen size={32} className="mx-auto mb-3 opacity-30" />
               <p className="text-sm">Selecciona un lapso para ver las notas.</p>
             </div>
+          ) : fuenteNotas?.requiere_reconciliacion ? (
+            <ReconciliarFuenteCard fuente={fuenteNotas} puedeReconciliar={false} />
           ) : (
             <>
               <TablaNotas

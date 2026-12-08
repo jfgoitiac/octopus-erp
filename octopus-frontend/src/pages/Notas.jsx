@@ -1,5 +1,6 @@
-import { useContext, useMemo } from 'react';
+import { useContext, useEffect, useMemo, useState, useCallback } from 'react';
 import { GraduationCap, Save, Plus, Pencil, Loader2, AlertTriangle } from 'lucide-react';
+import { toast } from 'react-toastify';
 import { AuthContext } from '../context/AuthContext';
 import { ROLE_GROUPS } from '../constants/roles';
 import GradoSelect from '../components/GradoSelect';
@@ -7,6 +8,12 @@ import { useNotas } from '../hooks/useNotas';
 import { useLapsos } from '../hooks/useLapsos';
 import { TablaNotas } from '../components/notas/TablaNotas';
 import { ModalLapso } from '../components/notas/ModalLapso';
+import { ReconciliarFuenteCard } from '../components/notas/ReconciliarFuenteCard';
+import {
+  getFuenteCalificacion,
+  getFuentesCalificacionPendientes,
+  reconciliarFuenteCalificacion,
+} from '../api/academico.service';
 import { Modal } from '../components/ui/Modal';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Card } from '../components/ui/Card';
@@ -25,6 +32,7 @@ const Notas = () => {
   const rol = (user?.rol || '').toLowerCase().trim();
   const puedeGestionarLapsos = useMemo(() => ROLE_GROUPS.LAPSOS_GESTION.includes(rol), [rol]);
   const puedeRegistrarNotas = useMemo(() => ROLE_GROUPS.ACADEMICO_REGISTRO.includes(rol), [rol]);
+  const puedeReconciliarFuentes = useMemo(() => ROLE_GROUPS.ACADEMICO_GESTION.includes(rol), [rol]);
   const esDocente = useMemo(() => user?.rol === 'docente', [user?.rol]);
   const contexto = useContextoAcademico();
 
@@ -32,9 +40,74 @@ const Notas = () => {
     grado, materias, materiaId, lapsoId, notas,
     loading, loadingCombos, saving, dirty, pendingFiltro,
     cambiarGrado, cambiarMateria, cambiarLapso, resetLapso,
-    handleNotaChange, guardar,
+    handleNotaChange, guardar, recargar,
     confirmarDescartarCambios, cancelarDescartarCambios,
   } = useNotas(esDocente, { periodoId: contexto.periodoId, sedeId: contexto.sedeId });
+
+  const [fuenteActual, setFuenteActual] = useState(null);
+  const [pendientesFuente, setPendientesFuente] = useState([]);
+  const [modalPendientes, setModalPendientes] = useState(false);
+  const [reconciliandoKey, setReconciliandoKey] = useState(null);
+
+  const cargarPendientesFuente = useCallback((signal) => {
+    if (!puedeReconciliarFuentes) return;
+    getFuentesCalificacionPendientes(lapsoId || undefined, signal)
+      .then(res => {
+        if (signal?.aborted) return;
+        setPendientesFuente(res.data?.pendientes || []);
+      })
+      .catch(() => {});
+  }, [puedeReconciliarFuentes, lapsoId]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    cargarPendientesFuente(controller.signal);
+    return () => controller.abort();
+  }, [cargarPendientesFuente]);
+
+  useEffect(() => {
+    if (!materiaId || !lapsoId) return undefined;
+    const controller = new AbortController();
+    getFuenteCalificacion(materiaId, lapsoId, controller.signal)
+      .then(res => {
+        if (controller.signal.aborted) return;
+        setFuenteActual(res.data || null);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setFuenteActual(null);
+      });
+    return () => controller.abort();
+  }, [materiaId, lapsoId]);
+
+  const fuenteSeleccionada = useMemo(() => {
+    if (!materiaId || !lapsoId || !fuenteActual) return null;
+    if (String(fuenteActual.materia_id) !== String(materiaId) || String(fuenteActual.lapso_id) !== String(lapsoId)) {
+      return null;
+    }
+    return fuenteActual;
+  }, [materiaId, lapsoId, fuenteActual]);
+
+  const handleReconciliarFuente = useCallback(async (item, motor) => {
+    const key = `${item.materia_id}-${item.lapso_id}-${motor}`;
+    setReconciliandoKey(key);
+    try {
+      const res = await reconciliarFuenteCalificacion(item.materia_id, item.lapso_id, motor);
+      const etiqueta = motor === 'plan' ? 'Plan de Evaluación' : 'Notas Clásicas';
+      toast.success(`Formato activado: ${etiqueta} para ${item.materia_nombre}.`);
+      if (String(item.materia_id) === String(materiaId) && String(item.lapso_id) === String(lapsoId)) {
+        setFuenteActual(res.data);
+        recargar();
+      }
+      setPendientesFuente(prev =>
+        prev.filter(p => !(p.materia_id === item.materia_id && p.lapso_id === item.lapso_id)),
+      );
+    } catch (err) {
+      const msg = err.response?.data?.error || 'No se pudo activar el formato de calificaciones.';
+      toast.error(msg);
+    } finally {
+      setReconciliandoKey(null);
+    }
+  }, [materiaId, lapsoId, recargar]);
 
   const {
     lapsos, modalLapso,
@@ -80,6 +153,32 @@ const Notas = () => {
           </button>
         )}
       />
+
+      {/* Banner de fuentes pendientes de confirmar (solo gestión académica) */}
+      {puedeReconciliarFuentes && pendientesFuente.length > 0 && (
+        <div
+          className="mb-5 rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          style={{ background: '#fef3c7', border: '1px solid #f59e0b55' }}
+        >
+          <div className="flex items-start gap-2.5 text-sm" style={{ color: '#92400e' }}>
+            <AlertTriangle size={17} className="flex-shrink-0 mt-0.5" />
+            <span>
+              <strong>{pendientesFuente.length}</strong>{' '}
+              {pendientesFuente.length === 1
+                ? 'materia necesita confirmar si usará Plan de Evaluación o Notas Clásicas.'
+                : 'materias necesitan confirmar si usarán Plan de Evaluación o Notas Clásicas.'}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setModalPendientes(true)}
+            className="flex-shrink-0 px-3.5 py-2 rounded-lg text-xs font-semibold text-white transition-colors"
+            style={{ background: '#b45309' }}
+          >
+            Revisar y activar
+          </button>
+        </div>
+      )}
 
       {/* Filtros */}
       <div className={`grid grid-cols-1 ${esDocente ? 'md:grid-cols-3' : 'md:grid-cols-2 lg:grid-cols-4'} gap-4 mb-6`}>
@@ -191,6 +290,17 @@ const Notas = () => {
             <p className="text-sm">Selecciona grado, materia y lapso para ver las notas.</p>
           </div>
         </Card>
+      ) : fuenteSeleccionada?.requiere_reconciliacion ? (
+        <ReconciliarFuenteCard
+          fuente={fuenteSeleccionada}
+          puedeReconciliar={puedeReconciliarFuentes}
+          reconciliando={
+            reconciliandoKey?.startsWith(`${fuenteSeleccionada.materia_id}-${fuenteSeleccionada.lapso_id}-`)
+              ? reconciliandoKey.split('-').pop()
+              : null
+          }
+          onReconciliar={handleReconciliarFuente}
+        />
       ) : (
         <TablaNotas
           notas={notas}
@@ -198,6 +308,43 @@ const Notas = () => {
           lapsoActivo={puedeRegistrarNotas && (!lapsoSeleccionado || lapsoSeleccionado.activo)}
           onNotaChange={handleNotaChange}
         />
+      )}
+
+      {/* Modal listado de fuentes pendientes */}
+      {modalPendientes && (
+        <Modal
+          open
+          onClose={() => setModalPendientes(false)}
+          titulo={(
+            <>
+              <AlertTriangle size={18} style={{ color: '#b45309' }} />
+              Confirmar formato de calificaciones
+            </>
+          )}
+          size="lg"
+        >
+          {pendientesFuente.length === 0 ? (
+            <p className="text-sm py-4 text-center" style={{ color: 'var(--ash)' }}>
+              No quedan materias pendientes por confirmar.
+            </p>
+          ) : (
+            <div className="space-y-4">
+              {pendientesFuente.map(item => {
+                const prefijo = `${item.materia_id}-${item.lapso_id}-`;
+                return (
+                  <ReconciliarFuenteCard
+                    key={`${item.materia_id}-${item.lapso_id}`}
+                    fuente={item}
+                    puedeReconciliar={puedeReconciliarFuentes}
+                    mostrarTituloMateria
+                    reconciliando={reconciliandoKey?.startsWith(prefijo) ? reconciliandoKey.split('-').pop() : null}
+                    onReconciliar={handleReconciliarFuente}
+                  />
+                );
+              })}
+            </div>
+          )}
+        </Modal>
       )}
 
       {/* Modal crear / editar lapso */}

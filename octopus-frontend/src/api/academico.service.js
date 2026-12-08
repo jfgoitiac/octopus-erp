@@ -92,6 +92,24 @@ export const getNotasGrado = (materiaId, lapsoId, signal) =>
 export const saveNotas = (materiaId, lapsoId, notas) =>
   apiClient.post('academico/notas/', { materia_id: materiaId, lapso_id: lapsoId, notas });
 
+export const getFuenteCalificacion = (materiaId, lapsoId, signal) =>
+  apiClient.get(
+    `academico/notas/fuente/?materia_id=${materiaId}&lapso_id=${lapsoId}`,
+    signal ? { signal } : undefined,
+  );
+
+export const getFuentesCalificacionPendientes = (lapsoId, signal) => {
+  const qs = lapsoId ? `?lapso_id=${lapsoId}` : '';
+  return apiClient.get(`academico/notas/fuente/${qs}`, signal ? { signal } : undefined);
+};
+
+export const reconciliarFuenteCalificacion = (materiaId, lapsoId, motor) =>
+  apiClient.post('academico/notas/fuente/', {
+    materia_id: materiaId,
+    lapso_id: lapsoId,
+    motor,
+  });
+
 // Asistencia
 export const getAsistencia = (gradoOContexto, fecha, signal) => {
   const filtros = typeof gradoOContexto === 'object'

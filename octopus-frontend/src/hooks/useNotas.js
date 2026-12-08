@@ -14,6 +14,7 @@ export function useNotas(esDocente = false, { periodoId = '', sedeId = '' } = {}
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [pendingFiltro, setPendingFiltro] = useState(null); // { tipo: 'grado'|'materia'|'lapso', valor }
+  const [recargarVersion, setRecargarVersion] = useState(0);
 
   const abortRef = useRef(null);
   useEffect(() => () => { abortRef.current?.abort(); }, []);
@@ -70,7 +71,11 @@ export function useNotas(esDocente = false, { periodoId = '', sedeId = '' } = {}
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
       });
-  }, [materiaId, lapsoId]);
+  }, [materiaId, lapsoId, recargarVersion]);
+
+  const recargar = useCallback(() => {
+    setRecargarVersion(v => v + 1);
+  }, []);
 
   const cambiarGrado = useCallback((nuevoGrado) => {
     if (dirty) {
@@ -180,6 +185,7 @@ export function useNotas(esDocente = false, { periodoId = '', sedeId = '' } = {}
     resetLapso,
     handleNotaChange,
     guardar,
+    recargar,
     confirmarDescartarCambios,
     cancelarDescartarCambios,
   };
