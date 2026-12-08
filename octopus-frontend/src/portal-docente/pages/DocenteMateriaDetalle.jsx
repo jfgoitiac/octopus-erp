@@ -291,8 +291,6 @@ const DocenteMateriaDetalle = () => {
               <BookOpen size={32} className="mx-auto mb-3 opacity-30" />
               <p className="text-sm">Selecciona un lapso para ver las notas.</p>
             </div>
-          ) : fuenteNotas?.requiere_reconciliacion ? (
-            <ReconciliarFuenteCard fuente={fuenteNotas} puedeReconciliar={false} />
           ) : (
             <CalificacionesWorkspace
               materiaId={materiaId}
