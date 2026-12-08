@@ -24,6 +24,26 @@ test('notas completas de lapso abierto siguen visibles como provisionales y sin 
     if (ruta === 'academico/materias/1/') return MATERIA;
     if (ruta.startsWith('academico/lapsos')) return [LAPSO];
     if (ruta.startsWith('academico/notas')) return { resultados: NOTAS };
+    if (ruta.startsWith('academico/calificaciones/')) {
+      return {
+        motor_activo: 'legacy',
+        version: 1,
+        contexto: {
+          materia: MATERIA,
+          lapso: LAPSO,
+          motor_activo: 'legacy',
+          puede_consultar: true,
+          puede_editar: true,
+          requiere_motivo_asistencia: false,
+          origen_sugerido: 'portal_docente',
+          estructura: { tipo: 'legacy', evaluaciones_esperadas: 4 },
+          version: 1,
+          inconsistencias: [],
+        },
+        alumnos: NOTAS,
+      };
+    }
+    if (ruta.startsWith('academico/docente/comparacion-materia')) return {};
     if (ruta.startsWith('academico/rendimiento/comparacion')) return {};
     return undefined;
   });

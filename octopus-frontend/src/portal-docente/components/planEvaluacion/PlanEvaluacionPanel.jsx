@@ -39,7 +39,7 @@ const nuevoBloque = (fechaInicio, fechaFin) => ({
 });
 
 export default function PlanEvaluacionPanel({
-  materiaId, lapsoId, tipoEvaluacion, lapsoActivo, fechaInicio, fechaFin,
+  materiaId, lapsoId, tipoEvaluacion, lapsoActivo, fechaInicio, fechaFin, onIrANotas = null,
 }) {
   const esLiteral = tipoEvaluacion === 'literal';
   const {
@@ -272,24 +272,41 @@ export default function PlanEvaluacionPanel({
             </div>
           </div>
 
-          <TablaNotasPlan
-            bloques={bloquesPlan}
-            notasLocal={notasLocal}
-            loading={loadingNotas}
-            esLiteral={esLiteral}
-            lapsoActivo={lapsoActivo}
-            celdasConError={celdasConError}
-            onValorChange={handleValorChange}
-          />
+          {onIrANotas ? (
+            <div className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <p className="text-xs text-[var(--ash)]">
+                La captura y edición de calificaciones de este plan se realiza desde la pestaña <strong>Notas</strong> usando el flujo canónico compartido.
+              </p>
+              <button
+                type="button"
+                onClick={onIrANotas}
+                className="shrink-0 flex items-center justify-center gap-2 bg-[var(--docente-primary)] text-white font-medium px-4 py-2.5 rounded-xl text-sm hover:bg-[var(--docente-primary-dark)] transition-colors min-h-[44px]"
+              >
+                Ir a cargar notas
+              </button>
+            </div>
+          ) : (
+            <>
+              <TablaNotasPlan
+                bloques={bloquesPlan}
+                notasLocal={notasLocal}
+                loading={loadingNotas}
+                esLiteral={esLiteral}
+                lapsoActivo={lapsoActivo}
+                celdasConError={celdasConError}
+                onValorChange={handleValorChange}
+              />
 
-          <button
-            onClick={handleGuardarNotas}
-            disabled={savingNotas || !dirtyNotas || !notasLocal.length || !lapsoActivo}
-            className="w-full flex items-center justify-center gap-2 bg-[var(--docente-primary)] text-white font-medium py-3 rounded-xl text-sm hover:bg-[var(--docente-primary-dark)] transition-colors disabled:opacity-50 min-h-[44px]"
-          >
-            {savingNotas ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
-            {savingNotas ? 'Guardando...' : 'Guardar notas'}
-          </button>
+              <button
+                onClick={handleGuardarNotas}
+                disabled={savingNotas || !dirtyNotas || !notasLocal.length || !lapsoActivo}
+                className="w-full flex items-center justify-center gap-2 bg-[var(--docente-primary)] text-white font-medium py-3 rounded-xl text-sm hover:bg-[var(--docente-primary-dark)] transition-colors disabled:opacity-50 min-h-[44px]"
+              >
+                {savingNotas ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
+                {savingNotas ? 'Guardando...' : 'Guardar notas'}
+              </button>
+            </>
+          )}
         </>
       )}
 

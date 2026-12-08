@@ -681,3 +681,19 @@ el usuario; el resto sigue solo anotado.
 5. **`useBoletin.js`**: cambiar `periodoId` o `sedeId` no resetea `alumnoSeleccionado` y `buscarAlumnos` no filtra por `periodo_id`/`sede`.
 6. **Duplicación de navegación en `portal-docente/`**: `NAV_ITEMS` (`DocenteLayout.jsx`) e `ITEMS` (`DesktopRail.jsx`) mantienen listas separadas.
 7. **`useRendimientoPortal.js`**: re-invoca `getDashboard()` en vez de consumir `dashboardData` del `Outlet` context de `PortalLayout`.
+
+
+---
+
+## Acople de calificaciones administrativas y portal docente — 2026-12-08
+
+### Implementado
+- Se extrajo el workspace compartido en `src/features/calificaciones/` (`CalificacionesWorkspace`, `useCalificacionesWorkspace`, `calificaciones.service.js`, `calificaciones.adapters.js`, `GrillaCalificacionesLegacy`, `GrillaCalificacionesPlan`, `ContextoCalificacion`, `MotivoAsistenciaModal`).
+- Tanto `/notas` (panel administrativo) como `/portal-docente/materias/:materiaId` (tab Notas) consumen ahora el contrato canónico neutral `/api/academico/calificaciones/` y renderizan automáticamente el motor activo (`legacy` o `plan`).
+- Toda intervención administrativa conserva al docente como responsable académico, registra al usuario autenticado como actor real (`IntervencionCalificacion` + `_history_user` explícito en `HistoricalRecords`) y exige un motivo breve sin impersonación.
+- `PlanEvaluacionPanel` en el portal docente quedó centrado en la estructura del plan y enlaza a la pestaña Notas para la captura unificada cuando recibe `onIrANotas`.
+
+### Deuda remanente / compatibilidad transitoria
+- [DEUDA TRANSITORIA] `src/hooks/useNotas.js`, `getNotasGrado`/`saveNotas` en `src/api/academico.service.js` y `src/portal-docente/api/academico.service.js`, así como los endpoints backend `POST /api/academico/notas/` y `POST /api/academico/docente/plan-evaluacion/notas/` se mantienen como adaptadores compatibles durante al menos una versión estable. Retirarlos una vez verificados todos los clientes.
+- [DEUDA MEDIA] El motor legacy (`Nota` con `evaluacion_1..4`) se conserva temporalmente para materias que no han migrado a `PlanEvaluacion`. No ampliar este motor; planificar la migración guiada en una entrega posterior.
+- [DEUDA BAJA] En esta primera entrega secretaría no puede modificar la estructura del plan de evaluación (`POST/PATCH /api/academico/docente/plan-evaluacion/`). Revisar con dirección académica si en una fase futura se habilita con aprobación explícita.
