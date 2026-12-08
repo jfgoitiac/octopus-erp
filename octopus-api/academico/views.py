@@ -4488,6 +4488,51 @@ class FuenteCalificacionView(APIView):
     """
     permission_classes = [IsAcademicoRead]
 
+    def _obtener_pares_pendientes(self, user, lapso_id=None):
+        materias_qs = materia_queryset_para(user, Materia.objects)
+        materia_ids = set(materias_qs.values_list('id', flat=True))
+        if not materia_ids:
+            return []
+
+        filtros_lapso = {'lapso_id': lapso_id} if lapso_id else {}
+        configs_sin_motor = set(
+            ConfiguracionCalificacion.objects.filter(
+                materia_id__in=materia_ids, motor__isnull=True, **filtros_lapso,
+            ).values_list('materia_id', 'lapso_id')
+        )
+        pares_legacy = set(
+            Nota.objects.filter(
+                materia_id__in=materia_ids, **filtros_lapso,
+            ).values_list('materia_id', 'lapso_id').distinct()
+        )
+        pares_plan = set(
+            PlanEvaluacion.objects.filter(
+                materia_id__in=materia_ids, **filtros_lapso,
+            ).values_list('materia_id', 'lapso_id').distinct()
+        )
+        configs_resueltas = set(
+            ConfiguracionCalificacion.objects.filter(
+                materia_id__in=materia_ids, motor__isnull=False, **filtros_lapso,
+            ).values_list('materia_id', 'lapso_id')
+        )
+        pares_pendientes = sorted((configs_sin_motor | (pares_legacy & pares_plan)) - configs_resueltas)
+        if not pares_pendientes:
+            return []
+
+        materias_map = {
+            m.id: m for m in materias_qs.filter(pk__in={m_id for m_id, _ in pares_pendientes})
+        }
+        lapsos_map = {
+            l.id: l for l in Lapso.objects.filter(pk__in={l_id for _, l_id in pares_pendientes})
+        }
+        resultado = []
+        for m_id, l_id in pares_pendientes:
+            materia = materias_map.get(m_id)
+            lapso = lapsos_map.get(l_id)
+            if materia is not None and lapso is not None:
+                resultado.append((materia, lapso))
+        return resultado
+
     def get(self, request):
         materia_id = request.query_params.get('materia_id')
         lapso_id = request.query_params.get('lapso_id')
@@ -4520,48 +4565,8 @@ class FuenteCalificacionView(APIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        materias_qs = materia_queryset_para(request.user, Materia.objects)
-        materia_ids = set(materias_qs.values_list('id', flat=True))
-        if not materia_ids:
-            return Response({'pendientes': []})
-
-        filtros_lapso = {'lapso_id': lapso_id} if lapso_id else {}
-        configs_sin_motor = set(
-            ConfiguracionCalificacion.objects.filter(
-                materia_id__in=materia_ids, motor__isnull=True, **filtros_lapso,
-            ).values_list('materia_id', 'lapso_id')
-        )
-        pares_legacy = set(
-            Nota.objects.filter(
-                materia_id__in=materia_ids, **filtros_lapso,
-            ).values_list('materia_id', 'lapso_id').distinct()
-        )
-        pares_plan = set(
-            PlanEvaluacion.objects.filter(
-                materia_id__in=materia_ids, **filtros_lapso,
-            ).values_list('materia_id', 'lapso_id').distinct()
-        )
-        configs_resueltas = set(
-            ConfiguracionCalificacion.objects.filter(
-                materia_id__in=materia_ids, motor__isnull=False, **filtros_lapso,
-            ).values_list('materia_id', 'lapso_id')
-        )
-        pares_pendientes = sorted((configs_sin_motor | (pares_legacy & pares_plan)) - configs_resueltas)
-        if not pares_pendientes:
-            return Response({'pendientes': []})
-
-        materias_map = {
-            m.id: m for m in materias_qs.filter(pk__in={m_id for m_id, _ in pares_pendientes})
-        }
-        lapsos_map = {
-            l.id: l for l in Lapso.objects.filter(pk__in={l_id for _, l_id in pares_pendientes})
-        }
         pendientes = []
-        for m_id, l_id in pares_pendientes:
-            materia = materias_map.get(m_id)
-            lapso = lapsos_map.get(l_id)
-            if materia is None or lapso is None:
-                continue
+        for materia, lapso in self._obtener_pares_pendientes(request.user, lapso_id=lapso_id):
             item = resumen_fuentes_calificacion(materia, lapso)
             item['puede_reconciliar'] = True
             pendientes.append(item)
@@ -4575,11 +4580,55 @@ class FuenteCalificacionView(APIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
+        motor = request.data.get('motor')
+        if motor not in ('legacy', 'plan'):
+            return Response(
+                {'error': "Debe indicar motor ('legacy' o 'plan')."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # Activación masiva en 1 clic para todas las materias pendientes
+        if request.data.get('activar_todos'):
+            lapso_id = request.data.get('lapso_id') or None
+            activadas = 0
+            omitidas = []
+            con_ajustes = []
+            for materia, lapso in self._obtener_pares_pendientes(request.user, lapso_id=lapso_id):
+                try:
+                    reconciliar_fuente_calificacion(
+                        materia,
+                        lapso,
+                        motor,
+                        origen='reconciliacion_masiva',
+                        auto_reparar=True,
+                        permitir_ajustes=True,
+                    )
+                    activadas += 1
+                    resumen = resumen_fuentes_calificacion(materia, lapso)
+                    if motor == 'plan' and resumen['plan']['inconsistencias']:
+                        con_ajustes.append(f'{materia.nombre} ({materia.grado_seccion})')
+                except ValueError as exc:
+                    omitidas.append({
+                        'materia_id': materia.id,
+                        'materia_nombre': materia.nombre,
+                        'lapso_id': lapso.id,
+                        'motivo': str(exc),
+                    })
+            restantes = [
+                resumen_fuentes_calificacion(m, l) | {'puede_reconciliar': True}
+                for m, l in self._obtener_pares_pendientes(request.user, lapso_id=lapso_id)
+            ]
+            return Response({
+                'activadas': activadas,
+                'omitidas': omitidas,
+                'con_ajustes': con_ajustes,
+                'pendientes': restantes,
+            }, status=status.HTTP_200_OK)
+
         materia_id = request.data.get('materia_id')
         lapso_id = request.data.get('lapso_id')
-        motor = request.data.get('motor')
 
-        if not materia_id or not lapso_id or motor not in ('legacy', 'plan'):
+        if not materia_id or not lapso_id:
             return Response(
                 {'error': "Debe indicar materia_id, lapso_id y motor ('legacy' o 'plan')."},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -4596,7 +4645,12 @@ class FuenteCalificacionView(APIView):
 
         try:
             reconciliar_fuente_calificacion(
-                materia, lapso, motor, origen='reconciliacion_web',
+                materia,
+                lapso,
+                motor,
+                origen='reconciliacion_web',
+                auto_reparar=True,
+                permitir_ajustes=True,
             )
         except ValueError as exc:
             return Response({'error': str(exc)}, status=status.HTTP_409_CONFLICT)

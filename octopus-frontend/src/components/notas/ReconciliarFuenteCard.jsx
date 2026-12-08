@@ -1,5 +1,23 @@
 import { AlertTriangle, CheckCircle2, ClipboardList, Loader2, Table2 } from 'lucide-react';
 
+function describirInconsistenciasPlan(inconsistencias = []) {
+  if (!inconsistencias.length) return [];
+  const mensajes = [];
+  if (inconsistencias.some(c => c.endsWith('_maximos_requeridos'))) {
+    mensajes.push('Se completará automáticamente la nota máxima en 20 pts en bloques de promedio.');
+  }
+  if (inconsistencias.includes('presupuesto_supera_20')) {
+    mensajes.push('La suma de bloques supera 20 pts; podrás activarlo y luego ajustar los puntos en el plan.');
+  }
+  if (inconsistencias.some(c => c.endsWith('_maximos_no_coinciden'))) {
+    mensajes.push('La suma de los ítems no coincide con el peso del bloque; podrás ajustarlo en el plan.');
+  }
+  if (inconsistencias.includes('plan_vacio')) {
+    mensajes.push('El plan aún no tiene evaluaciones creadas.');
+  }
+  return mensajes;
+}
+
 export function ReconciliarFuenteCard({
   fuente,
   puedeReconciliar = false,
@@ -12,6 +30,7 @@ export function ReconciliarFuenteCard({
   const plan = fuente.plan || {};
   const legacy = fuente.legacy || {};
   const ocupado = Boolean(reconciliando);
+  const avisosPlan = describirInconsistenciasPlan(plan.inconsistencias);
 
   return (
     <div
@@ -64,10 +83,12 @@ export function ReconciliarFuenteCard({
             <p className="text-xs" style={{ color: 'var(--ash)' }}>
               {plan.bloques ?? 0} bloque(s) · {plan.items ?? 0} evaluación(es) · {plan.notas_cargadas ?? 0} nota(s) cargada(s)
             </p>
-            {plan.inconsistencias?.length > 0 && (
-              <p className="text-[11px]" style={{ color: 'var(--red, #dc2626)' }}>
-                El plan tiene ajustes pendientes antes de activarse ({plan.inconsistencias.join(', ')}).
-              </p>
+            {avisosPlan.length > 0 && (
+              <ul className="space-y-0.5 text-[11px]" style={{ color: '#92400e' }}>
+                {avisosPlan.map((msg) => (
+                  <li key={msg}>• {msg}</li>
+                ))}
+              </ul>
             )}
           </div>
 

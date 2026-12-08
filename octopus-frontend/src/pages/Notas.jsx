@@ -8,6 +8,7 @@ import {
   getMisMaterias,
   getFuentesCalificacionPendientes,
   reconciliarFuenteCalificacion,
+  reconciliarTodasFuentesCalificacion,
 } from '../api/academico.service';
 import GradoSelect from '../components/GradoSelect';
 import { useLapsos } from '../hooks/useLapsos';
@@ -143,6 +144,7 @@ const Notas = () => {
   const [pendientesFuente, setPendientesFuente] = useState([]);
   const [modalPendientes, setModalPendientes] = useState(false);
   const [reconciliandoKey, setReconciliandoKey] = useState(null);
+  const [activandoTodos, setActivandoTodos] = useState(false);
 
   const cargarPendientesFuente = useCallback((signal) => {
     if (!puedeReconciliarFuentes) return;
@@ -165,6 +167,32 @@ const Notas = () => {
       prev.filter(p => !(String(p.materia_id) === String(mId) && String(p.lapso_id) === String(lId))),
     );
   }, []);
+
+  const handleActivarPlanParaTodas = useCallback(async () => {
+    setActivandoTodos(true);
+    try {
+      const res = await reconciliarTodasFuentesCalificacion('plan', lapsoId || undefined);
+      const { activadas = 0, pendientes: restantes = [], con_ajustes: conAjustes = [] } = res.data || {};
+      setPendientesFuente(restantes);
+      if (activadas > 0) {
+        toast.success(`Plan de Evaluación activado en ${activadas} materia(s).`);
+        workspaceRef.current?.recargar?.();
+      } else {
+        toast.info('No hubo materias nuevas que activar con Plan de Evaluación.');
+      }
+      if (conAjustes.length > 0) {
+        toast.warning(`Activadas con ajuste de puntaje pendiente: ${conAjustes.slice(0, 3).join(', ')}${conAjustes.length > 3 ? '...' : ''}`);
+      }
+      if (restantes.length === 0) {
+        setModalPendientes(false);
+      }
+    } catch (err) {
+      const msg = err.response?.data?.error || 'No se pudo activar el Plan de Evaluación en lote.';
+      toast.error(msg);
+    } finally {
+      setActivandoTodos(false);
+    }
+  }, [lapsoId]);
 
   const handleReconciliarFuente = useCallback(async (item, motor) => {
     const key = `${item.materia_id}-${item.lapso_id}-${motor}`;
@@ -233,14 +261,25 @@ const Notas = () => {
                 : 'materias necesitan confirmar si usarán Plan de Evaluación o Notas Clásicas.'}
             </span>
           </div>
-          <button
-            type="button"
-            onClick={() => setModalPendientes(true)}
-            className="flex-shrink-0 px-3.5 py-2 rounded-lg text-xs font-semibold text-white transition-colors"
-            style={{ background: '#b45309' }}
-          >
-            Revisar y activar
-          </button>
+          <div className="flex flex-wrap items-center gap-2 flex-shrink-0">
+            <button
+              type="button"
+              onClick={handleActivarPlanParaTodas}
+              disabled={activandoTodos}
+              className="px-3.5 py-2 rounded-lg text-xs font-semibold text-white transition-colors disabled:opacity-50"
+              style={{ background: 'var(--pb)' }}
+            >
+              {activandoTodos ? 'Activando...' : `Activar Plan de Evaluación en todas (${pendientesFuente.length})`}
+            </button>
+            <button
+              type="button"
+              onClick={() => setModalPendientes(true)}
+              className="px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors"
+              style={{ background: '#fff', color: '#92400e', border: '0.5px solid #d97706' }}
+            >
+              Revisar una por una
+            </button>
+          </div>
         </div>
       )}
 
@@ -384,6 +423,23 @@ const Notas = () => {
             </p>
           ) : (
             <div className="space-y-4">
+              <div
+                className="rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                style={{ background: 'var(--porcelain)', border: '0.5px solid var(--border-md)' }}
+              >
+                <p className="text-xs" style={{ color: 'var(--ash)' }}>
+                  ¿Todas estas materias usan <strong>Plan de Evaluación</strong>? Actívalas todas de una vez (las notas clásicas quedan como respaldo).
+                </p>
+                <button
+                  type="button"
+                  onClick={handleActivarPlanParaTodas}
+                  disabled={activandoTodos}
+                  className="flex-shrink-0 px-4 py-2 rounded-lg text-xs font-semibold text-white transition-colors disabled:opacity-50"
+                  style={{ background: 'var(--pb)' }}
+                >
+                  {activandoTodos ? 'Activando...' : `Activar Plan en todas (${pendientesFuente.length})`}
+                </button>
+              </div>
               {pendientesFuente.map(item => {
                 const prefijo = `${item.materia_id}-${item.lapso_id}-`;
                 return (

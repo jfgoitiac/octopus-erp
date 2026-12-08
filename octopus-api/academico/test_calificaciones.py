@@ -459,3 +459,41 @@ class FuenteCalificacionAPITests(CalificacionesBase):
         self.assertIsNone(config.motor)
         self.assertTrue(Nota.objects.filter(materia=materia, lapso=self.lapso).exists())
 
+    def test_activacion_masiva_repara_maximos_promedio_y_activa_planes_con_sobrepresupuesto(self):
+        # Materia 1: bloque promedio sin valor_maximo (caso típico migrado)
+        m_bio = self.materia('Biología')
+        self.configurar(m_bio, None)
+        Nota.objects.create(alumno=self.alumno, materia=m_bio, lapso=self.lapso, evaluacion_1=15)
+        plan_bio = PlanEvaluacion.objects.create(materia=m_bio, lapso=self.lapso)
+        bloque_bio = BloqueEvaluacion.objects.create(
+            plan=plan_bio, nombre='Exámenes', modo='promedio', total_puntos=20,
+        )
+        item_bio = ItemEvaluacion.objects.create(bloque=bloque_bio, nombre='Parcial 1')
+
+        # Materia 2: bloque promedio sin valor_maximo + presupuesto > 20
+        m_qui = self.materia('Química')
+        self.configurar(m_qui, None)
+        Nota.objects.create(alumno=self.alumno, materia=m_qui, lapso=self.lapso, evaluacion_1=14)
+        plan_qui = PlanEvaluacion.objects.create(materia=m_qui, lapso=self.lapso)
+        b1 = BloqueEvaluacion.objects.create(plan=plan_qui, nombre='B1', modo='promedio', total_puntos=15)
+        b2 = BloqueEvaluacion.objects.create(plan=plan_qui, nombre='B2', modo='promedio', total_puntos=10)
+        ItemEvaluacion.objects.create(bloque=b1, nombre='Ev1')
+        ItemEvaluacion.objects.create(bloque=b2, nombre='Ev2')
+
+        res = self.client_director.post(
+            '/api/academico/notas/fuente/',
+            {'activar_todos': True, 'motor': 'plan', 'lapso_id': self.lapso.id},
+            format='json',
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.data['activadas'], 2)
+        self.assertEqual(res.data['pendientes'], [])
+        item_bio.refresh_from_db()
+        self.assertEqual(item_bio.valor_maximo, Decimal('20.00'))
+        self.assertEqual(
+            ConfiguracionCalificacion.objects.get(materia=m_bio, lapso=self.lapso).motor, 'plan',
+        )
+        self.assertEqual(
+            ConfiguracionCalificacion.objects.get(materia=m_qui, lapso=self.lapso).motor, 'plan',
+        )
+

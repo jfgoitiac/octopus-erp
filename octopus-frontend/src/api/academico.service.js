@@ -110,6 +110,13 @@ export const reconciliarFuenteCalificacion = (materiaId, lapsoId, motor) =>
     motor,
   });
 
+export const reconciliarTodasFuentesCalificacion = (motor, lapsoId) =>
+  apiClient.post('academico/notas/fuente/', {
+    activar_todos: true,
+    motor,
+    ...(lapsoId ? { lapso_id: lapsoId } : {}),
+  });
+
 // Asistencia
 export const getAsistencia = (gradoOContexto, fecha, signal) => {
   const filtros = typeof gradoOContexto === 'object'

@@ -414,7 +414,7 @@ def resumen_fuentes_calificacion(materia, lapso):
         if inc not in ('fuente_sin_resolver', 'coexistencia_legacy_plan')
     ]
     tiene_legacy = registros_legacy > 0
-    tiene_plan_valido = plan is not None and items_count > 0 and not inconsistencias_plan
+    tiene_plan_con_items = plan is not None and items_count > 0
     motor_activo = config.motor if config else None
     requiere_reconciliacion = (
         motor_activo is None and tiene_legacy and plan is not None
@@ -441,18 +441,40 @@ def resumen_fuentes_calificacion(materia, lapso):
             'bloques': bloques_count,
             'items': items_count,
             'notas_cargadas': notas_plan_count,
-            'puede_activar': tiene_plan_valido,
+            'puede_activar': tiene_plan_con_items,
             'inconsistencias': inconsistencias_plan,
         },
     }
 
 
+def reparar_plan_para_activacion(materia, lapso):
+    """Completa valor_maximo=20 en ítems de bloques promedio que quedaron en NULL."""
+    if materia.tipo_evaluacion != 'numerica':
+        return 0
+    from .models import ItemEvaluacion
+    return ItemEvaluacion.objects.filter(
+        bloque__plan__materia=materia,
+        bloque__plan__lapso=lapso,
+        bloque__modo='promedio',
+    ).filter(
+        Q(valor_maximo__isnull=True) | Q(valor_maximo__lte=0)
+    ).update(valor_maximo=ESCALA_MAXIMA)
+
+
 @transaction.atomic
-def reconciliar_fuente_calificacion(materia, lapso, motor, *, origen='reconciliacion_manual'):
+def reconciliar_fuente_calificacion(
+    materia,
+    lapso,
+    motor,
+    *,
+    origen='reconciliacion_manual',
+    auto_reparar=False,
+    permitir_ajustes=False,
+):
     """Activa explícitamente el motor canónico ('legacy' o 'plan') para materia+lapso.
 
     Preserva los datos de la otra fuente como respaldo sombra y revierte
-    atómicamente si el motor elegido mantiene inconsistencias estructurales.
+    atómicamente si el motor elegido mantiene inconsistencias bloqueantes.
     """
     if motor not in ('legacy', 'plan'):
         raise ValueError("El motor debe ser 'legacy' o 'plan'.")
@@ -464,6 +486,9 @@ def reconciliar_fuente_calificacion(materia, lapso, motor, *, origen='reconcilia
     ).exists():
         raise ValueError('No existe un plan con ítems para seleccionar esa fuente.')
 
+    if motor == 'plan' and auto_reparar:
+        reparar_plan_para_activacion(materia, lapso)
+
     config, _ = ConfiguracionCalificacion.objects.update_or_create(
         materia=materia,
         lapso=lapso,
@@ -473,6 +498,13 @@ def reconciliar_fuente_calificacion(materia, lapso, motor, *, origen='reconcilia
     # La coexistencia es precisamente el caso que esta reconciliación resuelve:
     # los datos sombra se preservan, pero solo una fuente queda autorizada.
     inconsistencias.discard('coexistencia_legacy_plan')
+    if permitir_ajustes and motor == 'plan':
+        # Permitir activar el plan aunque el docente deba ajustar pesos después
+        # (evita dejar bloqueada toda la materia sin poder entrar a corregir).
+        inconsistencias = {
+            inc for inc in inconsistencias
+            if inc != 'presupuesto_supera_20' and not inc.endswith('_maximos_no_coinciden')
+        }
     if inconsistencias:
         raise ValueError(
             'La fuente no puede activarse mientras existan inconsistencias: '
