@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   CloudOff,
   Eye,
+  Edit3,
   Filter,
   Lock,
   Monitor,
@@ -82,6 +83,11 @@ export default function MatrizConsejo({ councilId, esGestor = true, refreshKey =
   const [soloReprobados, setSoloReprobados] = useState(false);
   const [semaforoActivo, setSemaforoActivo] = useState(true);
   const [modoProyeccion, setModoProyeccion] = useState(false);
+  const [vistaPorMateria, setVistaPorMateria] = useState(true);
+  const [materiaActivaId, setMateriaActivaId] = useState('');
+  const [ajusteEditando, setAjusteEditando] = useState(null);
+  const [formAjuste, setFormAjuste] = useState({ acumulada: '', ajuste: '0', observacion: '' });
+  const [guardandoAjuste, setGuardandoAjuste] = useState(false);
 
   // Borradores rápidos locales + pila de deshacer (Undo)
   const [borradores, setBorradores] = useState({}); // key: `${studentId}:${materiaId}` -> valor string
@@ -385,6 +391,67 @@ export default function MatrizConsejo({ councilId, esGestor = true, refreshKey =
 
   const cfg = matriz?.council?.configuracion_efectiva || {};
   const materias = matriz?.materias || [];
+  const materiaActiva = materias.find((materia) => String(materia.id) === String(materiaActivaId)) || materias[0];
+
+  useEffect(() => {
+    if (materias.length && !materias.some((materia) => String(materia.id) === String(materiaActivaId))) {
+      setMateriaActivaId(String(materias[0].id));
+    }
+  }, [materias, materiaActivaId]);
+
+  const redondearNota = (valor) => {
+    const numero = Number(valor);
+    return Number.isFinite(numero) ? Math.floor(numero + 0.5) : null;
+  };
+
+  const abrirAjuste = (estudiante, materia) => {
+    const celda = estudiante.celdas?.[String(materia.id)];
+    if (!celda || celda.nota_original == null) {
+      toast.info('Este estudiante todavía no tiene una nota acumulada calculable.');
+      return;
+    }
+    const acumulada = redondearNota(celda.nota_ajustada ?? celda.nota_original);
+    setAjusteEditando({ estudiante, materia, celda });
+    setFormAjuste({ acumulada: String(acumulada), ajuste: '0', observacion: '' });
+  };
+
+  const guardarAjusteIndividual = async (event) => {
+    event.preventDefault();
+    if (!ajusteEditando) return;
+    const acumulada = Number(formAjuste.acumulada);
+    const ajuste = Number(formAjuste.ajuste);
+    const definitiva = acumulada + ajuste;
+    const escalaMin = Number(cfg.escala_minima ?? 0);
+    const escalaMax = Number(cfg.escala_maxima ?? 20);
+    if (!Number.isInteger(acumulada) || !Number.isInteger(ajuste)) {
+      toast.error('La nota acumulada y el ajuste deben ser números enteros.');
+      return;
+    }
+    if (definitiva < escalaMin || definitiva > escalaMax) {
+      toast.error(`La definitiva debe estar entre ${escalaMin} y ${escalaMax}.`);
+      return;
+    }
+    if (!formAjuste.observacion.trim()) {
+      toast.error('La observación o justificación es obligatoria.');
+      return;
+    }
+    setGuardandoAjuste(true);
+    try {
+      await crearPropuestaAjuste(councilId, {
+        snapshot_id: ajusteEditando.celda.snapshot_id,
+        nota_propuesta: definitiva,
+        fundamento_academico: formAjuste.observacion.trim(),
+        expected_version: ajusteEditando.estudiante.version,
+      });
+      toast.success('Ajuste enviado para aprobación.');
+      setAjusteEditando(null);
+      await cargarMatriz();
+    } catch (err) {
+      toast.error(err?.response?.data?.error || 'No se pudo guardar el ajuste.');
+    } finally {
+      setGuardandoAjuste(false);
+    }
+  };
 
   const handleEditarBorrador = (studentId, materiaId, valor) => {
     const key = `${studentId}:${materiaId}`;
@@ -574,6 +641,14 @@ export default function MatrizConsejo({ councilId, esGestor = true, refreshKey =
         <div className="flex flex-col gap-3">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setVistaPorMateria((valor) => !valor)}
+                className="px-3 py-2 rounded-lg text-xs font-medium min-h-[40px] bg-white"
+                style={{ border: '0.5px solid var(--border-md)', color: 'var(--jet)' }}
+              >
+                {vistaPorMateria ? 'Ver matriz general' : 'Ver tablas por materia'}
+              </button>
               <span className="text-sm font-semibold" style={{ color: 'var(--jet)' }}>
                 Matriz de Calificaciones
               </span>
@@ -710,7 +785,55 @@ export default function MatrizConsejo({ councilId, esGestor = true, refreshKey =
         </div>
       </Card>
 
+      {vistaPorMateria && materiaActiva && (
+        <Card>
+          <div className="space-y-4">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+              <div>
+                <h3 className="text-base font-semibold" style={{ color: 'var(--jet)' }}>Calificaciones por materia</h3>
+                <p className="text-xs" style={{ color: 'var(--ash)' }}>La acumulada se redondea a entero antes de cualquier ajuste.</p>
+              </div>
+              <select
+                aria-label="Seleccionar materia"
+                value={String(materiaActiva.id)}
+                onChange={(event) => setMateriaActivaId(event.target.value)}
+                className="w-full rounded-lg bg-white px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-[var(--pb)]/40 sm:w-auto sm:min-w-[240px]"
+                style={{ border: '0.5px solid var(--border-md)', color: 'var(--jet)' }}
+              >
+                {materias.map((materia) => <option key={materia.id} value={materia.id}>{materia.nombre}</option>)}
+              </select>
+            </div>
+
+            <div className="hidden overflow-x-auto md:block">
+              <table className="w-full min-w-[720px] border-collapse text-sm">
+                <thead><tr style={{ borderBottom: '0.5px solid var(--border-md)', color: 'var(--ash)' }}><th className="p-3 text-left">Nombre y apellido</th><th className="p-3 text-center">Nota acumulada</th><th className="p-3 text-center">Ajuste</th><th className="p-3 text-center">Definitiva</th><th className="p-3 text-right">Acción</th></tr></thead>
+                <tbody>
+                  {estudiantesFiltrados.map((estudiante) => {
+                    const celda = estudiante.celdas?.[String(materiaActiva.id)];
+                    const acumulada = redondearNota(celda?.nota_original);
+                    const definitiva = redondearNota(celda?.nota_ajustada);
+                    const ajuste = acumulada == null || definitiva == null ? null : definitiva - acumulada;
+                    return <tr key={estudiante.id} style={{ borderBottom: '0.5px solid var(--border)' }}><td className="p-3 font-medium">{estudiante.alumno_nombre}</td><td className="p-3 text-center tabular-nums">{acumulada ?? '—'}</td><td className="p-3 text-center tabular-nums">{ajuste == null ? '—' : `${ajuste > 0 ? '+' : ''}${ajuste}`}</td><td className="p-3 text-center font-semibold tabular-nums">{definitiva ?? '—'}</td><td className="p-3 text-right"><button type="button" disabled={!celda || modoProyeccion || !materiaActiva.puede_editar} onClick={() => abrirAjuste(estudiante, materiaActiva)} className="inline-flex min-h-[44px] items-center gap-1 rounded-lg border px-3 font-medium disabled:opacity-40" style={{ borderColor: 'var(--pb)', color: 'var(--pb)' }}><Edit3 size={15} />Ajustar</button></td></tr>;
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="space-y-3 md:hidden">
+              {estudiantesFiltrados.map((estudiante) => {
+                const celda = estudiante.celdas?.[String(materiaActiva.id)];
+                const acumulada = redondearNota(celda?.nota_original);
+                const definitiva = redondearNota(celda?.nota_ajustada);
+                const ajuste = acumulada == null || definitiva == null ? null : definitiva - acumulada;
+                return <article key={estudiante.id} className="rounded-xl border border-slate-200 p-3"><h4 className="font-semibold">{estudiante.alumno_nombre}</h4><dl className="mt-3 grid grid-cols-3 gap-2 text-center"><div><dt className="text-xs text-slate-500">Acumulada</dt><dd className="text-lg font-semibold">{acumulada ?? '—'}</dd></div><div><dt className="text-xs text-slate-500">Ajuste</dt><dd className="text-lg font-semibold">{ajuste == null ? '—' : `${ajuste > 0 ? '+' : ''}${ajuste}`}</dd></div><div><dt className="text-xs text-slate-500">Definitiva</dt><dd className="text-lg font-bold">{definitiva ?? '—'}</dd></div></dl><button type="button" disabled={!celda || modoProyeccion || !materiaActiva.puede_editar} onClick={() => abrirAjuste(estudiante, materiaActiva)} className="mt-3 min-h-[44px] w-full rounded-lg px-4 font-medium text-white disabled:opacity-40" style={{ background: 'var(--pb)' }}>Ajustar calificación</button></article>;
+              })}
+            </div>
+          </div>
+        </Card>
+      )}
+
       {/* Tabla de matriz con encabezados y primera columna fijos; scroll contenido */}
+      {!vistaPorMateria && (
       <div
         className="relative w-full overflow-auto rounded-xl bg-white max-h-[65dvh]"
         style={{ border: '0.5px solid var(--border-md)', contain: 'layout' }}
@@ -905,6 +1028,7 @@ export default function MatrizConsejo({ councilId, esGestor = true, refreshKey =
           </tbody>
         </table>
       </div>
+      )}
 
       {/* Panel de propuestas pendientes de aprobación (F5) */}
       {!modoProyeccion && propuestasPendientes.length > 0 && (
@@ -959,6 +1083,31 @@ export default function MatrizConsejo({ councilId, esGestor = true, refreshKey =
         councilId={councilId}
         estudiante={estudianteFicha}
       />
+
+      <Modal
+        open={Boolean(ajusteEditando)}
+        onClose={() => !guardandoAjuste && setAjusteEditando(null)}
+        titulo={ajusteEditando ? `Ajustar ${ajusteEditando.materia.nombre}` : 'Ajustar calificación'}
+        size="md"
+        footer={(
+          <div className="flex w-full flex-col gap-2 sm:flex-row sm:justify-end">
+            <button type="button" onClick={() => setAjusteEditando(null)} disabled={guardandoAjuste} className="min-h-[44px] w-full rounded-lg border border-slate-300 px-4 text-sm font-medium sm:w-auto">Cancelar</button>
+            <button type="submit" form="form-ajuste-individual" disabled={guardandoAjuste || !formAjuste.observacion.trim()} className="min-h-[44px] w-full rounded-lg px-4 text-sm font-medium text-white disabled:opacity-50 sm:w-auto" style={{ background: 'var(--pb)' }}>{guardandoAjuste ? 'Guardando...' : 'Enviar para aprobación'}</button>
+          </div>
+        )}
+      >
+        {ajusteEditando && (
+          <form id="form-ajuste-individual" onSubmit={guardarAjusteIndividual} className="space-y-4">
+            <div><p className="font-semibold" style={{ color: 'var(--jet)' }}>{ajusteEditando.estudiante.alumno_nombre}</p><p className="text-xs" style={{ color: 'var(--ash)' }}>Nota original: {ajusteEditando.celda.nota_original} · redondeada: {redondearNota(ajusteEditando.celda.nota_original)}</p></div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label className="text-sm font-medium">Nota acumulada<input type="number" step="1" min={cfg.escala_minima ?? 0} max={cfg.escala_maxima ?? 20} value={formAjuste.acumulada} onChange={(event) => setFormAjuste((actual) => ({ ...actual, acumulada: event.target.value }))} className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 px-3" required /></label>
+              <label className="text-sm font-medium">Ajuste<input type="number" step="1" value={formAjuste.ajuste} onChange={(event) => setFormAjuste((actual) => ({ ...actual, ajuste: event.target.value }))} className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 px-3" required /></label>
+            </div>
+            <div className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 p-3"><span className="text-sm text-emerald-800">Definitiva</span><strong className="text-2xl tabular-nums text-emerald-900">{Number(formAjuste.acumulada || 0) + Number(formAjuste.ajuste || 0)}</strong></div>
+            <label className="block text-sm font-medium">Observación o justificación <span className="text-red-600">*</span><textarea rows={4} value={formAjuste.observacion} onChange={(event) => setFormAjuste((actual) => ({ ...actual, observacion: event.target.value }))} className="mt-1 w-full rounded-lg border border-slate-300 p-3" placeholder="Explica el motivo académico del cambio..." required /></label>
+          </form>
+        )}
+      </Modal>
 
       <Modal
         open={modalPropuesta}
