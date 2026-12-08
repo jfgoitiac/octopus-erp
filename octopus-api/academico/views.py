@@ -49,6 +49,14 @@ from .calificaciones import (
     calcular_calificaciones_seccion,
     validar_captura,
 )
+from .services_calificaciones import (
+    ErrorCalificacion,
+    construir_contexto,
+    guardar_calificaciones,
+    obtener_calificaciones,
+    obtener_historial_calificaciones,
+    resolver_materia_y_lapso,
+)
 from .services import (
     UMBRAL_APROBATORIO,
     calcular_alertas_riesgo_docente,
@@ -1018,87 +1026,49 @@ class NotasGradoView(APIView):
                 status=status.HTTP_409_CONFLICT
             )
 
-        config_motor, _ = ConfiguracionCalificacion.objects.get_or_create(
-            materia=materia, lapso=lapso,
-            defaults={'motor': 'legacy', 'evaluaciones_esperadas': 4, 'origen': 'captura_legacy'},
-        )
-        if config_motor.motor != 'legacy':
-            return Response(
-                {'error': 'Esta materia/lapso usa el plan de evaluación; la captura legacy está deshabilitada.'},
-                status=status.HTTP_409_CONFLICT,
+        try:
+            resultado_guardado = guardar_calificaciones(
+                request.user,
+                materia,
+                lapso,
+                motor_esperado='legacy',
+                cambios=notas_data,
+                motivo_asistencia=request.data.get('motivo_asistencia', ''),
+                exigir_motivo=False,
             )
+        except ErrorCalificacion as exc:
+            return Response(exc.to_dict(), status=exc.status_code)
 
-        # Prefetch de todos los alumnos del payload en una sola query (antes:
-        # 1 query por fila con Alumno.objects.get() dentro del loop).
-        alumno_ids  = [item['alumno_id'] for item in notas_data]
-        alumnos_qs = alumno_queryset_para(request.user, Alumno.objects).filter(pk__in=alumno_ids)
-        if materia.sede_id:
-            alumnos_qs = alumnos_qs.filter(sede_id=materia.sede_id)
-        alumnos_map = {a.id: a for a in alumnos_qs}
-
+        # Compatibilidad con el formato legacy de respuesta: cada fila serializada
+        # con NotaSerializer + resultado canónico.
+        alumnos_ids = [item['alumno_id'] for item in resultado_guardado['guardadas']]
+        notas_map = {
+            n.alumno_id: n
+            for n in Nota.objects.filter(
+                materia=materia, lapso=lapso, alumno_id__in=alumnos_ids
+            ).select_related('alumno', 'materia', 'lapso')
+        }
+        resultados_map = {
+            a['alumno_id']: a['resultado']
+            for a in resultado_guardado['alumnos']
+        }
         guardadas = []
-        errores   = []
-
-        for item in notas_data:
-            alumno = alumnos_map.get(item['alumno_id'])
-            if alumno is None:
-                errores.append({'alumno_id': item['alumno_id'], 'error': 'Alumno no encontrado.'})
-            elif alumno.grado_seccion != materia.grado_seccion:
-                errores.append({'alumno_id': item['alumno_id'], 'error': 'El alumno no pertenece a esta materia.'})
-        if errores:
-            return Response({'guardadas': [], 'errores': errores}, status=status.HTTP_400_BAD_REQUEST)
-
-        if materia.periodo_id and lapso.periodo_id and materia.periodo_id != lapso.periodo_id:
-            return Response(
-                {'error': 'La materia y el lapso pertenecen a períodos distintos.'},
-                status=status.HTTP_409_CONFLICT,
-            )
-
-        # Todo el guardado masivo corre en una única transacción: si una fila
-        # revienta a mitad de camino (constraint, timeout, etc.) se hace
-        # rollback completo en vez de dejar un guardado parcial del grado.
-        with transaction.atomic():
-            lapso = Lapso.objects.select_for_update().get(pk=lapso.pk)
-            if not lapso.activo:
-                return Response(
-                    {'error': 'El lapso fue cerrado mientras se preparaba la captura.'},
-                    status=status.HTTP_409_CONFLICT,
-                )
-            for item in notas_data:
-                alumno_id = item['alumno_id']
-                alumno = alumnos_map.get(alumno_id)
-
-                nota, _ = Nota.objects.get_or_create(
-                    alumno=alumno,
-                    materia=materia,
-                    lapso=lapso,
-                )
-                nota.periodo_id = lapso.periodo_id or materia.periodo_id
-                # Reasigna los objetos ya en memoria: get_or_create no cachea las
-                # relaciones FK cuando toma la rama "get" (registro ya existente),
-                # así que sin esto NotaSerializer(nota).data dispararía 3 queries
-                # más (alumno, materia, lapso) por cada nota ya existente.
-                nota.alumno  = alumno
-                nota.materia = materia
-                nota.lapso   = lapso
-                nota.evaluacion_1  = item.get('evaluacion_1')
-                nota.evaluacion_2  = item.get('evaluacion_2')
-                nota.evaluacion_3  = item.get('evaluacion_3')
-                nota.evaluacion_4  = item.get('evaluacion_4')
-                nota.observaciones = item.get('observaciones', '')
-                nota.save()
-                ObservacionCalificacion.objects.update_or_create(
-                    alumno=alumno, materia=materia, lapso=lapso,
-                    defaults={'texto': nota.observaciones, 'origen': 'captura_legacy'},
-                )
-                fila = NotaSerializer(nota).data
-                canonico = calcular_calificacion(alumno, materia, lapso)
-                fila.update({'definitiva': canonico['definitiva'], 'aprobado': canonico['aprobado'], 'resultado': canonico})
-                guardadas.append(fila)
+        for item in resultado_guardado['guardadas']:
+            nota = notas_map.get(item['alumno_id'])
+            if nota is None:
+                continue
+            fila = NotaSerializer(nota).data
+            canonico = resultados_map.get(item['alumno_id']) or calcular_calificacion(nota.alumno, materia, lapso)
+            fila.update({
+                'definitiva': canonico['definitiva'],
+                'aprobado': canonico['aprobado'],
+                'resultado': canonico,
+            })
+            guardadas.append(fila)
 
         return Response({
             'guardadas': guardadas,
-            'errores':   errores,
+            'errores':   [],
         }, status=status.HTTP_200_OK)
 
 
@@ -4159,8 +4129,10 @@ class PlanEvaluacionView(APIView):
             return None, None, Response({'error': 'Lapso no encontrado.'}, status=status.HTTP_404_NOT_FOUND)
         return materia, lapso, None
 
-    def _verificar_permiso(self, request, materia):
-        if IsSecretariaOrAbove().has_permission(request, self):
+    def _verificar_permiso(self, request, materia, *, solo_lectura=False):
+        if solo_lectura and IsSecretariaOrAbove().has_permission(request, self):
+            return None
+        if not solo_lectura and IsAdminOrAbove().has_permission(request, self):
             return None
         if _get_rol(request) != 'docente' or materia.docente_id != request.user.id:
             return Response(
@@ -4186,7 +4158,7 @@ class PlanEvaluacionView(APIView):
         # de evaluación de la materia (bloques, ítems, valores máximos) — un
         # docente no debe poder leer la de una materia ajena solo cambiando
         # materia_id en la URL.
-        error = self._verificar_permiso(request, materia)
+        error = self._verificar_permiso(request, materia, solo_lectura=True)
         if error:
             return error
 
@@ -4207,7 +4179,7 @@ class PlanEvaluacionView(APIView):
         if error:
             return error
 
-        error = self._verificar_permiso(request, materia)
+        error = self._verificar_permiso(request, materia, solo_lectura=False)
         if error:
             return error
 
@@ -4259,7 +4231,8 @@ class PlanEvaluacionView(APIView):
                 if not Nota.objects.filter(materia=materia, lapso=lapso).exists():
                     config.motor = 'plan'
                     config.origen = 'plan_manual'
-                    config.save(update_fields=['motor', 'origen', 'actualizado_en'])
+                    config.version += 1
+                    config.save(update_fields=['motor', 'origen', 'version', 'actualizado_en'])
         except IntegrityError:
             # La unicidad materia+lapso es la última defensa ante dos POST
             # concurrentes; el segundo recibe un conflicto, nunca un 500.
@@ -4276,7 +4249,7 @@ class PlanEvaluacionView(APIView):
         if error:
             return error
 
-        error = self._verificar_permiso(request, materia)
+        error = self._verificar_permiso(request, materia, solo_lectura=False)
         if error:
             return error
 
@@ -4344,6 +4317,12 @@ class PlanEvaluacionView(APIView):
             _sync_plan_bloques(plan, serializer.validated_data['bloques'])
             plan.version += 1
             plan.save(update_fields=['version', 'actualizado_en'])
+            config = ConfiguracionCalificacion.objects.select_for_update().filter(
+                materia=materia, lapso=lapso
+            ).first()
+            if config is not None:
+                config.version += 1
+                config.save(update_fields=['version', 'actualizado_en'])
 
         plan = PlanEvaluacion.objects.filter(pk=plan.pk).prefetch_related('bloques__items').first()
         return Response(PlanEvaluacionSerializer(plan).data, status=status.HTTP_200_OK)
@@ -4454,93 +4433,135 @@ class PlanEvaluacionNotasView(APIView):
                 status=status.HTTP_409_CONFLICT
             )
 
-        config = ConfiguracionCalificacion.objects.filter(materia=materia, lapso=lapso).first()
-        if config is None and PlanEvaluacion.objects.filter(materia=materia, lapso=lapso).exists() \
-                and not Nota.objects.filter(materia=materia, lapso=lapso).exists():
-            config = ConfiguracionCalificacion.objects.create(
-                materia=materia, lapso=lapso, motor='plan', origen='captura_plan',
+        try:
+            resultado_guardado = guardar_calificaciones(
+                request.user,
+                materia,
+                lapso,
+                motor_esperado='plan',
+                cambios=notas_data,
+                motivo_asistencia=request.data.get('motivo_asistencia', ''),
+                exigir_motivo=False,
             )
-        if config is None or config.motor != 'plan':
-            return Response(
-                {'error': 'El plan de evaluación no está activado como fuente canónica.'},
-                status=status.HTTP_409_CONFLICT,
-            )
-
-        item_ids   = [item['item_id'] for item in notas_data]
-        alumno_ids = [item['alumno_id'] for item in notas_data]
-        items_map  = {
-            i.id: i for i in ItemEvaluacion.objects.filter(pk__in=item_ids).select_related(
-                'bloque__plan'
-            )
-        }
-        alumnos_qs = alumno_queryset_para(request.user, Alumno.objects).filter(pk__in=alumno_ids)
-        if materia.sede_id:
-            alumnos_qs = alumnos_qs.filter(sede_id=materia.sede_id)
-        alumnos_map = {a.id: a for a in alumnos_qs}
-
-        guardadas = []
-        errores   = []
-
-        capturas_validas = []
-        for item_data in notas_data:
-            item_id = item_data['item_id']
-            alumno_id = item_data['alumno_id']
-            item = items_map.get(item_id)
-            alumno = alumnos_map.get(alumno_id)
-            error = None
-            if item is None:
-                error = 'Ítem no encontrado.'
-            elif alumno is None:
-                error = 'Alumno no encontrado.'
-            elif alumno.grado_seccion != materia.grado_seccion:
-                error = 'El alumno no pertenece a la sección de esta materia.'
-            elif item.bloque.plan.materia_id != materia.id or item.bloque.plan.lapso_id != lapso.id:
-                error = 'El ítem no pertenece al plan de evaluación de esta materia/lapso.'
-            else:
-                errores_captura = validar_captura(
-                    item, alumno,
-                    valor_numerico=item_data.get('valor_numerico'),
-                    valor_letra=item_data.get('valor_letra'),
-                )
-                if errores_captura:
-                    error = ', '.join(errores_captura)
-            if error:
-                errores.append({'item_id': item_id, 'alumno_id': alumno_id, 'error': error})
-            else:
-                capturas_validas.append((item_data, item, alumno))
-        if errores:
-            return Response({'guardadas': [], 'errores': errores}, status=status.HTTP_400_BAD_REQUEST)
-
-        # Igual que NotasGradoView: todo el bloque de guardado corre en una
-        # única transacción para evitar guardados parciales del plan si una
-        # fila falla a mitad de camino.
-        with transaction.atomic():
-            lapso = Lapso.objects.select_for_update().get(pk=lapso.pk)
-            if not lapso.activo:
-                return Response(
-                    {'error': 'El lapso fue cerrado mientras se preparaba la captura.'},
-                    status=status.HTTP_409_CONFLICT,
-                )
-            for item_data, item, alumno in capturas_validas:
-
-                nota_item, _ = NotaItemEvaluacion.objects.update_or_create(
-                    item=item,
-                    alumno=alumno,
-                    defaults={
-                        'valor_numerico': item_data.get('valor_numerico'),
-                        'valor_letra':    item_data.get('valor_letra'),
-                    }
-                )
-                guardadas.append({
-                    'item_id':        item.id,
-                    'alumno_id':      alumno.id,
-                    'valor_numerico': nota_item.valor_numerico,
-                    'valor_letra':    nota_item.valor_letra,
-                })
+        except ErrorCalificacion as exc:
+            return Response(exc.to_dict(), status=exc.status_code)
 
         resultados = calcular_calificaciones_seccion(materia, lapso)
         return Response({
-            'guardadas': guardadas,
-            'errores':   errores,
+            'guardadas': resultado_guardado['guardadas'],
+            'errores':   [],
             'resultados': resultados,
         }, status=status.HTTP_200_OK)
+
+
+# ─────────────────────────────────────────────
+# API CANÓNICA UNIFICADA DE CALIFICACIONES
+# ─────────────────────────────────────────────
+class CalificacionesContextoView(APIView):
+    """
+    GET /api/academico/calificaciones/contexto/?materia_id=&lapso_id=
+    Devuelve contexto canónico (materia, docente responsable, lapso, motor activo,
+    permisos, estructura editable, versión lógica e última intervención).
+    """
+    permission_classes = [IsAcademicoRead]
+
+    def get(self, request):
+        materia_id = request.query_params.get('materia_id')
+        lapso_id = request.query_params.get('lapso_id')
+        try:
+            materia, lapso = resolver_materia_y_lapso(request.user, materia_id, lapso_id)
+            data = construir_contexto(request.user, materia, lapso)
+            return Response(data, status=status.HTTP_200_OK)
+        except ErrorCalificacion as exc:
+            return Response(exc.to_dict(), status=exc.status_code)
+
+
+class CalificacionesView(APIView):
+    """
+    GET  /api/academico/calificaciones/?materia_id=&lapso_id=
+    POST /api/academico/calificaciones/
+    Contrato unificado neutral al portal para leer y guardar calificaciones
+    bajo el motor canónico activo (legacy o plan), con control de concurrencia
+    y trazabilidad de asistencia administrativa.
+    """
+    permission_classes = [IsAcademicoRead]
+
+    def get(self, request):
+        materia_id = request.query_params.get('materia_id')
+        lapso_id = request.query_params.get('lapso_id')
+        try:
+            materia, lapso = resolver_materia_y_lapso(request.user, materia_id, lapso_id)
+            data = obtener_calificaciones(request.user, materia, lapso)
+            return Response(data, status=status.HTTP_200_OK)
+        except ErrorCalificacion as exc:
+            return Response(exc.to_dict(), status=exc.status_code)
+
+    def post(self, request):
+        materia_id = request.data.get('materia_id')
+        lapso_id = request.data.get('lapso_id')
+        motor_esperado = request.data.get('motor_esperado')
+        version_esperada = request.data.get('version_esperada')
+        motivo_asistencia = request.data.get('motivo_asistencia', '')
+        origen = request.data.get('origen')
+        cambios = request.data.get('cambios')
+
+        if not isinstance(cambios, list):
+            return Response(
+                {'error': 'El campo cambios debe ser una lista.', 'codigo': 'CAMBIOS_INVALIDOS'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if version_esperada is not None:
+            try:
+                version_esperada = int(version_esperada)
+            except (TypeError, ValueError):
+                return Response(
+                    {'error': 'version_esperada debe ser un número entero.', 'codigo': 'VERSION_INVALIDA'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+        try:
+            materia, lapso = resolver_materia_y_lapso(request.user, materia_id, lapso_id)
+            data = guardar_calificaciones(
+                request.user,
+                materia,
+                lapso,
+                motor_esperado=motor_esperado,
+                version_esperada=version_esperada,
+                cambios=cambios,
+                motivo_asistencia=motivo_asistencia,
+                origen=origen,
+                exigir_motivo=True,
+            )
+            return Response(data, status=status.HTTP_200_OK)
+        except ErrorCalificacion as exc:
+            return Response(exc.to_dict(), status=exc.status_code)
+
+
+class CalificacionesHistorialView(APIView):
+    """
+    GET /api/academico/calificaciones/historial/?materia_id=&lapso_id=&alumno_id=
+    Retorna intervenciones administrativas/docentes y el historial granular
+    de cambios de celdas con actor real y docente responsable.
+    """
+    permission_classes = [IsAcademicoRead]
+
+    def get(self, request):
+        materia_id = request.query_params.get('materia_id')
+        lapso_id = request.query_params.get('lapso_id')
+        alumno_id_raw = request.query_params.get('alumno_id')
+        alumno_id = None
+        if alumno_id_raw not in (None, ''):
+            try:
+                alumno_id = int(alumno_id_raw)
+            except (TypeError, ValueError):
+                return Response(
+                    {'error': 'alumno_id debe ser un número entero.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+        try:
+            materia, lapso = resolver_materia_y_lapso(request.user, materia_id, lapso_id)
+            data = obtener_historial_calificaciones(request.user, materia, lapso, alumno_id=alumno_id)
+            return Response(data, status=status.HTTP_200_OK)
+        except ErrorCalificacion as exc:
+            return Response(exc.to_dict(), status=exc.status_code)

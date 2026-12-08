@@ -366,6 +366,7 @@ class ConfiguracionCalificacion(models.Model):
     motor = models.CharField(max_length=10, choices=MOTOR_CHOICES, null=True, blank=True)
     evaluaciones_esperadas = models.PositiveSmallIntegerField(default=4)
     origen = models.CharField(max_length=20, default='manual')
+    version = models.PositiveIntegerField(default=1)
     creado_en = models.DateTimeField(auto_now_add=True)
     actualizado_en = models.DateTimeField(auto_now=True)
 
@@ -413,6 +414,60 @@ class ObservacionCalificacion(models.Model):
         ]
         verbose_name = 'Observación de calificación'
         verbose_name_plural = 'Observaciones de calificación'
+
+
+class IntervencionCalificacion(models.Model):
+    """Registro de negocio de cada guardado masivo de calificaciones.
+
+    No duplica valores históricos celda por celda (esos viven en HistoricalRecords
+    de Nota y NotaItemEvaluacion), pero une la operación con el actor real, el
+    docente responsable académico, el origen y el motivo de asistencia.
+    """
+
+    ORIGEN_CHOICES = (
+        ('portal_docente', 'Portal docente'),
+        ('panel_administrativo', 'Panel administrativo'),
+    )
+
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name='intervenciones_calificacion',
+    )
+    docente_responsable = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='intervenciones_calificacion_recibidas',
+    )
+    materia = models.ForeignKey(
+        Materia,
+        on_delete=models.CASCADE,
+        related_name='intervenciones_calificacion',
+    )
+    lapso = models.ForeignKey(
+        Lapso,
+        on_delete=models.CASCADE,
+        related_name='intervenciones_calificacion',
+    )
+    motor = models.CharField(max_length=10, choices=ConfiguracionCalificacion.MOTOR_CHOICES)
+    origen = models.CharField(max_length=30, choices=ORIGEN_CHOICES)
+    motivo = models.TextField(blank=True)
+    cantidad_cambios = models.PositiveIntegerField(default=0)
+    metadata = models.JSONField(default=dict, blank=True)
+    creado_en = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-creado_en', '-id']
+        indexes = [
+            models.Index(fields=['materia', 'lapso', '-creado_en']),
+        ]
+        verbose_name = 'Intervención de calificación'
+        verbose_name_plural = 'Intervenciones de calificación'
+
+    def __str__(self):
+        return f'{self.materia} ({self.lapso}) — {self.actor} [{self.origen}]'
 
 
 # ─────────────────────────────────────────────

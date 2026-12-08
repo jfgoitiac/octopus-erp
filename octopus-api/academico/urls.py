@@ -49,6 +49,9 @@ from .views import (
     AlertasRendimientoView,
     PlanEvaluacionView,
     PlanEvaluacionNotasView,
+    CalificacionesContextoView,
+    CalificacionesView,
+    CalificacionesHistorialView,
     PeriodosEscolaresView,
     PeriodoEscolarDetailView,
     PeriodoEscolarResumenCierreView,
@@ -151,4 +154,7 @@ urlpatterns = [
     path('rendimiento/alertas/',                       AlertasRendimientoView.as_view()),
     path('docente/plan-evaluacion/',                    PlanEvaluacionView.as_view()),
     path('docente/plan-evaluacion/notas/',              PlanEvaluacionNotasView.as_view()),
+    path('calificaciones/contexto/',                    CalificacionesContextoView.as_view()),
+    path('calificaciones/',                             CalificacionesView.as_view()),
+    path('calificaciones/historial/',                   CalificacionesHistorialView.as_view()),
 ]
