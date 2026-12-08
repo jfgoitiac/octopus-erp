@@ -26,6 +26,31 @@ describe('parseStatement', () => {
     expect(t2[0]).toMatchObject({ tipo: 'egreso', monto: 10, fecha: '05/03/2026' });
   });
 
+  it('BDT: formato PDF real (DD-MM-YYYY, Código NC/ND, Débito/Crédito con 0,00, filas sin ref y Resumen)', () => {
+    const rows = [
+      ['Fecha', 'Referencia', 'Código', 'Descripción', 'Débito', 'Crédito', 'Saldo'],
+      ['01-10-2026', '900033179', 'NC', 'CR. INM. 0191 2100024897', '0,00', '27.500,00', '4.765.349,91'],
+      ['01-10-2026', '934126624', 'ND', 'CR. INM. 0128 1301036632', '24.070,00', '0,00', '4.823.856,55'],
+      ['05-10-2026', '105033477', 'NC', 'TRANSFERENCIA A TERCEROS', '0,00', '26.140,08', '4.866.949,58'],
+      ['30-10-2026', '', 'ND', 'CARGO EMISION EDO DE CUENTA', '54,00', '0,00', '3.918.764,24'],
+      ['30-10-2026', '', 'NC', 'INTERESES', '0,00', '11.949,92', '3.923.875,16'],
+      ['Resumen', '', '', '', '', '', ''],
+      ['Saldo Inicial', '', '', '', '', '', '4.737.849,91'],
+      ['Total Débitos (286)', '', '', '', '5.742.542,05', '', ''],
+    ];
+    const txs = parseStatement(rows, 'bdt');
+    expect(txs).toHaveLength(3);
+    expect(txs[0]).toMatchObject({
+      fecha: '01/10/2026', referencia: '900033179', monto: 27500, tipo: 'ingreso', descripcion: 'CR. INM. 0191 2100024897',
+    });
+    expect(txs[1]).toMatchObject({
+      fecha: '01/10/2026', referencia: '934126624', monto: 24070, tipo: 'egreso', descripcion: 'CR. INM. 0128 1301036632',
+    });
+    expect(txs[2]).toMatchObject({
+      fecha: '05/10/2026', referencia: '105033477', monto: 26140.08, tipo: 'ingreso', descripcion: 'TRANSFERENCIA A TERCEROS',
+    });
+  });
+
   it('BDT: punto decimal, fecha con hora y columna Operación', () => {
     const rows = [
       ['Fecha', 'Operación', 'Descripción', 'Débito', 'Crédito', 'Saldo'],

@@ -51,8 +51,9 @@ export const PRESETS = {
   bancaribe: {},
   banesco:   {},
   tesoro:    {},
-  // BDT: sin muestras públicas del formato; referencia como "operación"/"transacción".
-  // Ajustar con un estado de cuenta real (o vía config_estado_cuenta del banco).
+  // BDT: PDF oficial usa Fecha | Referencia | Código (NC/ND) | Descripción |
+  // Débito | Crédito | Saldo (dd-MM-yyyy, coma decimal). Se conservan los alias
+  // de referencia para posibles exportaciones Excel/CSV del portal.
   bdt: { columnas: { referencia: ['operacion', 'transaccion', 'serial'] } },
 };
 
