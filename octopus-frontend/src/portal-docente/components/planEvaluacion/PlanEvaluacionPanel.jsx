@@ -6,7 +6,7 @@ import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
 import { datepickerPopperContainer } from '../../../utils/datepickerPortal';
 import {
-  AlertTriangle, ClipboardList, Plus, Trash2, Save, Loader2, Pencil, X, Layers,
+  AlertTriangle, ClipboardList, Plus, Trash2, Save, Loader2, Pencil, X, Layers, Lock,
 } from 'lucide-react';
 
 import { useDocentePlanEvaluacion } from '../../hooks/useDocentePlanEvaluacion';
@@ -39,7 +39,7 @@ const nuevoBloque = (fechaInicio, fechaFin) => ({
 });
 
 export default function PlanEvaluacionPanel({
-  materiaId, lapsoId, tipoEvaluacion, lapsoActivo, fechaInicio, fechaFin, onIrANotas = null,
+  materiaId, lapsoId, tipoEvaluacion, lapsoActivo, fechaInicio, fechaFin, onIrANotas = null, materia = null,
 }) {
   const esLiteral = tipoEvaluacion === 'literal';
   const {
@@ -149,6 +149,7 @@ export default function PlanEvaluacionPanel({
   }, [alumnos, dirtyNotas, esLiteral]);
 
   const bloquesPlan = useMemo(() => plan?.bloques || [], [plan]);
+  const aportesExternosPlan = useMemo(() => plan?.aportes_externos_plan || [], [plan]);
 
   const handleValorChange = useCallback((alumnoId, itemId, valor) => {
     setDirtyNotas(true);
@@ -208,6 +209,19 @@ export default function PlanEvaluacionPanel({
 
   return (
     <div className="space-y-4">
+      {!esLiteral && materia?.aporta_a_todas_las_materias && (
+        <div
+          className="rounded-xl px-4 py-3 text-xs leading-relaxed"
+          style={{ background: '#eff6ff', border: '1px solid #bfdbfe', color: '#1e40af' }}
+        >
+          <strong>Materia con aporte automático:</strong> las notas que cargues aquí aportan automáticamente{' '}
+          {materia.puntos_aporte_externo
+            ? <>hasta <strong>{Number(materia.puntos_aporte_externo)} pts</strong> (proporcionales)</>
+            : 'sus puntos'}{' '}
+          a todas las demás materias numéricas activas de <strong>{materia.grado_seccion}</strong>.
+        </div>
+      )}
+
       {editando ? (
         <BuilderPlan
           bloques={bloquesForm}
@@ -267,6 +281,28 @@ export default function PlanEvaluacionPanel({
                       </li>
                     ))}
                   </ul>
+                </div>
+              ))}
+              {!esLiteral && aportesExternosPlan.map(ap => (
+                <div
+                  key={`aporte-bloque-${ap.materia_id}`}
+                  className="rounded-xl p-3 space-y-1"
+                  style={{ background: '#eff6ff', border: '1px dashed #93c5fd' }}
+                >
+                  <div className="flex items-center justify-between flex-wrap gap-1">
+                    <span className="text-sm font-semibold flex items-center gap-1.5" style={{ color: '#1e40af' }}>
+                      <Lock size={13} aria-hidden="true" /> {ap.materia_nombre} (Aporte automático)
+                    </span>
+                    <span
+                      className="text-[11px] font-bold px-2 py-0.5 rounded-full"
+                      style={{ background: '#dbeafe', color: '#1d4ed8' }}
+                    >
+                      +{ap.puntos} pts · automático
+                    </span>
+                  </div>
+                  <p className="text-xs" style={{ color: '#1e3a8a' }}>
+                    Bloque reservado automáticamente desde las calificaciones de {ap.materia_nombre}. No requiere edición aquí.
+                  </p>
                 </div>
               ))}
             </div>
@@ -542,6 +578,29 @@ function BuilderPlan({
               <Plus size={13} /> Agregar ítem
             </button>
           </div>
+        </div>
+      ))}
+
+      {!esLiteral && (plan?.aportes_externos_plan?.length > 0) && plan.aportes_externos_plan.map(ap => (
+        <div
+          key={`builder-aporte-${ap.materia_id}`}
+          className="rounded-xl p-3 space-y-1"
+          style={{ background: '#eff6ff', border: '1px dashed #93c5fd' }}
+        >
+          <div className="flex items-center justify-between flex-wrap gap-1">
+            <span className="text-sm font-semibold flex items-center gap-1.5" style={{ color: '#1e40af' }}>
+              <Lock size={13} aria-hidden="true" /> {ap.materia_nombre} (Aporte automático reservado)
+            </span>
+            <span
+              className="text-[11px] font-bold px-2 py-0.5 rounded-full"
+              style={{ background: '#dbeafe', color: '#1d4ed8' }}
+            >
+              +{ap.puntos} pts · automático
+            </span>
+          </div>
+          <p className="text-xs" style={{ color: '#1e3a8a' }}>
+            Estos puntos se suman automáticamente desde {ap.materia_nombre}. Tus bloques propios cubren hasta {plan.presupuesto_disponible ?? 20} pts.
+          </p>
         </div>
       ))}
 

@@ -493,6 +493,7 @@ const DocenteMateriaDetalle = () => {
             <PlanEvaluacionPanel
               materiaId={materiaId}
               lapsoId={lapsoId}
+              materia={materia}
               tipoEvaluacion={materia?.tipo_evaluacion || 'numerica'}
               lapsoActivo={!lapsoSeleccionado || lapsoSeleccionado.activo}
               fechaInicio={lapsoSeleccionado?.fecha_inicio}
