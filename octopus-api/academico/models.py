@@ -491,6 +491,52 @@ class CierreLapso(models.Model):
         ordering = ['-cerrado_en']
 
 
+class AjusteConsejoEvaluacion(models.Model):
+    """Decisión auditable del consejo sin alterar las notas fuente."""
+
+    alumno = models.ForeignKey(
+        'secretaria.Alumno', on_delete=models.PROTECT, related_name='ajustes_consejo'
+    )
+    materia = models.ForeignKey(
+        Materia, on_delete=models.PROTECT, related_name='ajustes_consejo'
+    )
+    lapso = models.ForeignKey(
+        Lapso, on_delete=models.PROTECT, related_name='ajustes_consejo'
+    )
+    acumulada_original = models.DecimalField(max_digits=5, decimal_places=2)
+    acumulada_ajustada = models.PositiveSmallIntegerField()
+    ajuste = models.SmallIntegerField(default=0)
+    definitiva = models.PositiveSmallIntegerField()
+    observacion = models.TextField()
+    creado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name='ajustes_consejo_creados',
+    )
+    creado_en = models.DateTimeField(auto_now_add=True)
+    actualizado_en = models.DateTimeField(auto_now=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=('alumno', 'materia', 'lapso'),
+                name='academico_ajuste_consejo_unico',
+            ),
+            models.CheckConstraint(
+                condition=models.Q(acumulada_ajustada__gte=0) & models.Q(acumulada_ajustada__lte=20),
+                name='academico_consejo_acumulada_rango',
+            ),
+            models.CheckConstraint(
+                condition=models.Q(definitiva__gte=0) & models.Q(definitiva__lte=20),
+                name='academico_consejo_definitiva_rango',
+            ),
+        ]
+        ordering = ['materia_id', 'alumno__apellido', 'alumno__nombre']
+
+    def __str__(self):
+        return f'{self.alumno} — {self.materia}: {self.definitiva}'
+
+
 class BloqueEvaluacion(models.Model):
     MODO_CHOICES = (
         ('puntos',   'Suma de puntos'),

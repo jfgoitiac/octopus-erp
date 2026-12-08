@@ -81,6 +81,7 @@ const CobrosConstancias        = lazy(() => import('./pages/constancias/CobrosCo
 
 // ── Módulo Académico ──────────────────────────────────────────────────────────
 const Notas                    = lazy(() => import('./pages/Notas'));
+const ConsejoEvaluacion        = lazy(() => import('./pages/ConsejoEvaluacion'));
 const Boletin                  = lazy(() => import('./pages/Boletin'));
 const Asistencia               = lazy(() => import('./pages/Asistencia'));
 const Horarios                 = lazy(() => import('./pages/Horarios'));
@@ -490,6 +491,11 @@ function App() {
               <Route path="notas" element={
                 <ProtectedRoute allowedRoles={ROLE_GROUPS.ACADEMICO_LECTURA}>
                   <Notas />
+                </ProtectedRoute>
+              } />
+              <Route path="consejo-evaluacion" element={
+                <ProtectedRoute allowedRoles={ROLE_GROUPS.ACADEMICO_GESTION}>
+                  <ConsejoEvaluacion />
                 </ProtectedRoute>
               } />
               <Route path="boletin" element={

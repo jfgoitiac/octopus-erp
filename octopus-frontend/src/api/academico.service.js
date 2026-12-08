@@ -92,6 +92,15 @@ export const getNotasGrado = (materiaId, lapsoId, signal) =>
 export const saveNotas = (materiaId, lapsoId, notas) =>
   apiClient.post('academico/notas/', { materia_id: materiaId, lapso_id: lapsoId, notas });
 
+export const getConsejoEvaluacion = (materiaId, lapsoId, signal) =>
+  apiClient.get(
+    `academico/consejo-evaluacion/?materia_id=${encodeURIComponent(materiaId)}&lapso_id=${encodeURIComponent(lapsoId)}`,
+    signal ? { signal } : undefined,
+  );
+
+export const saveAjusteConsejo = data =>
+  apiClient.post('academico/consejo-evaluacion/', data);
+
 // Asistencia
 export const getAsistencia = (gradoOContexto, fecha, signal) => {
   const filtros = typeof gradoOContexto === 'object'

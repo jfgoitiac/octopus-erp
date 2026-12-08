@@ -15,6 +15,7 @@ from authentication.serializers import PerfilDocenteSerializer, PerfilFotoSerial
 from secretaria.models import Alumno, ConfiguracionGrado, ConfiguracionSistema
 from .filters import AsistenciaFilter, IncidenteFilter, NotaFilter
 from .models import (
+    AjusteConsejoEvaluacion,
     AlertaRendimiento,
     Asistencia,
     DiaCalendarioEscolar,
@@ -1059,6 +1060,122 @@ class NotasGradoView(APIView):
             'guardadas': guardadas,
             'errores':   errores,
         }, status=status.HTTP_200_OK)
+
+
+class ConsejoEvaluacionView(APIView):
+    permission_classes = [IsAdminOrAbove]
+
+    def _contexto(self, request):
+        materia_id = request.query_params.get('materia_id') or request.data.get('materia_id')
+        lapso_id = request.query_params.get('lapso_id') or request.data.get('lapso_id')
+        if not materia_id or not lapso_id:
+            return None, None, Response(
+                {'error': 'Se requieren materia_id y lapso_id.'}, status=status.HTTP_400_BAD_REQUEST,
+            )
+        try:
+            materia = _materia_operacion_para(request, materia_id)
+        except Materia.DoesNotExist:
+            return None, None, Response({'error': 'Materia no encontrada.'}, status=404)
+        lapso = _lapso_para_materia(request, materia, lapso_id)
+        if lapso is None:
+            return None, None, Response({'error': 'Lapso no encontrado.'}, status=404)
+        return materia, lapso, None
+
+    def get(self, request):
+        materia, lapso, error = self._contexto(request)
+        if error:
+            return error
+        alumnos = alumno_queryset_para(request.user, Alumno.objects).filter(
+            grado_seccion=materia.grado_seccion,
+        )
+        if materia.sede_id:
+            alumnos = alumnos.filter(sede_id=materia.sede_id)
+        filas = []
+        for alumno in alumnos.order_by('apellido', 'nombre'):
+            resultado = calcular_calificacion(alumno, materia, lapso)
+            filas.append({
+                'alumno_id': alumno.id,
+                'alumno_nombre': f'{alumno.apellido}, {alumno.nombre}',
+                'estado': resultado['estado'],
+                'acumulada_decimal': resultado.get('acumulada_decimal'),
+                'acumulada': resultado.get('acumulada_redondeada'),
+                'acumulada_ajustada': resultado.get('acumulada_ajustada'),
+                'ajuste': resultado.get('ajuste_consejo', 0),
+                'definitiva': resultado.get('definitiva_consejo'),
+                'tiene_ajuste': resultado.get('tiene_ajuste_consejo', False),
+                'observacion': AjusteConsejoEvaluacion.objects.filter(
+                    alumno=alumno, materia=materia, lapso=lapso,
+                ).values_list('observacion', flat=True).first() or '',
+            })
+        return Response({
+            'materia': {'id': materia.id, 'nombre': materia.nombre, 'grado_seccion': materia.grado_seccion},
+            'lapso': {'id': lapso.id, 'nombre': lapso.nombre, 'activo': lapso.activo},
+            'resultados': filas,
+        })
+
+    @transaction.atomic
+    def post(self, request):
+        materia, lapso, error = self._contexto(request)
+        if error:
+            return error
+        lapso = Lapso.objects.select_for_update().get(pk=lapso.pk)
+        if not lapso.activo:
+            return Response({'error': 'El lapso está cerrado.'}, status=status.HTTP_409_CONFLICT)
+        try:
+            alumno = alumno_queryset_para(request.user, Alumno.objects).get(pk=request.data.get('alumno_id'))
+        except Alumno.DoesNotExist:
+            return Response({'error': 'Alumno no encontrado.'}, status=404)
+        if alumno.grado_seccion != materia.grado_seccion or (materia.sede_id and alumno.sede_id != materia.sede_id):
+            return Response({'error': 'El alumno no pertenece a esta materia.'}, status=400)
+
+        resultado = calcular_calificacion(alumno, materia, lapso)
+        original = resultado.get('acumulada_decimal')
+        redondeada = resultado.get('acumulada_redondeada')
+        if original is None or redondeada is None:
+            return Response({'error': 'El estudiante todavía no tiene una acumulada calculable.'}, status=409)
+        try:
+            acumulada = int(request.data.get('acumulada', redondeada))
+            ajuste = int(request.data.get('ajuste', 0))
+        except (TypeError, ValueError):
+            return Response({'error': 'La acumulada y el ajuste deben ser números enteros.'}, status=400)
+        definitiva = acumulada + ajuste
+        observacion = str(request.data.get('observacion', '')).strip()
+        if acumulada < 0 or acumulada > 20 or definitiva < 0 or definitiva > 20:
+            return Response({'error': 'La acumulada y la definitiva deben estar entre 0 y 20.'}, status=400)
+        if (acumulada != redondeada or ajuste != 0) and not observacion:
+            return Response({'error': 'La observación es obligatoria cuando se modifica la calificación.'}, status=400)
+
+        if acumulada == redondeada and ajuste == 0:
+            decision = AjusteConsejoEvaluacion.objects.filter(
+                alumno=alumno, materia=materia, lapso=lapso,
+            ).first()
+            if decision:
+                decision._history_user = request.user
+                decision.delete()
+            return Response({'eliminado': True, 'definitiva': redondeada})
+
+        decision, _ = AjusteConsejoEvaluacion.objects.get_or_create(
+            alumno=alumno, materia=materia, lapso=lapso,
+            defaults={
+                'acumulada_original': original,
+                'acumulada_ajustada': acumulada,
+                'ajuste': ajuste,
+                'definitiva': definitiva,
+                'observacion': observacion,
+                'creado_por': request.user,
+            },
+        )
+        decision.acumulada_original = original
+        decision.acumulada_ajustada = acumulada
+        decision.ajuste = ajuste
+        decision.definitiva = definitiva
+        decision.observacion = observacion
+        decision._history_user = request.user
+        decision.save()
+        return Response({
+            'id': decision.id, 'acumulada': acumulada, 'ajuste': ajuste,
+            'definitiva': definitiva, 'observacion': observacion,
+        })
 
 
 # ─────────────────────────────────────────────

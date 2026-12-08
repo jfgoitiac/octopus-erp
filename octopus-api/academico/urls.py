@@ -56,6 +56,7 @@ from .views import (
     CerrarPeriodoEscolarView,
     GradosSeccionesView,
     IncidenciasMigracionAcademicaView,
+    ConsejoEvaluacionView,
 )
 
 urlpatterns = [
@@ -78,6 +79,7 @@ urlpatterns = [
     path('lapsos/<int:pk>/reabrir/', ReabrirLapsoView.as_view()),
     path('lapsos/<int:pk>/ultimo-cierre/', UltimoCierreLapsoView.as_view()),
     path('notas/',                 NotasGradoView.as_view()),
+    path('consejo-evaluacion/',    ConsejoEvaluacionView.as_view()),
     path('asistencia/',            AsistenciaView.as_view()),
     path('asistencia/resumen/',    ResumenAsistenciaView.as_view()),
     path('horarios/',              HorariosView.as_view()),

@@ -17,7 +17,7 @@ import {
   Loader2, Banknote, CreditCard, Monitor, Contact, AlertTriangle, GraduationCap, ReceiptText, GitCompareArrows, FileText,
   BookOpen, CalendarCheck, Clock, Building2, Bell, X, BadgeCheck, FileSearch, ShieldAlert, Megaphone,
   Pin, PinOff, ChevronDown, LayoutTemplate, FileOutput, History, FileSignature, MessageCircle, Receipt, Sparkles,
-  Gauge, ClipboardCheck, ScrollText, CalendarRange
+  Gauge, ClipboardCheck, ScrollText, CalendarRange, ListChecks
 } from 'lucide-react';
 
 const TODOS_LOS_ROLES = ['director', 'sistemas', 'administrador', 'cobranza', 'cajero', 'secretaria', 'directivo_red', 'docente', 'coordinador'];
@@ -81,6 +81,7 @@ const navSections = [
     label: 'Académico',
     items: [
       { name: 'Notas',      path: '/notas',      icon: BookOpen,      roles: ROLE_GROUPS.ACADEMICO_LECTURA },
+      { name: 'Consejo de Evaluación', path: '/consejo-evaluacion', icon: ListChecks, roles: ROLE_GROUPS.ACADEMICO_GESTION },
       { name: 'Boletines',  path: '/boletin',    icon: FileText,      roles: ROLE_GROUPS.ACADEMICO_LECTURA },
       { name: 'Asistencia', path: '/asistencia', icon: CalendarCheck, roles: ROLE_GROUPS.ACADEMICO_LECTURA },
       { name: 'Incidentes', path: '/incidentes', icon: ShieldAlert,   roles: ROLE_GROUPS.ACADEMICO_LECTURA },

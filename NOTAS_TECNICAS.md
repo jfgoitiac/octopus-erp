@@ -4721,3 +4721,13 @@ tasa). Deuda nueva (solo anotada):
 - **Baja — confirmación real de entrega:** el modo manual registra que se abrió
   `wa.me`, no que WhatsApp entregó o leyó el mensaje. Confirmar entrega exige
   migrar este flujo al proveedor Meta/Twilio y procesar sus webhooks de estado.
+# CONSEJO DE EVALUACIÓN — DEUDA TÉCNICA (2026-12-08)
+
+- El Consejo usa actualmente la escala numérica 0–20. Las materias literales
+  quedan fuera hasta definir una política explícita para ajustes A/B/C.
+- Los ajustes se modelan por alumno, materia y lapso. Una futura aprobación
+  colegiada (miembros, firmas o acta del Consejo) requiere un modelo de sesión
+  adicional; no se infirió una regla institucional que el repositorio no tenga.
+- `academico/views.py` concentra demasiadas vistas. El endpoint nuevo sigue el
+  patrón existente, pero conviene separar el dominio académico por módulos en
+  una refactorización posterior.

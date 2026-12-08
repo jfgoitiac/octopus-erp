@@ -11,6 +11,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from django.db.models import Prefetch
 
 from .models import (
+    AjusteConsejoEvaluacion,
     ConfiguracionCalificacion,
     Nota,
     NotaItemEvaluacion,
@@ -27,6 +28,13 @@ def _decimal(valor):
     if valor is None:
         return None
     return Decimal(str(valor)).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+
+
+def redondear_acumulada(valor):
+    """Redondeo académico entero: los medios suben (10.50 -> 11)."""
+    if valor is None:
+        return None
+    return int(Decimal(str(valor)).quantize(Decimal('1'), rounding=ROUND_HALF_UP))
 
 
 def _moda_conservadora(valores):
@@ -337,8 +345,30 @@ def calcular_calificacion(alumno, materia, lapso):
     if config is None or config.motor is None:
         return _base_resultado(materia, lapso, None, 'sin_configuracion', inconsistencias)
     if config.motor == 'legacy':
-        return _calcular_legacy(alumno, materia, lapso, config, inconsistencias)
-    return _calcular_plan(alumno, materia, lapso, config, inconsistencias)
+        resultado = _calcular_legacy(alumno, materia, lapso, config, inconsistencias)
+    else:
+        resultado = _calcular_plan(alumno, materia, lapso, config, inconsistencias)
+
+    if materia.tipo_evaluacion != 'numerica' or resultado['valor_provisional'] is None:
+        return resultado
+
+    acumulada_decimal = Decimal(str(resultado['valor_provisional']))
+    acumulada_redondeada = redondear_acumulada(acumulada_decimal)
+    decision = AjusteConsejoEvaluacion.objects.filter(
+        alumno=alumno, materia=materia, lapso=lapso,
+    ).first()
+    resultado.update({
+        'acumulada_decimal': _decimal(acumulada_decimal),
+        'acumulada_redondeada': acumulada_redondeada,
+        'acumulada_ajustada': decision.acumulada_ajustada if decision else acumulada_redondeada,
+        'ajuste_consejo': decision.ajuste if decision else 0,
+        'definitiva_consejo': decision.definitiva if decision else acumulada_redondeada,
+        'tiene_ajuste_consejo': decision is not None,
+    })
+    if resultado['estado'] == 'cerrado':
+        resultado['definitiva'] = Decimal(resultado['definitiva_consejo'])
+        resultado['aprobado'] = resultado['definitiva'] >= UMBRAL_APROBATORIO
+    return resultado
 
 
 def calcular_calificaciones_seccion(materia, lapso):
