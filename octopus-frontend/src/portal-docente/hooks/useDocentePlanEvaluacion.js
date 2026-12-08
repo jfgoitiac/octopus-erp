@@ -120,7 +120,21 @@ export function useDocentePlanEvaluacion(materiaId, lapsoId) {
         toast.warning('Otra persona actualizó este plan. Recarga la versión más reciente antes de continuar.');
         return { ok: false, impacto: null, conflictoVersion: conflicto };
       }
-      const msg = err.response?.data?.error || err.response?.data?.detail || 'No se pudo guardar el plan de evaluación.';
+      const data = err.response?.data;
+      let msg = 'No se pudo guardar el plan de evaluación.';
+      if (typeof data?.error === 'string' && data.error.trim()) {
+        msg = data.error;
+      } else if (Array.isArray(data?.error) && data.error.length) {
+        msg = data.error.join(' · ');
+      } else if (typeof data?.detail === 'string' && data.detail.trim()) {
+        msg = data.detail;
+      } else if (data && typeof data === 'object') {
+        const plano = Object.values(data)
+          .flat(3)
+          .map((v) => (typeof v === 'string' ? v : (v && typeof v === 'object' ? Object.values(v).flat(2).join(' ') : '')))
+          .filter(Boolean);
+        if (plano.length) msg = plano[0];
+      }
       toast.error(msg);
       return { ok: false, impacto: null };
     } finally {

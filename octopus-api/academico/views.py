@@ -4181,26 +4181,7 @@ class PlanEvaluacionView(APIView):
             )
         return None
 
-    def get(self, request):
-        materia, lapso, error = self._resolver_materia_lapso(request)
-        if error:
-            return error
-
-        # GET también valida ownership: el plan expone la estructura completa
-        # de evaluación de la materia (bloques, ítems, valores máximos) — un
-        # docente no debe poder leer la de una materia ajena solo cambiando
-        # materia_id en la URL.
-        error = self._verificar_permiso(request, materia, solo_lectura=True)
-        if error:
-            return error
-
-        plan = PlanEvaluacion.objects.filter(materia=materia, lapso=lapso).prefetch_related(
-            'bloques__items'
-        ).first()
-        if plan is None:
-            # Decisión documentada: 200 con body null (no 404) — el frontend
-            # trata "sin plan configurado" como un estado válido, no un error.
-            return Response(None, status=status.HTTP_200_OK)
+    def _serializar_plan_con_contexto(self, plan, materia, lapso):
         data = PlanEvaluacionSerializer(plan).data
         config = ConfiguracionCalificacion.objects.filter(materia=materia, lapso=lapso).first()
         data['motor_activo'] = config.motor if config else None
@@ -4228,7 +4209,29 @@ class PlanEvaluacionView(APIView):
         total_externo = sum(a['puntos'] for a in aportes_externos_plan)
         data['aportes_externos_plan'] = aportes_externos_plan
         data['presupuesto_disponible'] = max(0.0, round(20.0 - total_externo, 2))
-        return Response(data)
+        return data
+
+    def get(self, request):
+        materia, lapso, error = self._resolver_materia_lapso(request)
+        if error:
+            return error
+
+        # GET también valida ownership: el plan expone la estructura completa
+        # de evaluación de la materia (bloques, ítems, valores máximos) — un
+        # docente no debe poder leer la de una materia ajena solo cambiando
+        # materia_id en la URL.
+        error = self._verificar_permiso(request, materia, solo_lectura=True)
+        if error:
+            return error
+
+        plan = PlanEvaluacion.objects.filter(materia=materia, lapso=lapso).prefetch_related(
+            'bloques__items'
+        ).first()
+        if plan is None:
+            # Decisión documentada: 200 con body null (no 404) — el frontend
+            # trata "sin plan configurado" como un estado válido, no un error.
+            return Response(None, status=status.HTTP_200_OK)
+        return Response(self._serializar_plan_con_contexto(plan, materia, lapso))
 
     def post(self, request):
         materia, lapso, error = self._resolver_materia_lapso(request)
@@ -4300,7 +4303,7 @@ class PlanEvaluacionView(APIView):
             )
 
         plan = PlanEvaluacion.objects.filter(pk=plan.pk).prefetch_related('bloques__items').first()
-        return Response(PlanEvaluacionSerializer(plan).data, status=status.HTTP_201_CREATED)
+        return Response(self._serializar_plan_con_contexto(plan, materia, lapso), status=status.HTTP_201_CREATED)
 
     def patch(self, request):
         materia, lapso, error = self._resolver_materia_lapso(request)
@@ -4383,7 +4386,7 @@ class PlanEvaluacionView(APIView):
                 config.save(update_fields=['version', 'actualizado_en'])
 
         plan = PlanEvaluacion.objects.filter(pk=plan.pk).prefetch_related('bloques__items').first()
-        return Response(PlanEvaluacionSerializer(plan).data, status=status.HTTP_200_OK)
+        return Response(self._serializar_plan_con_contexto(plan, materia, lapso), status=status.HTTP_200_OK)
 
 
 class PlanEvaluacionNotasView(APIView):

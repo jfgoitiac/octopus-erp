@@ -67,7 +67,15 @@ export default function PlanEvaluacionPanel({
 
   const iniciarEdicion = () => {
     setBloquesForm(plan?.bloques?.length
-      ? plan.bloques.map(b => ({ ...b, items: (b.items || []).map(it => ({ ...it })) }))
+      ? plan.bloques.map(b => ({
+        ...b,
+        items: (b.items || []).map(it => ({
+          ...it,
+          valor_maximo: !esLiteral && b.modo === 'promedio' && (it.valor_maximo == null || it.valor_maximo === '')
+            ? '20'
+            : (it.valor_maximo ?? ''),
+        })),
+      }))
       : [nuevoBloque(fechaInicio, fechaFin)]);
     setEditando(true);
   };
@@ -577,6 +585,16 @@ function BuilderPlan({
             >
               <Plus size={13} /> Agregar ítem
             </button>
+            {!esLiteral && (b.modo || 'puntos') === 'puntos' && (() => {
+              const sumaItems = (b.items || []).reduce((acc, it) => acc + (Number(it.valor_maximo) || 0), 0);
+              const pesoBloque = Number(b.total_puntos) || 0;
+              if (Math.abs(sumaItems - pesoBloque) < 0.001) return null;
+              return (
+                <p className="text-[11px] font-medium" style={{ color: '#b45309' }}>
+                  Suma de ítems: {Number(sumaItems.toFixed(2))} / {pesoBloque} pts (en modo Puntos deben coincidir).
+                </p>
+              );
+            })()}
           </div>
         </div>
       ))}

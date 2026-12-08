@@ -56,7 +56,11 @@ export function useMaterias() {
       await cargar();
       return true;
     } catch (error) {
-      const message = error.response?.data?.error || error.response?.data?.nombre?.[0] || 'Error al actualizar la materia.';
+      const data = error.response?.data;
+      const detalle = data && typeof data === 'object'
+        ? Object.values(data).flat(2).find(v => typeof v === 'string')
+        : null;
+      const message = data?.error || detalle || 'Error al actualizar la materia.';
       toast.error(message);
       return false;
     } finally {
