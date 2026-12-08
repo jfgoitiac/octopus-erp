@@ -9,7 +9,7 @@ import {
   PieInstitucionalPreview,
 } from '../documentos/EncabezadoInstitucionalPreview';
 import { construirFilasBoletinMediaGeneral } from '../../utils/boletinPdf';
-import { mostrarCedula } from '../../utils/cedulaEscolar';
+import { formatearCedula } from '../../utils/cedulaEscolar';
 import { INPUT_STYLE } from '../../constants/styles';
 
 const formatearDecimal2 = (valor) => {
@@ -121,8 +121,7 @@ export function VistaPreviaBoletin({
   const tabla = construirFilasBoletinMediaGeneral(estudiante.materias || [], lapsos);
   const nombreFirmante = [firmante.nombres, firmante.apellidos].filter(Boolean).join(' ').trim();
   const cargoFirmante = firmante.cargo || 'Director(a)';
-  const cedulaEstudiante =
-    estudiante.cedula || mostrarCedula(estudiante.cedula_escolar, 'N/A');
+  const cedulaEstudiante = formatearCedula(estudiante.cedula || estudiante.cedula_escolar, 'N/A');
   const subtituloEncabezado = (configuracion.subtitulo_encabezado ?? '').trim();
   const piePagina = (configuracion.pie_pagina || '').trim();
   const fechaGenerado = format(new Date(), "dd 'de' MMMM yyyy", { locale: es });
@@ -412,7 +411,7 @@ export function VistaPreviaBoletin({
                     {nombreFirmante || cargoFirmante}
                   </p>
                   <p className="text-xs text-slate-500">
-                    {[nombreFirmante ? cargoFirmante : '', firmante.cedula ? `C.I.: ${firmante.cedula}` : '']
+                    {[nombreFirmante ? cargoFirmante : '', firmante.cedula ? `C.I.: ${formatearCedula(firmante.cedula, firmante.cedula)}` : '']
                       .filter(Boolean)
                       .join(' · ') || 'Firma y Sello del Plantel'}
                   </p>

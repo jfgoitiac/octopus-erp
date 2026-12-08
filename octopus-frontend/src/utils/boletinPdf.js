@@ -2,11 +2,53 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { mostrarCedula } from './cedulaEscolar';
+import { formatearCedula } from './cedulaEscolar';
 import { esResultadoProvisional, normalizarCalificacion, resumenProgresoCalificacion, usaEvaluacionesLegacy, valorVisibleCalificacion } from './calificaciones';
 import { formatearRif, normalizarInstitucionDocumento } from './institucionDocumento';
 
 const BRAND = '#0fa3b1';
+
+function _crearWillDrawCellTablaRedondeada(
+  doc,
+  { marginX, contentW, brandRgb, bodyLength, lastColIdx, radius = 2.5 },
+) {
+  return (data) => {
+    if (data.section === 'head') {
+      if (data.column.index === 0) {
+        const headY = data.cell.y;
+        const headH = data.cell.height;
+        const r = Math.min(radius, headH / 2);
+        doc.setFillColor(...brandRgb);
+        doc.roundedRect(marginX, headY, contentW, headH, r, r, 'F');
+        doc.rect(marginX, headY + r, contentW, Math.max(0, headH - r), 'F');
+      }
+      return;
+    }
+
+    if (data.section === 'body' && bodyLength > 0 && data.row.index === bodyLength - 1) {
+      data.cell.styles.lineWidth = 0;
+      const fill = data.cell.styles.fillColor;
+      const esColorValido = Array.isArray(fill) && fill.length === 3;
+      const esEsquinaIzq = data.column.index === 0;
+      const esEsquinaDer = data.column.index === lastColIdx;
+
+      if (esColorValido && (esEsquinaIzq || esEsquinaDer)) {
+        const { x, y, width: w, height: h } = data.cell;
+        const r = Math.min(radius, h / 2, w / 2);
+        doc.setFillColor(fill[0], fill[1], fill[2]);
+        doc.roundedRect(x, y, w, h, r, r, 'F');
+        doc.rect(x, y, w, Math.max(0, h - r), 'F');
+        if (esEsquinaIzq) {
+          doc.rect(x + r, y, Math.max(0, w - r), h, 'F');
+        }
+        if (esEsquinaDer) {
+          doc.rect(x, y, Math.max(0, w - r), h, 'F');
+        }
+        data.cell.styles.fillColor = false;
+      }
+    }
+  };
+}
 
 function _hexARgb(hex, fallback = [15, 163, 177]) {
   if (typeof hex !== 'string') return fallback;
@@ -333,7 +375,7 @@ export function generarBoletinPDF(boletin = {}, institucion = {}, { descargar = 
   doc.text('Cédula:', col2, infoY);
   doc.setFont('helvetica', 'normal');
   doc.text(
-    truncarUnaLinea(doc, mostrarCedula(boletin.alumno?.cedula_escolar, 'N/A'), pageW - marginX - (col2 + 16)),
+    truncarUnaLinea(doc, formatearCedula(boletin.alumno?.cedula_escolar, 'N/A'), pageW - marginX - (col2 + 16)),
     col2 + 16,
     infoY,
   );
@@ -401,10 +443,11 @@ export function generarBoletinPDF(boletin = {}, institucion = {}, { descargar = 
       lineWidth: 0.2,
     },
     headStyles: {
-      fillColor: brandRgb,
+      fillColor: false,
       textColor: [255, 255, 255],
       fontStyle: 'bold',
       fontSize: 7.8,
+      lineWidth: 0,
     },
     bodyStyles: {
       fillColor: [255, 255, 255],
@@ -420,6 +463,14 @@ export function generarBoletinPDF(boletin = {}, institucion = {}, { descargar = 
       [tabla.incluyeLegacy ? 5 : 2]: { halign: 'center', fontStyle: 'bold' },
       [tabla.incluyeLegacy ? 6 : 3]: { halign: 'center' },
     },
+    willDrawCell: _crearWillDrawCellTablaRedondeada(doc, {
+      marginX,
+      contentW,
+      brandRgb,
+      bodyLength: tabla.body.length,
+      lastColIdx: tabla.head.length - 1,
+      radius: 2.5,
+    }),
     margin: {
       left: marginX,
       right: marginX,
@@ -478,7 +529,7 @@ export function generarBoletinPDF(boletin = {}, institucion = {}, { descargar = 
     doc.setTextColor(100, 116, 139);
     const detalleFirmante = [
       nombreFirmante ? cargoFirmante : '',
-      firmante.cedula ? `C.I.: ${firmante.cedula}` : '',
+      firmante.cedula ? `C.I.: ${formatearCedula(firmante.cedula, firmante.cedula)}` : '',
     ].filter(Boolean).join(' · ');
     doc.text(truncarUnaLinea(doc, detalleFirmante, 66), pageW - 47, sigY + 7.8, { align: 'center' });
   }
@@ -888,7 +939,7 @@ export function generarLoteBoletinesPDF(
     doc.setFillColor(248, 250, 252);
     doc.roundedRect(marginX, cursorY, contentW, densidad.cardH, 2, 2, 'FD');
 
-    const cedulaTexto = est?.cedula || mostrarCedula(est?.cedula_escolar, 'N/A');
+    const cedulaTexto = formatearCedula(est?.cedula || est?.cedula_escolar, 'N/A');
     const gradoTexto = est?.grado_nombre || lote.grado_nombre || 'N/A';
     const periodoTexto = lote.periodo_nombre || 'N/A';
     const lapsoTexto = lote.lapso_nombre || 'N/A';
@@ -950,11 +1001,12 @@ export function generarLoteBoletinesPDF(
         overflow: 'ellipsize',
       },
       headStyles: {
-        fillColor: brandRgbLote,
+        fillColor: false,
         textColor: [255, 255, 255],
         fontStyle: 'bold',
         fontSize: densidad.headFontSize,
         halign: 'center',
+        lineWidth: 0,
       },
       bodyStyles: {
         fillColor: [255, 255, 255],
@@ -983,6 +1035,14 @@ export function generarLoteBoletinesPDF(
           data.cell.styles.textColor = [148, 163, 184];
         }
       },
+      willDrawCell: _crearWillDrawCellTablaRedondeada(doc, {
+        marginX,
+        contentW,
+        brandRgb: brandRgbLote,
+        bodyLength: tabla.body.length,
+        lastColIdx: tabla.head.length - 1,
+        radius: 2.5,
+      }),
       margin: { left: marginX, right: marginX, bottom: tableBottomMargin },
     });
 
@@ -1141,7 +1201,7 @@ export function generarLoteBoletinesPDF(
     doc.setTextColor(90, 100, 112);
     const detalleFirmante = [
       nombreFirmante ? cargoFirmante : '',
-      firmante.cedula ? `C.I.: ${firmante.cedula}` : '',
+      firmante.cedula ? `C.I.: ${formatearCedula(firmante.cedula, firmante.cedula)}` : '',
     ]
       .filter(Boolean)
       .join(' · ');

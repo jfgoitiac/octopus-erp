@@ -6,7 +6,7 @@ import { useBoletin } from '../hooks/useBoletin';
 import { useInstitucionPDF } from '../hooks/useInstitucionPDF';
 import { generarBoletinPDF } from '../utils/boletinPdf';
 import { normalizarInstitucionDocumento } from '../utils/institucionDocumento';
-import { mostrarCedula } from '../utils/cedulaEscolar';
+import { formatearCedula } from '../utils/cedulaEscolar';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Card } from '../components/ui/Card';
 import { Tabla } from '../components/ui/Tabla';
@@ -296,7 +296,7 @@ const Boletin = () => {
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 p-4 rounded-xl border border-slate-200/90 bg-slate-50/70">
               {[
                 { label: 'Alumno', val: `${boletin.alumno?.nombre} ${boletin.alumno?.apellido}` },
-                { label: 'Cédula Escolar', val: mostrarCedula(boletin.alumno?.cedula_escolar, 'N/A') },
+                { label: 'Cédula Escolar', val: formatearCedula(boletin.alumno?.cedula_escolar, 'N/A') },
                 { label: 'Grado', val: boletin.alumno?.grado_seccion || 'N/A' },
                 { label: 'Lapso', val: `${boletin.lapso?.nombre} — ${boletin.lapso?.periodo_escolar}` },
               ].map(item => (
@@ -408,7 +408,7 @@ const Boletin = () => {
                       <p className="text-xs font-semibold text-slate-700">{nombreFirmante || cargoFirmante}</p>
                       {(nombreFirmante || firmante.cedula) && (
                         <p className="text-[11px] text-slate-500">
-                          {[nombreFirmante ? cargoFirmante : '', firmante.cedula ? `C.I.: ${firmante.cedula}` : '']
+                          {[nombreFirmante ? cargoFirmante : '', firmante.cedula ? `C.I.: ${formatearCedula(firmante.cedula, firmante.cedula)}` : '']
                             .filter(Boolean)
                             .join(' · ')}
                         </p>
