@@ -55,6 +55,111 @@ def _aportantes_activas_queryset(materia, lapso):
     return qs
 
 
+def presupuesto_aporte_externo(aportante, lapso, plan_aporte=None):
+    """Puntos del presupuesto de 20 que consume una materia aportante en las demás."""
+    if aportante.puntos_aporte_externo is not None and aportante.puntos_aporte_externo > 0:
+        return Decimal(str(aportante.puntos_aporte_externo))
+    if plan_aporte is None:
+        plan_aporte = PlanEvaluacion.objects.filter(
+            materia=aportante, lapso=lapso,
+        ).prefetch_related('bloques').first()
+    if not plan_aporte:
+        return Decimal('0')
+    return sum(
+        (bloque.total_puntos or Decimal('0'))
+        for bloque in plan_aporte.bloques.all()
+    )
+
+
+def _calcular_aportes_externos(alumno, materia, lapso):
+    """Calcula aportes externos activos (ej. EREC) para un alumno en una materia numérica."""
+    aportes_lista = []
+    valores_sumables = []
+    evaluados_ext = 0
+    esperados_ext = 0
+
+    if materia.tipo_evaluacion != 'numerica':
+        return aportes_lista, valores_sumables, evaluados_ext, esperados_ext
+
+    for aportante in _aportantes_activas_queryset(materia, lapso):
+        plan_aporte = PlanEvaluacion.objects.filter(
+            materia=aportante, lapso=lapso,
+        ).prefetch_related(
+            Prefetch(
+                'bloques__items__notas',
+                queryset=NotaItemEvaluacion.objects.filter(alumno=alumno),
+            )
+        ).first()
+        if not plan_aporte:
+            continue
+
+        bloques_aporte = list(plan_aporte.bloques.all())
+        presupuesto_plan = sum(
+            (b.total_puntos or Decimal('0')) for b in bloques_aporte
+        )
+        modo_proporcional = (
+            aportante.puntos_aporte_externo is not None
+            and aportante.puntos_aporte_externo > 0
+        )
+        valores_bloques_aportante = []
+
+        for bloque in bloques_aporte:
+            items_aporte = list(bloque.items.all())
+            notas_aporte = {
+                nota.item_id: nota for item in items_aporte for nota in item.notas.all()
+            }
+            esperados_ext += len(items_aporte)
+            evaluados_ext += len(notas_aporte)
+            numericos = [
+                (Decimal(str(notas_aporte[item.id].valor_numerico)), item.valor_maximo)
+                for item in items_aporte
+                if item.id in notas_aporte
+                and notas_aporte[item.id].valor_numerico is not None
+            ]
+            valor = None
+            peso = Decimal(str(bloque.total_puntos or 0))
+            if numericos:
+                valor = (
+                    (
+                        sum(v / Decimal(str(maximo)) for v, maximo in numericos)
+                        / len(numericos) * peso
+                        if all(maximo is not None and maximo > 0 for _, maximo in numericos)
+                        else None
+                    )
+                    if bloque.modo == 'promedio'
+                    else sum(v for v, _ in numericos)
+                )
+                if valor is not None:
+                    valores_bloques_aportante.append(valor)
+            if not modo_proporcional:
+                if valor is not None:
+                    valores_sumables.append(valor)
+                aportes_lista.append({
+                    'materia_id': aportante.id,
+                    'materia_nombre': aportante.nombre,
+                    'bloque_id': bloque.id,
+                    'valor': _decimal(valor),
+                })
+
+        if modo_proporcional:
+            tope_aporte = Decimal(str(aportante.puntos_aporte_externo))
+            if valores_bloques_aportante:
+                base = presupuesto_plan if presupuesto_plan > 0 else ESCALA_MAXIMA
+                nota_aportante = sum(valores_bloques_aportante)
+                valor_prop = min((nota_aportante / base) * tope_aporte, tope_aporte)
+                valores_sumables.append(valor_prop)
+            else:
+                valor_prop = None
+            aportes_lista.append({
+                'materia_id': aportante.id,
+                'materia_nombre': aportante.nombre,
+                'bloque_id': None,
+                'valor': _decimal(valor_prop),
+            })
+
+    return aportes_lista, valores_sumables, evaluados_ext, esperados_ext
+
+
 def resolver_fuente(materia, lapso):
     """Retorna la configuración autoritativa, sin inferir por existencia.
 
@@ -106,10 +211,7 @@ def validar_configuracion(materia, lapso):
                 None,
             )
             if plan_aporte:
-                presupuesto += sum(
-                    (bloque.total_puntos or Decimal('0'))
-                    for bloque in plan_aporte.bloques.all()
-                )
+                presupuesto += presupuesto_aporte_externo(aportante, lapso, plan_aporte=plan_aporte)
         if presupuesto > ESCALA_MAXIMA:
             inconsistencias.append('presupuesto_supera_20')
 
@@ -198,8 +300,12 @@ def _calcular_legacy(alumno, materia, lapso, config, inconsistencias):
         'esperados': esperadas,
         'porcentaje': round(evaluadas / esperadas * 100, 2) if esperadas else 0,
     }
-    if valores:
-        resultado['valor_provisional'] = _decimal(sum(valores) / len(valores))
+    aportes_lista, valores_ext, _, _ = _calcular_aportes_externos(alumno, materia, lapso)
+    resultado['aportes_externos'] = aportes_lista
+    if valores or valores_ext:
+        base_legacy = (sum(valores) / len(valores)) if valores else Decimal('0')
+        total_ext = sum(valores_ext) if valores_ext else Decimal('0')
+        resultado['valor_provisional'] = _decimal(min(base_legacy + total_ext, ESCALA_MAXIMA))
     return _finalizar(resultado, lapso, evaluadas == esperadas)
 
 
@@ -275,53 +381,13 @@ def _calcular_plan(alumno, materia, lapso, config, inconsistencias):
     # Los aportes externos consumen el mismo presupuesto de 20 y forman parte
     # de la completitud, nunca se suman fuera del contrato canónico.
     if materia.tipo_evaluacion == 'numerica':
-        aportantes = _aportantes_activas_queryset(materia, lapso)
-        for aportante in aportantes:
-            plan_aporte = PlanEvaluacion.objects.filter(
-                materia=aportante, lapso=lapso,
-            ).prefetch_related(
-                Prefetch(
-                    'bloques__items__notas',
-                    queryset=NotaItemEvaluacion.objects.filter(alumno=alumno),
-                )
-            ).first()
-            if not plan_aporte:
-                continue
-            for bloque in plan_aporte.bloques.all():
-                items_aporte = list(bloque.items.all())
-                notas_aporte = {
-                    nota.item_id: nota for item in items_aporte for nota in item.notas.all()
-                }
-                esperados += len(items_aporte)
-                evaluados += len(notas_aporte)
-                numericos = [
-                    (Decimal(str(notas_aporte[item.id].valor_numerico)), item.valor_maximo)
-                    for item in items_aporte
-                    if item.id in notas_aporte
-                    and notas_aporte[item.id].valor_numerico is not None
-                ]
-                valor = None
-                peso = Decimal(str(bloque.total_puntos or 0))
-                if numericos:
-                    valor = (
-                        (
-                            sum(v / Decimal(str(maximo)) for v, maximo in numericos)
-                            / len(numericos) * peso
-                            if all(maximo is not None and maximo > 0 for _, maximo in numericos)
-                            else None
-                        )
-                        if bloque.modo == 'promedio'
-                        else sum(v for v, _ in numericos)
-                    )
-                    if valor is not None:
-                        valores_bloques.append(valor)
-                resultado['aportes_externos'].append({
-                    'materia_id': aportante.id,
-                    'materia_nombre': aportante.nombre,
-                    'bloque_id': bloque.id,
-                    'valor': _decimal(valor),
-                })
-
+        aportes_lista, valores_ext, evaluados_ext, esperados_ext = _calcular_aportes_externos(
+            alumno, materia, lapso,
+        )
+        resultado['aportes_externos'].extend(aportes_lista)
+        valores_bloques.extend(valores_ext)
+        esperados += esperados_ext
+        evaluados += evaluados_ext
         resultado['progreso'] = {
             'evaluados': evaluados,
             'esperados': esperados,

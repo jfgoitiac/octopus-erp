@@ -181,6 +181,7 @@ export function useHorarios(paqueteId, grado) {
         tipo_evaluacion: form.tipo_evaluacion,
         cuenta_para_promedio: form.cuenta_para_promedio,
         aporta_a_todas_las_materias: form.aporta_a_todas_las_materias,
+        puntos_aporte_externo: form.puntos_aporte_externo ?? null,
         docente_id: form.docente_id,
       });
       setMaterias(prev => prev.map(materia => materia.id === form.id ? respuesta.data : materia));

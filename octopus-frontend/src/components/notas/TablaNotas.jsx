@@ -22,6 +22,21 @@ export function TablaNotas({ notas, loading, lapsoActivo, onNotaChange }) {
   // leer la primera celda con dato al copiar una columna completa.
   const inputRefs = useRef([]);
 
+  const aportantesExternos = [];
+  const vistosAporte = new Set();
+  for (const fila of notas) {
+    const lista = fila.aportes_externos || fila.resultado?.aportes_externos || [];
+    for (const ap of lista) {
+      if (ap?.materia_id != null && !vistosAporte.has(ap.materia_id)) {
+        vistosAporte.add(ap.materia_id);
+        aportantesExternos.push({
+          materia_id: ap.materia_id,
+          materia_nombre: ap.materia_nombre || 'Aporte externo',
+        });
+      }
+    }
+  }
+
   const setInputRef = (fila, col) => el => {
     if (!inputRefs.current[fila]) inputRefs.current[fila] = [];
     inputRefs.current[fila][col] = el;
@@ -81,7 +96,7 @@ export function TablaNotas({ notas, loading, lapsoActivo, onNotaChange }) {
         <table className="w-full text-left border-collapse min-w-[640px]">
           <thead>
             <tr>
-              {CABECERAS.map(h => {
+              {CABECERAS.slice(0, 5).map(h => {
                 const colEvalIdx = LABELS_EVAL.indexOf(h);
                 const esColumnaEval = colEvalIdx !== -1;
                 return (
@@ -108,6 +123,24 @@ export function TablaNotas({ notas, loading, lapsoActivo, onNotaChange }) {
                   </th>
                 );
               })}
+              {aportantesExternos.map(ap => (
+                <th
+                  key={`legacy-ap-head-${ap.materia_id}`}
+                  className="px-3 py-3 text-[11px] uppercase tracking-widest text-center"
+                  style={{ color: 'var(--pb)', background: 'var(--porcelain)', borderBottom: '0.5px solid var(--border-md)' }}
+                >
+                  + {ap.materia_nombre}
+                </th>
+              ))}
+              {CABECERAS.slice(5).map(h => (
+                <th
+                  key={h}
+                  className="px-4 py-3 text-[11px] uppercase tracking-widest"
+                  style={{ color: 'var(--ash)', background: 'var(--porcelain)', borderBottom: '0.5px solid var(--border-md)' }}
+                >
+                  {h}
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>
@@ -116,7 +149,7 @@ export function TablaNotas({ notas, loading, lapsoActivo, onNotaChange }) {
               : notas.length === 0
                 ? (
                   <tr>
-                    <td colSpan={7} className="px-4 py-16 text-center text-sm" style={{ color: 'var(--ash)' }}>
+                    <td colSpan={7 + aportantesExternos.length} className="px-4 py-16 text-center text-sm" style={{ color: 'var(--ash)' }}>
                       No hay alumnos en este grado para el lapso seleccionado.
                     </td>
                   </tr>
@@ -158,6 +191,21 @@ export function TablaNotas({ notas, loading, lapsoActivo, onNotaChange }) {
                         />
                       </td>
                     ))}
+
+                    {aportantesExternos.map(ap => {
+                      const lista = nota.aportes_externos || nota.resultado?.aportes_externos || [];
+                      const aportes = lista.filter(i => i.materia_id === ap.materia_id && i.valor != null);
+                      const suma = aportes.length
+                        ? aportes.reduce((acc, i) => acc + Number(i.valor), 0)
+                        : null;
+                      return (
+                        <td key={`legacy-ap-${nota.alumno_id}-${ap.materia_id}`} className="px-3 py-3 text-center whitespace-nowrap">
+                          <span className="text-xs font-semibold" style={{ color: suma != null ? 'var(--pb)' : 'var(--ash)' }}>
+                            {suma != null ? `+${Number(suma.toFixed(2))}` : '—'}
+                          </span>
+                        </td>
+                      );
+                    })}
 
                     <td className="px-4 py-3">
                       <span className="block text-sm font-bold" style={{ color: nota.aprobado === true ? '#16a34a' : nota.aprobado === false ? 'var(--red)' : 'var(--ash)' }}>

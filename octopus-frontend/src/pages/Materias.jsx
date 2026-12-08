@@ -106,7 +106,9 @@ const Materias = () => {
                         className="text-[10px] font-semibold px-2 py-0.5 rounded-full"
                         style={{ background: 'var(--pb-light, #e0f2fe)', color: 'var(--pb)' }}
                       >
-                        Aporta a todas
+                        {materia.puntos_aporte_externo
+                          ? `Aporta ${Number(materia.puntos_aporte_externo)} pts`
+                          : 'Aporta a todas'}
                       </span>
                     )}
                   </div>

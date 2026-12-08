@@ -157,6 +157,13 @@ class Materia(models.Model):
     # automáticamente al total de TODAS las demás materias del mismo
     # grado_seccion+lapso (ver services de cálculo del plan de evaluación).
     aporta_a_todas_las_materias = models.BooleanField(default=False)
+    # Si se define (ej. 2.00), la materia puede evaluarse sobre 20 pts para su
+    # propia definitiva/boletín mientras aporta proporcionalmente hasta este
+    # máximo de puntos a las demás materias. Si es NULL, aporta la suma directa
+    # de sus bloques (compatibilidad con planes históricos).
+    puntos_aporte_externo = models.DecimalField(
+        max_digits=5, decimal_places=2, null=True, blank=True,
+    )
     # Si es False, la materia queda fuera de los cálculos de promedio general
     # (ej. rendimiento por sección) aunque siga teniendo notas cargadas.
     cuenta_para_promedio = models.BooleanField(default=True)

@@ -15,6 +15,7 @@ const buildForm = (materia) => ({
   tipo_evaluacion:           materia?.tipo_evaluacion ?? 'numerica',
   cuenta_para_promedio:      materia?.cuenta_para_promedio ?? true,
   aporta_a_todas_las_materias: materia?.aporta_a_todas_las_materias ?? false,
+  puntos_aporte_externo:     materia?.puntos_aporte_externo ?? '',
   docente_id:                materia?.docente_id ?? materia?.docente?.id ?? null,
 });
 
@@ -37,7 +38,23 @@ export const ModalMateria = ({ materia, mostrarGrado = false, saving, onClose, o
       toast.warning('Las horas académicas deben estar entre 1 y 30.');
       return;
     }
-    onSave({ ...form, horas_academicas: horas });
+    const esNumerica = form.tipo_evaluacion === 'numerica';
+    const aporta = esNumerica && form.aporta_a_todas_las_materias;
+    let puntosAporte = null;
+    if (aporta && form.puntos_aporte_externo !== '' && form.puntos_aporte_externo !== null) {
+      const parsed = Number(form.puntos_aporte_externo);
+      if (Number.isNaN(parsed) || parsed <= 0 || parsed > 20) {
+        toast.warning('Los puntos de aporte externo deben ser mayores que 0 y hasta 20.');
+        return;
+      }
+      puntosAporte = parsed;
+    }
+    onSave({
+      ...form,
+      horas_academicas: horas,
+      aporta_a_todas_las_materias: aporta,
+      puntos_aporte_externo: puntosAporte,
+    });
   };
 
   const setCheckbox = (field) => (e) => setForm(prev => ({ ...prev, [field]: e.target.checked }));
@@ -247,6 +264,32 @@ export const ModalMateria = ({ materia, mostrarGrado = false, saving, onClose, o
                 ? 'Suma automáticamente los puntos del Plan de Evaluación de esta materia a todas las demás materias numéricas activas del mismo grado y lapso (dentro del tope de 20 pts).'
                 : 'Solo disponible para materias con evaluación numérica.'}
             </p>
+            {form.tipo_evaluacion === 'numerica' && form.aporta_a_todas_las_materias && (
+              <div className="mt-3 pl-6">
+                <label
+                  htmlFor="materia-puntos-aporte"
+                  className="block text-[11px] uppercase tracking-widest mb-1"
+                  style={{ color: 'var(--ash)' }}
+                >
+                  Puntos máximos que aporta (opcional)
+                </label>
+                <input
+                  id="materia-puntos-aporte"
+                  type="number"
+                  min="0.5"
+                  max="20"
+                  step="0.5"
+                  placeholder="Ej: 2 (vacío = suma sus bloques)"
+                  className="w-full px-3 py-2 rounded-lg text-sm outline-none"
+                  style={INPUT_STYLE}
+                  value={form.puntos_aporte_externo}
+                  onChange={set('puntos_aporte_externo')}
+                />
+                <p className="text-[11px] mt-1" style={{ color: 'var(--ash)' }}>
+                  Úsalo si esta materia lleva su propia nota sobre 20 pts en el boletín y solo aporta una parte proporcional (ej. 2 pts) a las demás materias.
+                </p>
+              </div>
+            )}
           </div>
 
       </form>

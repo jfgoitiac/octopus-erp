@@ -102,7 +102,7 @@ class MateriaSerializer(serializers.ModelSerializer):
             'docente_nombre',
             'activa', 'horas_academicas', 'sede', 'periodo_id', 'seccion_id', 'grado_id',
             # Plan de Evaluación (sistema nuevo) — editables solo por admin/control de estudios
-            'tipo_evaluacion', 'aporta_a_todas_las_materias', 'cuenta_para_promedio',
+            'tipo_evaluacion', 'aporta_a_todas_las_materias', 'puntos_aporte_externo', 'cuenta_para_promedio',
         ]
 
     def get_docente_username(self, obj):
@@ -112,6 +112,27 @@ class MateriaSerializer(serializers.ModelSerializer):
 
     def get_docente_nombre(self, obj):
         return obj.docente.nombre_completo if obj.docente else None
+
+    def validate_puntos_aporte_externo(self, value):
+        if value is None:
+            return None
+        if value <= 0 or value > 20:
+            raise serializers.ValidationError('Los puntos de aporte externo deben ser mayores que 0 y hasta 20.')
+        return value
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        tipo = attrs.get('tipo_evaluacion', getattr(self.instance, 'tipo_evaluacion', 'numerica'))
+        aporta = attrs.get(
+            'aporta_a_todas_las_materias',
+            getattr(self.instance, 'aporta_a_todas_las_materias', False),
+        )
+        if tipo != 'numerica':
+            attrs['aporta_a_todas_las_materias'] = False
+            attrs['puntos_aporte_externo'] = None
+        elif not aporta:
+            attrs['puntos_aporte_externo'] = None
+        return attrs
 
     def validate_docente_id(self, value):
         # Solo se puede asignar como docente a un usuario cuyo perfil tenga rol 'docente'.

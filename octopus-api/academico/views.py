@@ -49,6 +49,7 @@ from .calificaciones import (
     calcular_calificacion,
     calcular_calificaciones_seccion,
     limpiar_notas_legacy_vacias,
+    presupuesto_aporte_externo,
     reconciliar_fuente_calificacion,
     resumen_fuentes_calificacion,
     tiene_notas_legacy_reales,
@@ -4095,10 +4096,15 @@ def _validar_payload_plan(materia, lapso, bloques):
         ).exclude(pk=materia.pk)
         if materia.periodo_id:
             aportantes = aportantes.filter(periodo_id=materia.periodo_id)
-        presupuesto += sum(_presupuesto_plan_existente(m, lapso) for m in aportantes)
+        presupuesto += sum(presupuesto_aporte_externo(m, lapso) for m in aportantes)
     if materia.tipo_evaluacion == 'numerica' and presupuesto > Decimal('20'):
         errores.append('El presupuesto total del plan no puede superar 20 puntos.')
     if materia.tipo_evaluacion == 'numerica' and materia.aporta_a_todas_las_materias:
+        aporte_a_destinos = (
+            Decimal(str(materia.puntos_aporte_externo))
+            if materia.puntos_aporte_externo is not None and materia.puntos_aporte_externo > 0
+            else presupuesto
+        )
         destinos = Materia.objects.filter(
             activa=True,
             sede_id=materia.sede_id,
@@ -4110,7 +4116,7 @@ def _validar_payload_plan(materia, lapso, bloques):
         if materia.periodo_id:
             destinos = destinos.filter(periodo_id=materia.periodo_id)
         for destino in destinos:
-            total_destino = _presupuesto_plan_existente(destino, lapso) + presupuesto
+            total_destino = _presupuesto_plan_existente(destino, lapso) + aporte_a_destinos
             if total_destino > Decimal('20'):
                 errores.append(
                     f'El aporte haría que el plan de "{destino.nombre}" supere 20 puntos.'
@@ -4212,7 +4218,7 @@ class PlanEvaluacionView(APIView):
             if materia.periodo_id:
                 aportantes = aportantes.filter(periodo_id=materia.periodo_id)
             for aportante in aportantes:
-                pts = _presupuesto_plan_existente(aportante, lapso)
+                pts = presupuesto_aporte_externo(aportante, lapso)
                 if pts > 0:
                     aportes_externos_plan.append({
                         'materia_id': aportante.id,

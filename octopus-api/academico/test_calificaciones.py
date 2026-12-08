@@ -613,3 +613,44 @@ class AporteERECTests(CalificacionesBase):
         self.assertEqual(res['aportes_externos'], [])
         self.assertEqual(res['inconsistencias'], [])
 
+    def test_erec_con_nota_propia_sobre_20_y_aporte_proporcional_separado(self):
+        # EREC se evalúa sobre 20 pts para su propio boletín, pero solo aporta 2 pts a otras materias
+        erec, _, _, item_erec = self._crear_erec(
+            modo='puntos', total_puntos=Decimal('20.00'), valor_maximo=Decimal('20.00'),
+        )
+        erec.puntos_aporte_externo = Decimal('2.00')
+        erec.save(update_fields=['puntos_aporte_externo'])
+
+        mate, _, _, item_mate = self._crear_materia_destino('Matemática', total_puntos=Decimal('18.00'))
+        NotaItemEvaluacion.objects.create(item=item_erec, alumno=self.alumno, valor_numerico=Decimal('15.00'))
+        NotaItemEvaluacion.objects.create(item=item_mate, alumno=self.alumno, valor_numerico=Decimal('16.00'))
+
+        # EREC conserva su propia nota de 15/20
+        propia = calcular_calificacion(self.alumno, erec, self.lapso)
+        self.assertEqual(propia['valor_provisional'], Decimal('15.00'))
+
+        # Matemática recibe 15/20 * 2 = 1.50 pts -> 16 + 1.50 = 17.50 y sin presupuesto_supera_20
+        res_mate = calcular_calificacion(self.alumno, mate, self.lapso)
+        self.assertEqual(res_mate['valor_provisional'], Decimal('17.50'))
+        self.assertEqual(res_mate['aportes_externos'][0]['valor'], Decimal('1.50'))
+        self.assertEqual(res_mate['inconsistencias'], [])
+
+    def test_erec_tambien_suma_a_materia_en_modo_legacy_con_tope_20(self):
+        erec, _, _, item_erec = self._crear_erec(
+            modo='puntos', total_puntos=Decimal('2.00'), valor_maximo=Decimal('2.00'),
+        )
+        NotaItemEvaluacion.objects.create(item=item_erec, alumno=self.alumno, valor_numerico=Decimal('2.00'))
+
+        historia = self.materia('Historia', 'numerica')
+        self.configurar(historia, 'legacy')
+        Nota.objects.create(
+            alumno=self.alumno, materia=historia, lapso=self.lapso,
+            evaluacion_1=19, evaluacion_2=19, evaluacion_3=19, evaluacion_4=19,
+        )
+        # 19 + 2 = 21 -> tope 20.00
+        res = calcular_calificacion(self.alumno, historia, self.lapso)
+        self.assertEqual(res['valor_provisional'], Decimal('20.00'))
+        self.assertEqual(len(res['aportes_externos']), 1)
+        self.assertEqual(res['aportes_externos'][0]['materia_id'], erec.id)
+        self.assertEqual(res['aportes_externos'][0]['valor'], Decimal('2.00'))
+
