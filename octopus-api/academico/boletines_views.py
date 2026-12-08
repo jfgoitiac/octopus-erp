@@ -314,9 +314,11 @@ class ConfiguracionBoletinView(APIView):
 
         try:
             with transaction.atomic():
+                # No encadenar select_related sobre FKs nullable (actualizado_por)
+                # con select_for_update(): PostgreSQL rechaza FOR UPDATE sobre el
+                # lado nullable de un LEFT OUTER JOIN con NotSupportedError.
                 config = (
                     ConfiguracionBoletin.objects.select_for_update()
-                    .select_related('actualizado_por')
                     .filter(sede_id=sede_id, nivel=nivel)
                     .first()
                 )
@@ -936,7 +938,6 @@ class ObservacionesBoletinView(APIView):
             existentes = {
                 obs.alumno_id: obs
                 for obs in ObservacionBoletin.objects.select_for_update()
-                .select_related('actualizado_por')
                 .filter(periodo=periodo, grado=grado, lapso=lapso)
             }
 
@@ -1486,7 +1487,7 @@ class LoteBoletinEstudiantesView(APIView):
                     )
 
         with transaction.atomic():
-            lote = LoteBoletin.objects.select_for_update().select_related(
+            lote = LoteBoletin.objects.select_for_update(of=('self',)).select_related(
                 'periodo', 'grado', 'lapso', 'sede',
                 'creado_por', 'actualizado_por', 'aprobado_por', 'publicado_por',
             ).get(pk=lote.pk)
@@ -1597,7 +1598,7 @@ class LoteBoletinAprobarView(APIView):
 
         with transaction.atomic():
             lote = (
-                LoteBoletin.objects.select_for_update()
+                LoteBoletin.objects.select_for_update(of=('self',))
                 .select_related(
                     'periodo', 'grado', 'lapso', 'sede', 'sede__configuracion',
                     'creado_por', 'actualizado_por', 'aprobado_por', 'publicado_por',
@@ -1695,7 +1696,7 @@ class LoteBoletinPublicarView(APIView):
 
         with transaction.atomic():
             lote = (
-                LoteBoletin.objects.select_for_update()
+                LoteBoletin.objects.select_for_update(of=('self',))
                 .select_related(
                     'periodo', 'grado', 'lapso', 'sede',
                     'creado_por', 'actualizado_por', 'aprobado_por', 'publicado_por',
@@ -1791,7 +1792,7 @@ class LoteBoletinReabrirView(APIView):
 
         with transaction.atomic():
             lote = (
-                LoteBoletin.objects.select_for_update()
+                LoteBoletin.objects.select_for_update(of=('self',))
                 .select_related(
                     'periodo', 'grado', 'lapso', 'sede',
                     'creado_por', 'actualizado_por', 'aprobado_por', 'publicado_por',
