@@ -788,6 +788,11 @@ export default function MatrizConsejo({ councilId, esGestor = true, refreshKey =
       {vistaPorMateria && materiaActiva && (
         <Card>
           <div className="space-y-4">
+            {matriz.es_preview && (
+              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                Vista previa administrativa. Prepare el consejo para habilitar ajustes; las notas faltantes se muestran como “—”.
+              </div>
+            )}
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
               <div>
                 <h3 className="text-base font-semibold" style={{ color: 'var(--jet)' }}>Calificaciones por materia</h3>

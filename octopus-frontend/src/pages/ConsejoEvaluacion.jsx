@@ -570,8 +570,8 @@ export default function ConsejoEvaluacion() {
             </div>
           </Card>
 
-          {/* Matriz interactiva cuando el consejo está en sesión, suspendido o cerrado */}
-          {['en_sesion', 'suspendido', 'cerrado'].includes(consejoActivo.estado) && (
+          {/* Vista administrativa siempre disponible; los ajustes se habilitan al preparar. */}
+          {['borrador', 'preparado', 'en_sesion', 'suspendido', 'cerrado'].includes(consejoActivo.estado) && (
             <MatrizConsejo councilId={consejoActivo.id} esGestor refreshKey={refreshKey} />
           )}
 

@@ -89,6 +89,9 @@ class ConsejoEvaluacionF3MatrizTests(TestCase):
             },
             format='json',
         ).data
+        self.preview_borrador = self.client_coord.get(
+            f"/api/consejo-evaluacion/consejos/{consejo['id']}/matriz/"
+        )
         prep = self.client_coord.post(
             f"/api/consejo-evaluacion/consejos/{consejo['id']}/preparar/",
             {'expected_version': consejo['version']},
@@ -100,6 +103,15 @@ class ConsejoEvaluacionF3MatrizTests(TestCase):
             format='json',
         ).data
         self.council_id = start['council']['id']
+
+    def test_matriz_preview_disponible_en_borrador(self):
+        self.assertEqual(self.preview_borrador.status_code, 200)
+        self.assertTrue(self.preview_borrador.data['es_preview'])
+        self.assertEqual(len(self.preview_borrador.data['materias']), 1)
+        self.assertEqual(len(self.preview_borrador.data['estudiantes']), 1)
+        celda = self.preview_borrador.data['estudiantes'][0]['celdas'][str(self.mat.id)]
+        self.assertIsNone(celda['snapshot_id'])
+        self.assertEqual(celda['nota_original'], '9.00')
 
     def test_matriz_ficha_estados_y_proyeccion(self):
         r_mat = self.client_coord.get(f'/api/consejo-evaluacion/consejos/{self.council_id}/matriz/')

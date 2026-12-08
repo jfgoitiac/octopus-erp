@@ -18,6 +18,7 @@ from .permissions import (
     puede_acceder_consejo,
     puede_editar_materia_en_consejo,
 )
+from .preparation import diagnosticar_preparacion_consejo
 from .serializers import (
     AdjustmentProposalSerializer,
     CouncilSessionSerializer,
@@ -123,6 +124,80 @@ def construir_payload_matriz(council, usuario):
     }
 
 
+def construir_payload_matriz_preview(council):
+    """Construye una matriz administrativa de solo lectura antes de crear snapshots."""
+    diagnostico = diagnosticar_preparacion_consejo(council)
+    materias = diagnostico['_materias_internas']
+    filas_internas = diagnostico['_filas_internas']
+
+    materias_payload = [{
+        'id': materia.id,
+        'nombre': materia.nombre,
+        'codigo': materia.codigo,
+        'tipo_evaluacion': materia.tipo_evaluacion,
+        'cuenta_para_promedio': True,
+        'docente_id': materia.docente_id,
+        'docente_nombre': materia.docente.nombre_completo if materia.docente else None,
+        'puede_editar': False,
+    } for materia in materias]
+
+    estudiantes_payload = []
+    for orden, fila in enumerate(filas_internas, start=1):
+        celdas = {}
+        for nota_info in fila['notas']:
+            materia = nota_info['materia']
+            nota = nota_info['nota_original']
+            resultado = nota_info['resultado']
+            celdas[str(materia.id)] = {
+                'snapshot_id': None,
+                'materia_id': materia.id,
+                'nota_original': str(nota) if nota is not None else None,
+                'nota_literal_original': nota_info['nota_literal_original'],
+                'nota_ajustada': str(nota) if nota is not None else None,
+                'diferencia': '0.00',
+                'tiene_ajuste': False,
+                'fundamento_academico': '',
+                'bloqueada_por_docente': True,
+                'motivo_bloqueo': 'Prepare el consejo para habilitar ajustes auditables.',
+                'estado_origen': resultado['estado'],
+                'propuestas_pendientes': 0,
+            }
+        estudiantes_payload.append({
+            'id': f"preview-{fila['alumno'].id}",
+            'alumno_id': fila['alumno'].id,
+            'alumno_nombre': f"{fila['apellido']}, {fila['nombre']}",
+            'alumno_cedula': fila['alumno'].cedula_escolar,
+            'orden': orden,
+            'estado': 'pendiente',
+            'promedio_original': str(fila['promedio_original']) if fila['promedio_original'] is not None else None,
+            'promedio_ajustado': str(fila['promedio_original']) if fila['promedio_original'] is not None else None,
+            'materias_reprobadas_original': fila['materias_reprobadas'],
+            'materias_reprobadas_ajustado': fila['materias_reprobadas'],
+            'asistencia_porcentaje': str(fila['asistencia_porcentaje']) if fila['asistencia_porcentaje'] is not None else None,
+            'observacion_consejo': '',
+            'version': 0,
+            'celdas': celdas,
+        })
+
+    total = len(estudiantes_payload)
+    return {
+        'council': EvaluationCouncilSerializer(council).data,
+        'es_preview': True,
+        'materias': sorted(materias_payload, key=lambda materia: (materia['nombre'].lower(), materia['id'])),
+        'estudiantes': estudiantes_payload,
+        'progreso': {
+            'total': total,
+            'pendiente': total,
+            'en_discusion': 0,
+            'pendiente_aprobacion': 0,
+            'revisado_sin_cambios': 0,
+            'revisado_con_ajustes': 0,
+            'revisados_total': 0,
+            'porcentaje_revisados': 0,
+        },
+    }
+
+
 class EvaluationCouncilMatrizView(APIView):
     """GET: matriz completa de calificaciones del consejo (F3)."""
     permission_classes = [IsConsejoRead]
@@ -136,6 +211,8 @@ class EvaluationCouncilMatrizView(APIView):
         )
         if not council or not puede_acceder_consejo(request.user, council):
             return Response({'error': 'Consejo no encontrado.', 'codigo': 'NO_ENCONTRADO', 'detalles': {}}, status=404)
+        if council.estado == 'borrador' and not council.students.exists():
+            return Response(construir_payload_matriz_preview(council))
         return Response(construir_payload_matriz(council, request.user))
 
 
