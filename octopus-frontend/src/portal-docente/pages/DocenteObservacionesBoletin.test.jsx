@@ -1,10 +1,11 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { toast } from 'react-toastify';
 import DocenteObservacionesBoletin from './DocenteObservacionesBoletin';
 import * as boletinesService from '../../api/boletines.service';
+import { solicitarNavegacionDocente } from '../utils/navigationGuard';
 
 vi.mock('react-toastify', () => ({
   toast: {
@@ -288,5 +289,44 @@ describe('DocenteObservacionesBoletin', () => {
       ],
     });
     expect(await screen.findByText('Guardado')).toBeInTheDocument();
+  });
+
+  it('protege cambios sin guardar al cambiar de lapso y al navegar desde el layout', async () => {
+    renderPage();
+    const textareaDiego = await screen.findByLabelText(/diego rojas/i);
+    fireEvent.change(textareaDiego, {
+      target: { value: 'Borrador todavía sin guardar.' },
+    });
+
+    // 1. Cambiar de lapso abre confirmación y no cambia hasta confirmar
+    const selectLapso = screen.getByLabelText(/lapso/i);
+    fireEvent.change(selectLapso, { target: { value: '102' } });
+    expect(await screen.findByText(/cambios sin guardar/i)).toBeInTheDocument();
+    expect(selectLapso).toHaveValue('101');
+
+    fireEvent.click(screen.getByRole('button', { name: /seguir editando/i }));
+    await waitFor(() => {
+      expect(screen.queryByText(/cambios sin guardar/i)).not.toBeInTheDocument();
+    });
+    expect(selectLapso).toHaveValue('101');
+
+    // 2. Navegación global del layout queda bloqueada y abre el modal
+    const clickEvent = { preventDefault: vi.fn() };
+    let permitido = true;
+    act(() => {
+      permitido = solicitarNavegacionDocente(clickEvent, {
+        type: 'to',
+        to: '/portal-docente/materias',
+      });
+    });
+    expect(permitido).toBe(false);
+    expect(clickEvent.preventDefault).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText(/cambios sin guardar/i)).toBeInTheDocument();
+
+    // 3. Descartar cambios cierra el modal y limpia el estado sucio
+    fireEvent.click(screen.getByRole('button', { name: /descartar cambios/i }));
+    await waitFor(() => {
+      expect(screen.queryByText(/cambios sin guardar/i)).not.toBeInTheDocument();
+    });
   });
 });
