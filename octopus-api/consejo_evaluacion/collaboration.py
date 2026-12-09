@@ -269,41 +269,21 @@ def decidir_propuesta_ajuste(
     validar_transicion_propuesta(propuesta.estado, decision)
 
     cfg = council.configuracion_efectiva
-    politica = cfg.get('politica_aprobacion', 'docente_requerido')
+    politica = cfg.get('politica_aprobacion', 'coordinador_o_docente')
     es_docente_titular = _es_docente_de_materia(usuario, council, propuesta.materia)
     es_gestor = es_gestor_consejo(usuario)
     rol_u = rol_usuario(usuario) or ('superuser' if usuario.is_superuser else 'desconocido')
 
-    # Validar quién puede decidir según política
-    if decision == 'aprobada':
-        if politica == 'docente_requerido':
-            if not (es_docente_titular or usuario.is_superuser or rol_u == 'director'):
-                raise ConsejoError(
-                    'La política vigente exige aprobación del docente titular de la materia.',
-                    codigo='APROBACION_DOCENTE_REQUERIDA',
-                    http_status=status.HTTP_403_FORBIDDEN,
-                )
-        elif politica == 'doble_confirmacion':
-            if not (es_docente_titular or es_gestor):
-                raise ConsejoError(
-                    'No tienes permisos para aprobar esta propuesta.',
-                    codigo='PERMISO_DENEGADO',
-                    http_status=status.HTTP_403_FORBIDDEN,
-                )
-        else:  # coordinador_o_docente
-            if not (es_docente_titular or es_gestor):
-                raise ConsejoError(
-                    'No tienes permisos para aprobar esta propuesta.',
-                    codigo='PERMISO_DENEGADO',
-                    http_status=status.HTTP_403_FORBIDDEN,
-                )
-    else:
-        if not (es_docente_titular or es_gestor):
-            raise ConsejoError(
-                'No tienes permisos para rechazar esta propuesta.',
-                codigo='PERMISO_DENEGADO',
-                http_status=status.HTTP_403_FORBIDDEN,
-            )
+    # Validar quién puede decidir: cualquier gestor autorizado (director, coordinador,
+    # secretaría, sistemas, administrador, directivo_red) o el docente titular de la materia.
+    if not (es_docente_titular or es_gestor):
+        raise ConsejoError(
+            'No tienes permisos para aprobar esta propuesta.'
+            if decision == 'aprobada'
+            else 'No tienes permisos para rechazar esta propuesta.',
+            codigo='PERMISO_DENEGADO',
+            http_status=status.HTTP_403_FORBIDDEN,
+        )
 
     cs = CouncilStudent.objects.select_for_update().get(pk=propuesta.council_student_id)
     rol_decisor = 'docente' if es_docente_titular and not es_gestor else rol_u
@@ -330,23 +310,19 @@ def decidir_propuesta_ajuste(
         propuesta.version += 1
         propuesta.save(update_fields=['estado', 'version'])
     else:
-        # Verificar política: en doble_confirmacion exige DOS usuarios distintos
-        # (docente titular real de la materia + gestor distinto; superuser no cuenta como docente).
+        # Verificar política: en doble_confirmacion exige DOS usuarios autorizados distintos
+        # (gestores o docente titular de la materia), sin exigir obligatoriamente al docente.
         aprobaciones_ok = list(propuesta.approvals.filter(decision='aprobada').select_related('decidido_por'))
-        docentes_ids = {
+        aprobadores_validos_ids = {
             a.decidido_por_id
             for a in aprobaciones_ok
             if _es_docente_de_materia(a.decidido_por, council, propuesta.materia)
-        }
-        gestores_ids = {
-            a.decidido_por_id
-            for a in aprobaciones_ok
-            if es_gestor_consejo(a.decidido_por)
+            or es_gestor_consejo(a.decidido_por)
         }
 
         cumplida = True
         if politica == 'doble_confirmacion':
-            cumplida = any(d_id != g_id for d_id in docentes_ids for g_id in gestores_ids)
+            cumplida = len(aprobadores_validos_ids) >= 2
 
         if cumplida:
             # Re-validar límites en servidor al aprobar (defensa contra carrera entre propuestas)

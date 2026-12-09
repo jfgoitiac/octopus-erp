@@ -90,7 +90,7 @@ export default function ConsejoEvaluacion() {
     umbral_aprobatorio: '10.00',
     max_ajuste_por_materia: '2.00',
     max_ajuste_por_estudiante: '4.00',
-    politica_aprobacion: 'docente_requerido',
+    politica_aprobacion: 'coordinador_o_docente',
     orden_discusion: 'apellido',
     permitir_inicio_incompleto: false,
     permitir_reapertura: true,
@@ -1042,9 +1042,9 @@ export default function ConsejoEvaluacion() {
             <div>
               <label htmlFor="cfg-politica" className="block text-xs font-medium mb-1">Política de aprobación</label>
               <select id="cfg-politica" value={formConfig.politica_aprobacion} onChange={(e) => setFormConfig((p) => ({ ...p, politica_aprobacion: e.target.value }))} className={INPUT_CLASS} style={INPUT_STYLE}>
-                <option value="docente_requerido">Docente titular requerido</option>
-                <option value="doble_confirmacion">Doble confirmación (docente + coordinador)</option>
-                <option value="coordinador_o_docente">Coordinador o docente titular</option>
+                <option value="coordinador_o_docente">Acceso total (gestión académica o docente titular)</option>
+                <option value="docente_requerido">Docente titular o gestión académica</option>
+                <option value="doble_confirmacion">Doble confirmación (dos usuarios autorizados)</option>
               </select>
             </div>
             <div>

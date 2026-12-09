@@ -36,9 +36,9 @@ class CouncilConfiguration(models.Model):
         ('reprobadas_desc', 'Mayor número de materias reprobadas'),
     )
     POLITICAS_APROBACION = (
-        ('coordinador_o_docente', 'Coordinador o docente titular'),
-        ('docente_requerido', 'Requiere aprobación del docente titular'),
-        ('doble_confirmacion', 'Doble confirmación (docente y coordinador)'),
+        ('coordinador_o_docente', 'Gestión académica (director, coordinador, secretaría) o docente titular'),
+        ('docente_requerido', 'Docente titular o gestión académica'),
+        ('doble_confirmacion', 'Doble confirmación (dos usuarios autorizados)'),
     )
 
     sede = models.ForeignKey(
@@ -80,7 +80,7 @@ class CouncilConfiguration(models.Model):
         max_length=20, choices=ORDENES_DISCUSION, default='apellido',
     )
     politica_aprobacion = models.CharField(
-        max_length=25, choices=POLITICAS_APROBACION, default='docente_requerido',
+        max_length=25, choices=POLITICAS_APROBACION, default='coordinador_o_docente',
     )
     permitir_inicio_incompleto = models.BooleanField(default=False)
     permitir_reapertura = models.BooleanField(default=True)

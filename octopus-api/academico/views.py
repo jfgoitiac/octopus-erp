@@ -848,6 +848,9 @@ class DocenteAsignarMateriasView(APIView):
 # ─────────────────────────────────────────────
 # LAPSOS
 # ─────────────────────────────────────────────
+ROLES_LAPSOS_GESTION = ('director', 'sistemas', 'coordinador', 'secretaria')
+
+
 class LapsosView(APIView):
     permission_classes = [IsAcademicoRead]
 
@@ -880,11 +883,11 @@ class LapsosView(APIView):
         return Response(LapsoSerializer(qs, many=True).data)
 
     def post(self, request):
-        """Crea un lapso. Roles permitidos: director, sistemas."""
+        """Crea un lapso. Roles permitidos: director, sistemas, coordinador, secretaria."""
         rol = _get_rol(request)
-        if not request.user.is_superuser and rol not in ['director', 'sistemas']:
+        if not request.user.is_superuser and rol not in ROLES_LAPSOS_GESTION:
             return Response(
-                {'error': 'Solo el director o sistemas pueden crear lapsos.'},
+                {'error': 'No tienes permisos para crear lapsos.'},
                 status=status.HTTP_403_FORBIDDEN
             )
         datos = request.data.copy()
@@ -3174,7 +3177,7 @@ class LapsoDetailView(APIView):
         if request.user.is_superuser:
             return True
         rol = getattr(getattr(request.user, 'perfil', None), 'rol', '')
-        return rol in ('director', 'sistemas')
+        return rol in ROLES_LAPSOS_GESTION
 
     def get(self, request, pk):
         lapso = filtrar_sedes_academicas(
@@ -3214,8 +3217,8 @@ class LapsoDetailView(APIView):
 
 
 def _validar_privilegio_y_alcance_cierre(request, lapso=None):
-    if not (request.user.is_superuser or _get_rol(request) in ('director', 'sistemas')):
-        return Response({'error': 'Solo director o sistemas puede gestionar el cierre de un lapso.'}, status=403)
+    if not (request.user.is_superuser or _get_rol(request) in ROLES_LAPSOS_GESTION):
+        return Response({'error': 'No tienes permisos para gestionar el cierre de un lapso.'}, status=403)
     permitidas = sedes_academicas_ids(request.user)
     if permitidas is None:
         return None
@@ -3258,7 +3261,7 @@ class CerrarLapsoView(APIView):
 
     @staticmethod
     def _autorizado(request):
-        return request.user.is_superuser or _get_rol(request) in ('director', 'sistemas')
+        return request.user.is_superuser or _get_rol(request) in ROLES_LAPSOS_GESTION
 
     def post(self, request, pk):
         error = _validar_privilegio_y_alcance_cierre(request)

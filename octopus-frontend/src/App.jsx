@@ -547,7 +547,7 @@ function App() {
                 </ProtectedRoute>
               } />
               <Route path="consejo-evaluacion" element={
-                <ProtectedRoute allowedRoles={ROLE_GROUPS.ACADEMICO_GESTION}>
+                <ProtectedRoute allowedRoles={ROLE_GROUPS.CONSEJO_GESTION}>
                   <ConsejoEvaluacion />
                 </ProtectedRoute>
               } />
