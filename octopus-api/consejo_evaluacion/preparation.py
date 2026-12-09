@@ -216,7 +216,12 @@ def diagnosticar_preparacion_consejo(council):
         bloqueos.append('notas_faltantes')
 
     listo_para_iniciar = len(bloqueos) == 0
-    puede_override = bool(cfg.get('permitir_inicio_incompleto', False)) and bool(materias) and bool(alumnos)
+    puede_override = (
+        bool(cfg.get('permitir_inicio_incompleto', True))
+        and bool(materias)
+        and bool(alumnos)
+        and not inconsistencias_materias
+    )
 
     return {
         'council_id': council.id,

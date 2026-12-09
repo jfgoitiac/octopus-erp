@@ -163,6 +163,8 @@ def cerrar_consejo_atomico(council, *, usuario, ip_address=None):
             'cerrado_en': ahora.isoformat(),
             'participantes': participantes_detalle,
             'ajustes': ajustes_detalle,
+            'notas_faltantes_override': council.notas_faltantes_override,
+            'justificacion_override': council.justificacion_override,
         },
         resumen_estadistico=preview['resumen'],
         generado_por=usuario,

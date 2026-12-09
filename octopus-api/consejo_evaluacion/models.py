@@ -82,7 +82,7 @@ class CouncilConfiguration(models.Model):
     politica_aprobacion = models.CharField(
         max_length=25, choices=POLITICAS_APROBACION, default='coordinador_o_docente',
     )
-    permitir_inicio_incompleto = models.BooleanField(default=False)
+    permitir_inicio_incompleto = models.BooleanField(default=True)
     permitir_reapertura = models.BooleanField(default=True)
     presupuesto_motor_sugerencias = models.JSONField(default=dict, blank=True)
 

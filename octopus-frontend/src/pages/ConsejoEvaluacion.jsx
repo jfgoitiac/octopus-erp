@@ -92,7 +92,7 @@ export default function ConsejoEvaluacion() {
     max_ajuste_por_estudiante: '4.00',
     politica_aprobacion: 'coordinador_o_docente',
     orden_discusion: 'apellido',
-    permitir_inicio_incompleto: false,
+    permitir_inicio_incompleto: true,
     permitir_reapertura: true,
   });
 
@@ -630,6 +630,13 @@ export default function ConsejoEvaluacion() {
                           Listo para iniciar
                         </span>
                       </>
+                    ) : preparacion.puede_override ? (
+                      <>
+                        <AlertTriangle size={20} style={{ color: 'var(--amber-ink)' }} />
+                        <span className="text-sm font-semibold" style={{ color: 'var(--amber-ink)' }}>
+                          Notas parciales (permite excepción)
+                        </span>
+                      </>
                     ) : (
                       <>
                         <ShieldAlert size={20} style={{ color: 'var(--red)' }} />
@@ -651,6 +658,24 @@ export default function ConsejoEvaluacion() {
                       Requisitos pendientes antes de iniciar
                     </h3>
                   </div>
+
+                  {preparacion.puede_override ? (
+                    <p
+                      className="text-xs sm:text-sm mb-3 p-3 rounded-lg"
+                      style={{ background: 'var(--yellow-light)', color: 'var(--amber-ink)' }}
+                    >
+                      Puedes continuar con <strong>Preparar con excepción auditada</strong> para ajustar las materias que ya
+                      tienen calificación cargada; las notas faltantes se mostrarán como «—» y no admitirán ajuste.
+                    </p>
+                  ) : preparacion.bloqueos?.includes('notas_faltantes') ? (
+                    <p
+                      className="text-xs sm:text-sm mb-3 p-3 rounded-lg"
+                      style={{ background: 'var(--red-light)', color: 'var(--red)' }}
+                    >
+                      La política actual exige todas las notas cargadas. Para permitir ajustes con notas parciales, crea una
+                      nueva versión de configuración activando <strong>Permitir preparar consejo con notas faltantes</strong>.
+                    </p>
+                  ) : null}
 
                   {preparacion.materias_incompletas.length > 0 && (
                     <TablaScroll>
@@ -1057,6 +1082,25 @@ export default function ConsejoEvaluacion() {
               </select>
             </div>
           </div>
+          <label
+            htmlFor="cfg-inicio-incompleto"
+            className="flex items-start gap-2.5 p-3 rounded-lg cursor-pointer"
+            style={{ background: 'var(--bg)', border: '0.5px solid var(--border-md)' }}
+          >
+            <input
+              id="cfg-inicio-incompleto"
+              type="checkbox"
+              checked={Boolean(formConfig.permitir_inicio_incompleto)}
+              onChange={(e) => setFormConfig((p) => ({ ...p, permitir_inicio_incompleto: e.target.checked }))}
+              className="mt-0.5 h-4 w-4 rounded accent-[var(--pb)]"
+            />
+            <span className="text-xs leading-relaxed" style={{ color: 'var(--jet)' }}>
+              <span className="font-semibold block">Permitir preparar consejo con notas faltantes</span>
+              <span style={{ color: 'var(--ash)' }}>
+                Habilita preparar con excepción auditada para ajustar las materias ya cargadas sin esperar al 100% de las notas.
+              </span>
+            </span>
+          </label>
         </form>
       </Modal>
     </div>

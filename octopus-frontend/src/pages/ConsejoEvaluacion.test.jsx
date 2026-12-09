@@ -170,4 +170,86 @@ describe('ConsejoEvaluacion — Panel de preparación (F2)', () => {
       justificacion: '',
     }));
   });
+
+  it('habilita preparar con excepción auditada cuando faltan notas y puede_override es true', async () => {
+    const user = userEvent.setup();
+    mockListarConsejos.mockResolvedValue({
+      data: [{
+        id: 102,
+        grado_nombre: '5to Año A',
+        lapso_nombre: '1er Lapso',
+        estado: 'borrador',
+        version: 1,
+        configuracion_efectiva: {
+          version: 1,
+          escala_minima: '0.00',
+          escala_maxima: '20.00',
+          umbral_aprobatorio: '10.00',
+          max_ajuste_por_materia: '2.00',
+          permitir_inicio_incompleto: true,
+        },
+      }],
+    });
+    mockObtenerPrep.mockResolvedValue({
+      data: {
+        listo_para_iniciar: false,
+        puede_override: true,
+        bloqueos: ['notas_faltantes'],
+        resumen: {
+          total_estudiantes: 2,
+          total_materias: 2,
+          aprobados: 1,
+          reprobados: 0,
+          notas_faltantes: 2,
+          materias_incompletas: 1,
+          inconsistencias: 0,
+        },
+        materias_incompletas: [{
+          materia_id: 7,
+          materia_nombre: 'Física',
+          docente_nombre: 'Prof. Gómez',
+          alumnos_incompletos: 2,
+        }],
+        estudiantes_preview: [],
+      },
+    });
+    mockPreparar.mockResolvedValue({
+      data: {
+        council: {
+          id: 102,
+          estado: 'preparado',
+          version: 2,
+          notas_faltantes_override: true,
+          grado_nombre: '5to Año A',
+          lapso_nombre: '1er Lapso',
+          configuracion_efectiva: { version: 1 },
+        },
+        preparacion: {
+          listo_para_iniciar: false,
+          puede_override: true,
+          bloqueos: ['notas_faltantes'],
+          resumen: { total_estudiantes: 2, total_materias: 2, aprobados: 1, reprobados: 0, notas_faltantes: 2, materias_incompletas: 1, inconsistencias: 0 },
+          materias_incompletas: [],
+          estudiantes_preview: [],
+        },
+      },
+    });
+
+    render(<ConsejoEvaluacion />);
+
+    await waitFor(() => expect(screen.getByText('Notas parciales (permite excepción)')).toBeInTheDocument());
+    const btn = screen.getByRole('button', { name: /Preparar con excepción auditada/i });
+    expect(btn).toBeEnabled();
+    await user.click(btn);
+
+    const textarea = await screen.findByLabelText(/Justificación institucional obligatoria/i);
+    await user.type(textarea, 'Docente de Física aún cargando notas');
+    await user.click(screen.getByRole('button', { name: /Confirmar excepción/i }));
+
+    await waitFor(() => expect(mockPreparar).toHaveBeenCalledWith(102, {
+      expected_version: 1,
+      override: true,
+      justificacion: 'Docente de Física aún cargando notas',
+    }));
+  });
 });

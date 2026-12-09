@@ -791,7 +791,23 @@ export default function MatrizConsejo({ councilId, esGestor = true, refreshKey =
           <div className="space-y-4">
             {matriz.es_preview && (
               <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-                Vista previa administrativa. Prepare el consejo para habilitar ajustes; las notas faltantes se muestran como “—”.
+                Vista previa administrativa. Prepare el consejo (o use excepción auditada si faltan notas) e inicie sesión para habilitar ajustes; las notas faltantes se muestran como “—”.
+              </div>
+            )}
+            {!matriz.es_preview && matriz?.council?.notas_faltantes_override && (
+              <div
+                role="status"
+                data-testid="banner-notas-parciales"
+                className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
+              >
+                <p className="font-medium">
+                  Consejo preparado con notas parciales (excepción auditada). Solo las notas cargadas admiten ajustes; las faltantes se muestran como “—”.
+                </p>
+                {matriz.council.justificacion_override && (
+                  <p className="mt-1 text-xs opacity-90">
+                    Justificación registrada: {matriz.council.justificacion_override}
+                  </p>
+                )}
               </div>
             )}
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
@@ -935,7 +951,14 @@ export default function MatrizConsejo({ councilId, esGestor = true, refreshKey =
                         ? (Number(valorAjustado) - Number(celda.nota_original)).toFixed(2)
                         : '0.00';
                     const sem = semaforoActivo ? obtenerNivelSemaforo(valorAjustado || celda?.nota_original, cfg) : null;
-                    const bloqueada = Boolean(celda?.bloqueada_por_docente) || !m.puede_editar || modoProyeccion;
+                    const sinNotaOriginal = celda?.nota_original == null;
+                    const consejoEnSesion = matriz?.council?.estado === 'en_sesion';
+                    const bloqueada =
+                      Boolean(celda?.bloqueada_por_docente)
+                      || !m.puede_editar
+                      || modoProyeccion
+                      || sinNotaOriginal
+                      || !consejoEnSesion;
 
                     return (
                       <td
@@ -953,10 +976,11 @@ export default function MatrizConsejo({ councilId, esGestor = true, refreshKey =
                             {bloqueada ? (
                               <span
                                 className="inline-flex items-center gap-0.5 font-semibold"
-                                style={{ color: sem ? sem.fg : 'var(--jet)' }}
+                                style={{ color: sinNotaOriginal ? 'var(--ash)' : (sem ? sem.fg : 'var(--jet)') }}
+                                title={sinNotaOriginal ? 'Sin calificación original cargada; no admite ajuste' : undefined}
                               >
                                 {celda?.bloqueada_por_docente && <Lock size={11} aria-label="Materia bloqueada" />}
-                                {valorAjustado || '—'}
+                                {sinNotaOriginal ? '—' : (valorAjustado || '—')}
                               </span>
                             ) : (
                               <input
