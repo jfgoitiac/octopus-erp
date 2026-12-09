@@ -432,12 +432,13 @@ def calcular_comparacion_materia(materia, lapso):
     secciones que dictan la misma asignatura. No se compara contra "el grado"
     porque grado_seccion es un string libre (ej. "5to Grado") sin estructura
     grado+sección separable de forma confiable."""
-    rendimiento_propio = calcular_rendimiento_seccion(materia.grado_seccion, lapso)
-    porcentaje_propio = None
-    for entrada in rendimiento_propio['por_materia']:
-        if entrada['materia_id'] == materia.id:
-            porcentaje_propio = entrada['porcentaje_aprobados']
-            break
+    resultados_propios = [
+        r for r in calcular_calificaciones_seccion(materia, lapso)
+        if r['aprobado'] is not None
+    ]
+    total_propio = len(resultados_propios)
+    aprobados_propios = sum(1 for r in resultados_propios if r['aprobado'])
+    porcentaje_propio = round(aprobados_propios / total_propio * 100, 1) if total_propio else None
 
     otras_materias = list(Materia.objects.filter(
         nombre=materia.nombre, activa=True, sede_id=materia.sede_id,

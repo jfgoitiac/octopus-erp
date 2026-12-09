@@ -12,7 +12,7 @@ from django.db import transaction
 from secretaria.models import Alumno
 
 from .calificaciones import (
-    calcular_calificacion,
+    calcular_calificaciones_para_alumnos,
     resolver_fuente,
     validar_captura,
     validar_configuracion,
@@ -292,6 +292,8 @@ def obtener_calificaciones(user, materia, lapso):
         for o in ObservacionCalificacion.objects.filter(materia=materia, lapso=lapso)
     }
 
+    canonicos_map = calcular_calificaciones_para_alumnos(materia, lapso, alumnos)
+
     filas = []
     if motor == 'plan':
         plan_id = contexto['estructura'].get('plan_id')
@@ -307,7 +309,7 @@ def obtener_calificaciones(user, materia, lapso):
             )
 
         for alumno in alumnos:
-            canonico = calcular_calificacion(alumno, materia, lapso)
+            canonico = canonicos_map[alumno.id]
             filas.append({
                 'alumno_id': alumno.id,
                 'alumno_nombre': f'{alumno.nombre} {alumno.apellido}',
@@ -322,7 +324,7 @@ def obtener_calificaciones(user, materia, lapso):
         }
         for alumno in alumnos:
             nota = notas_map.get(alumno.id)
-            canonico = calcular_calificacion(alumno, materia, lapso)
+            canonico = canonicos_map[alumno.id]
             filas.append({
                 'id': nota.id if nota else None,
                 'alumno_id': alumno.id,
@@ -533,28 +535,66 @@ def guardar_calificaciones(
                     detalle={'guardadas': [], 'errores': errores},
                 )
 
+            notas_existentes = {
+                n.alumno_id: n
+                for n in Nota.objects.filter(
+                    materia=materia,
+                    lapso=lapso_locked,
+                    alumno_id__in=alumno_ids,
+                )
+            }
+            obs_existentes = {
+                o.alumno_id: o
+                for o in ObservacionCalificacion.objects.filter(
+                    materia=materia,
+                    lapso=lapso_locked,
+                    alumno_id__in=alumno_ids,
+                )
+            }
+            nuevo_periodo_id = lapso_locked.periodo_id or materia.periodo_id
             for alumno, e1, e2, e3, e4, observaciones in capturas_validas:
-                nota = Nota.objects.filter(alumno=alumno, materia=materia, lapso=lapso_locked).first()
-                if nota is None:
+                obs_texto = observaciones or ''
+                nota = notas_existentes.get(alumno.id)
+                creada = nota is None
+                if creada:
                     nota = Nota(alumno=alumno, materia=materia, lapso=lapso_locked)
-                nota.periodo_id = lapso_locked.periodo_id or materia.periodo_id
                 nota.alumno = alumno
                 nota.materia = materia
                 nota.lapso = lapso_locked
-                nota.evaluacion_1 = e1
-                nota.evaluacion_2 = e2
-                nota.evaluacion_3 = e3
-                nota.evaluacion_4 = e4
-                nota.observaciones = observaciones or ''
-                # Asignación explícita para asegurar actor real bajo JWT/DRF
-                nota._history_user = user
-                nota.save()
-                ObservacionCalificacion.objects.update_or_create(
-                    alumno=alumno,
-                    materia=materia,
-                    lapso=lapso_locked,
-                    defaults={'texto': nota.observaciones, 'origen': 'captura_legacy'},
-                )
+                if (
+                    creada
+                    or nota.periodo_id != nuevo_periodo_id
+                    or nota.evaluacion_1 != e1
+                    or nota.evaluacion_2 != e2
+                    or nota.evaluacion_3 != e3
+                    or nota.evaluacion_4 != e4
+                    or nota.observaciones != obs_texto
+                ):
+                    nota.periodo_id = nuevo_periodo_id
+                    nota.evaluacion_1 = e1
+                    nota.evaluacion_2 = e2
+                    nota.evaluacion_3 = e3
+                    nota.evaluacion_4 = e4
+                    nota.observaciones = obs_texto
+                    # Asignación explícita para asegurar actor real bajo JWT/DRF
+                    nota._history_user = user
+                    nota.save()
+                    notas_existentes[alumno.id] = nota
+
+                obs_obj = obs_existentes.get(alumno.id)
+                if obs_obj is None:
+                    obs_existentes[alumno.id] = ObservacionCalificacion.objects.create(
+                        alumno=alumno,
+                        materia=materia,
+                        lapso=lapso_locked,
+                        texto=obs_texto,
+                        origen='captura_legacy',
+                    )
+                elif obs_obj.texto != obs_texto or obs_obj.origen != 'captura_legacy':
+                    obs_obj.texto = obs_texto
+                    obs_obj.origen = 'captura_legacy'
+                    obs_obj.save()
+
                 alumnos_afectados.add(alumno.id)
                 guardadas.append({
                     'id': nota.id,
@@ -609,12 +649,21 @@ def guardar_calificaciones(
                     detalle={'guardadas': [], 'errores': errores},
                 )
 
+            notas_item_existentes = {
+                (n.item_id, n.alumno_id): n
+                for n in NotaItemEvaluacion.objects.filter(
+                    item_id__in=item_ids,
+                    alumno_id__in=alumno_ids,
+                )
+            }
             for item_data, item, alumno, eliminar in capturas_validas:
-                nota_item = NotaItemEvaluacion.objects.filter(item=item, alumno=alumno).first()
+                clave = (item.id, alumno.id)
+                nota_item = notas_item_existentes.get(clave)
                 if eliminar:
                     if nota_item is not None:
                         nota_item._history_user = user
                         nota_item.delete()
+                        notas_item_existentes.pop(clave, None)
                         alumnos_afectados.add(alumno.id)
                         items_afectados.add(item.id)
                         guardadas.append({
@@ -626,13 +675,25 @@ def guardar_calificaciones(
                         })
                     continue
 
+                nuevo_num = item_data.get('valor_numerico')
+                nuevo_num_dec = Decimal(str(nuevo_num)) if nuevo_num is not None else None
+                nueva_letra = item_data.get('valor_letra')
                 if nota_item is None:
-                    nota_item = NotaItemEvaluacion(item=item, alumno=alumno)
-                nota_item.valor_numerico = item_data.get('valor_numerico')
-                nota_item.valor_letra = item_data.get('valor_letra')
-                # Asignación explícita para asegurar actor real bajo JWT/DRF
-                nota_item._history_user = user
-                nota_item.save()
+                    nota_item = NotaItemEvaluacion(
+                        item=item,
+                        alumno=alumno,
+                        valor_numerico=nuevo_num_dec,
+                        valor_letra=nueva_letra,
+                    )
+                    # Asignación explícita para asegurar actor real bajo JWT/DRF
+                    nota_item._history_user = user
+                    nota_item.save()
+                    notas_item_existentes[clave] = nota_item
+                elif nota_item.valor_numerico != nuevo_num_dec or nota_item.valor_letra != nueva_letra:
+                    nota_item.valor_numerico = nuevo_num_dec
+                    nota_item.valor_letra = nueva_letra
+                    nota_item._history_user = user
+                    nota_item.save()
                 alumnos_afectados.add(alumno.id)
                 items_afectados.add(item.id)
                 guardadas.append({

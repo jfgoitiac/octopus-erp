@@ -47,6 +47,7 @@ from .models import (
 )
 from .calificaciones import (
     calcular_calificacion,
+    calcular_calificaciones_para_alumnos,
     calcular_calificaciones_seccion,
     limpiar_notas_legacy_vacias,
     presupuesto_aporte_externo,
@@ -963,10 +964,13 @@ class NotasGradoView(APIView):
             notas_qs = filterset.qs
         notas_map = {n.alumno_id: n for n in notas_qs}
 
+        alumnos_list = list(alumnos)
+        canonicos_map = calcular_calificaciones_para_alumnos(materia, lapso, alumnos_list)
+
         resultado = []
-        for alumno in alumnos:
+        for alumno in alumnos_list:
             nota = notas_map.get(alumno.id)
-            canonico = calcular_calificacion(alumno, materia, lapso)
+            canonico = canonicos_map[alumno.id]
             if nota:
                 fila = NotaSerializer(nota).data
                 fila.update({

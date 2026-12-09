@@ -115,7 +115,12 @@ export function construirCambiosParaGuardar({
 
 export function extraerMensajeErrorAxios(err, fallback = 'Ocurrió un error al procesar las calificaciones.') {
   const data = err?.response?.data;
-  if (!data) return err?.message || fallback;
+  if (!data) {
+    if (err?.code === 'ERR_NETWORK' || err?.code === 'ECONNABORTED' || err?.message === 'Network Error') {
+      return 'No se pudo conectar con el servidor. Verifica tu conexión e intenta nuevamente.';
+    }
+    return err?.message || fallback;
+  }
   if (typeof data.error === 'string') return data.error;
   if (Array.isArray(data.error) && data.error.length) return data.error.join(' ');
   if (typeof data.detail === 'string') return data.detail;

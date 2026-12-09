@@ -9,7 +9,7 @@ from collections import Counter
 from decimal import Decimal, ROUND_HALF_UP
 
 from django.db import transaction
-from django.db.models import Prefetch, Q
+from django.db.models import Q
 
 from .models import (
     ConfiguracionCalificacion,
@@ -71,8 +71,13 @@ def presupuesto_aporte_externo(aportante, lapso, plan_aporte=None):
     )
 
 
-def _calcular_aportes_externos(alumno, materia, lapso):
-    """Calcula aportes externos activos (ej. EREC) para un alumno en una materia numérica."""
+def _calcular_aportes_externos_desde_datos(
+    alumno_id,
+    materia,
+    aportantes_bloques,
+    notas_aportes_por_alumno_item,
+):
+    """Calcula aportes externos activos (ej. EREC) para un alumno usando datos precargados."""
     aportes_lista = []
     valores_sumables = []
     evaluados_ext = 0
@@ -81,21 +86,9 @@ def _calcular_aportes_externos(alumno, materia, lapso):
     if materia.tipo_evaluacion != 'numerica':
         return aportes_lista, valores_sumables, evaluados_ext, esperados_ext
 
-    for aportante in _aportantes_activas_queryset(materia, lapso):
-        plan_aporte = PlanEvaluacion.objects.filter(
-            materia=aportante, lapso=lapso,
-        ).prefetch_related(
-            Prefetch(
-                'bloques__items__notas',
-                queryset=NotaItemEvaluacion.objects.filter(alumno=alumno),
-            )
-        ).first()
-        if not plan_aporte:
-            continue
-
-        bloques_aporte = list(plan_aporte.bloques.all())
+    for aportante, bloques_aporte in aportantes_bloques:
         presupuesto_plan = sum(
-            (b.total_puntos or Decimal('0')) for b in bloques_aporte
+            (b.total_puntos or Decimal('0')) for b, _ in bloques_aporte
         )
         modo_proporcional = (
             aportante.puntos_aporte_externo is not None
@@ -103,19 +96,15 @@ def _calcular_aportes_externos(alumno, materia, lapso):
         )
         valores_bloques_aportante = []
 
-        for bloque in bloques_aporte:
-            items_aporte = list(bloque.items.all())
-            notas_aporte = {
-                nota.item_id: nota for item in items_aporte for nota in item.notas.all()
-            }
+        for bloque, items_aporte in bloques_aporte:
             esperados_ext += len(items_aporte)
-            evaluados_ext += len(notas_aporte)
-            numericos = [
-                (Decimal(str(notas_aporte[item.id].valor_numerico)), item.valor_maximo)
-                for item in items_aporte
-                if item.id in notas_aporte
-                and notas_aporte[item.id].valor_numerico is not None
-            ]
+            numericos = []
+            for item in items_aporte:
+                nota_aporte = notas_aportes_por_alumno_item.get((alumno_id, item.id))
+                if nota_aporte is not None:
+                    evaluados_ext += 1
+                    if nota_aporte.valor_numerico is not None:
+                        numericos.append((Decimal(str(nota_aporte.valor_numerico)), item.valor_maximo))
             valor = None
             peso = Decimal(str(bloque.total_puntos or 0))
             if numericos:
@@ -171,13 +160,8 @@ def resolver_fuente(materia, lapso):
     ).first()
 
 
-def validar_configuracion(materia, lapso):
+def _validar_configuracion_con_contexto(materia, lapso, config, tiene_legacy, plan, aportantes_planes):
     inconsistencias = []
-    config = resolver_fuente(materia, lapso)
-    tiene_legacy = Nota.objects.filter(materia=materia, lapso=lapso).exists()
-    plan = PlanEvaluacion.objects.filter(materia=materia, lapso=lapso).prefetch_related(
-        'bloques__items'
-    ).first()
     tiene_plan = bool(plan and any(b.items.all() for b in plan.bloques.all()))
 
     if config is None or config.motor is None:
@@ -202,19 +186,46 @@ def validar_configuracion(materia, lapso):
                     inconsistencias.append(f'bloque_{bloque.id}_maximos_no_coinciden')
             elif any(i.valor_maximo is None or i.valor_maximo <= 0 for i in items):
                 inconsistencias.append(f'bloque_{bloque.id}_maximos_requeridos')
-        aportantes = _aportantes_activas_queryset(materia, lapso).filter(
-            planes_evaluacion__lapso=lapso,
-        ).prefetch_related('planes_evaluacion__bloques')
-        for aportante in aportantes:
-            plan_aporte = next(
-                (p for p in aportante.planes_evaluacion.all() if p.lapso_id == lapso.id),
-                None,
-            )
-            if plan_aporte:
-                presupuesto += presupuesto_aporte_externo(aportante, lapso, plan_aporte=plan_aporte)
+        for aportante, plan_aporte in aportantes_planes:
+            presupuesto += presupuesto_aporte_externo(aportante, lapso, plan_aporte=plan_aporte)
         if presupuesto > ESCALA_MAXIMA:
             inconsistencias.append('presupuesto_supera_20')
 
+    return inconsistencias
+
+
+def _cargar_contexto_seccion(materia, lapso):
+    """Carga una sola vez la configuración, plan y materias aportantes de la sección."""
+    config = resolver_fuente(materia, lapso)
+    tiene_legacy = Nota.objects.filter(materia=materia, lapso=lapso).exists()
+    plan = PlanEvaluacion.objects.filter(materia=materia, lapso=lapso).prefetch_related(
+        'bloques__items'
+    ).first()
+
+    aportantes_planes = []
+    if materia.tipo_evaluacion == 'numerica':
+        aportantes = list(_aportantes_activas_queryset(materia, lapso).distinct())
+        if aportantes:
+            planes_aportantes = {
+                p.materia_id: p
+                for p in PlanEvaluacion.objects.filter(
+                    materia_id__in=[a.id for a in aportantes],
+                    lapso=lapso,
+                ).prefetch_related('bloques__items')
+            }
+            for aportante in aportantes:
+                plan_aporte = planes_aportantes.get(aportante.id)
+                if plan_aporte is not None:
+                    aportantes_planes.append((aportante, plan_aporte))
+
+    inconsistencias = _validar_configuracion_con_contexto(
+        materia, lapso, config, tiene_legacy, plan, aportantes_planes
+    )
+    return config, plan, aportantes_planes, inconsistencias
+
+
+def validar_configuracion(materia, lapso):
+    _, _, _, inconsistencias = _cargar_contexto_seccion(materia, lapso)
     return inconsistencias
 
 
@@ -280,14 +291,25 @@ def _finalizar(resultado, lapso, completo):
             resultado['aprobado'] = resultado['definitiva_literal'] in ('A', 'B')
         else:
             resultado['definitiva'] = resultado['valor_provisional']
-            resultado['aprobado'] = resultado['definitiva'] >= UMBRAL_APROBATORIO
+            resultado['aprobado'] = (
+                resultado['definitiva'] >= UMBRAL_APROBATORIO
+                if resultado['definitiva'] is not None else None
+            )
     return resultado
 
 
-def _calcular_legacy(alumno, materia, lapso, config, inconsistencias):
-    resultado = _base_resultado(materia, lapso, 'legacy', 'sin_datos', inconsistencias)
+def _calcular_legacy_desde_nota(
+    alumno_id,
+    nota,
+    materia,
+    lapso,
+    config,
+    aportantes_bloques,
+    notas_aportes_por_alumno_item,
+    inconsistencias,
+):
+    resultado = _base_resultado(materia, lapso, 'legacy', 'sin_datos', list(inconsistencias))
     esperadas = config.evaluaciones_esperadas or 4
-    nota = Nota.objects.filter(alumno=alumno, materia=materia, lapso=lapso).first()
     valores = []
     for indice in range(1, esperadas + 1):
         valor = getattr(nota, f'evaluacion_{indice}', None) if indice <= 4 and nota else None
@@ -300,7 +322,9 @@ def _calcular_legacy(alumno, materia, lapso, config, inconsistencias):
         'esperados': esperadas,
         'porcentaje': round(evaluadas / esperadas * 100, 2) if esperadas else 0,
     }
-    aportes_lista, valores_ext, _, _ = _calcular_aportes_externos(alumno, materia, lapso)
+    aportes_lista, valores_ext, _, _ = _calcular_aportes_externos_desde_datos(
+        alumno_id, materia, aportantes_bloques, notas_aportes_por_alumno_item,
+    )
     resultado['aportes_externos'] = aportes_lista
     if valores or valores_ext:
         base_legacy = (sum(valores) / len(valores)) if valores else Decimal('0')
@@ -309,37 +333,34 @@ def _calcular_legacy(alumno, materia, lapso, config, inconsistencias):
     return _finalizar(resultado, lapso, evaluadas == esperadas)
 
 
-def _calcular_plan(alumno, materia, lapso, config, inconsistencias):
-    resultado = _base_resultado(materia, lapso, 'plan', 'sin_datos', inconsistencias)
-    plan = PlanEvaluacion.objects.filter(materia=materia, lapso=lapso).prefetch_related(
-        Prefetch('bloques__items__notas', queryset=NotaItemEvaluacion.objects.filter(alumno=alumno))
-    ).first()
+def _calcular_plan_desde_datos(
+    alumno_id,
+    materia,
+    lapso,
+    plan,
+    bloques_con_items,
+    notas_por_alumno_item,
+    aportantes_bloques,
+    notas_aportes_por_alumno_item,
+    inconsistencias,
+):
+    resultado = _base_resultado(materia, lapso, 'plan', 'sin_datos', list(inconsistencias))
     if plan is None:
         resultado['inconsistencias'].append('plan_inexistente')
         return resultado
 
-    items = [item for bloque in plan.bloques.all() for item in bloque.items.all()]
-    esperados = len(items)
-    notas = {
-        nota.item_id: nota
-        for item in items for nota in item.notas.all()
-    }
-    evaluados = len(notas)
-    resultado['progreso'] = {
-        'evaluados': evaluados,
-        'esperados': esperados,
-        'porcentaje': round(evaluados / esperados * 100, 2) if esperados else 0,
-    }
-
+    esperados = sum(len(items_bloque) for _, items_bloque in bloques_con_items)
+    evaluados = 0
     valores_bloques = []
     letras_bloques = []
-    for bloque in plan.bloques.all():
-        items_bloque = list(bloque.items.all())
+    for bloque, items_bloque in bloques_con_items:
         detalle = []
         numericos = []
         letras = []
         for item in items_bloque:
-            nota = notas.get(item.id)
+            nota = notas_por_alumno_item.get((alumno_id, item.id))
+            if nota is not None:
+                evaluados += 1
             valor_num = nota.valor_numerico if nota else None
             valor_letra = nota.valor_letra if nota else None
             detalle.append({
@@ -378,11 +399,17 @@ def _calcular_plan(alumno, materia, lapso, config, inconsistencias):
             bloque_data['valor'] = _decimal(valor)
         resultado['desglose'].append(bloque_data)
 
+    resultado['progreso'] = {
+        'evaluados': evaluados,
+        'esperados': esperados,
+        'porcentaje': round(evaluados / esperados * 100, 2) if esperados else 0,
+    }
+
     # Los aportes externos consumen el mismo presupuesto de 20 y forman parte
     # de la completitud, nunca se suman fuera del contrato canónico.
     if materia.tipo_evaluacion == 'numerica':
-        aportes_lista, valores_ext, evaluados_ext, esperados_ext = _calcular_aportes_externos(
-            alumno, materia, lapso,
+        aportes_lista, valores_ext, evaluados_ext, esperados_ext = _calcular_aportes_externos_desde_datos(
+            alumno_id, materia, aportantes_bloques, notas_aportes_por_alumno_item,
         )
         resultado['aportes_externos'].extend(aportes_lista)
         valores_bloques.extend(valores_ext)
@@ -401,24 +428,123 @@ def _calcular_plan(alumno, materia, lapso, config, inconsistencias):
     return _finalizar(resultado, lapso, bool(esperados) and evaluados == esperados)
 
 
-def calcular_calificacion(alumno, materia, lapso):
-    config = resolver_fuente(materia, lapso)
-    inconsistencias = validar_configuracion(materia, lapso)
+def calcular_calificaciones_para_alumnos(materia, lapso, alumnos):
+    """Calcula el resultado canónico para un conjunto de alumnos en O(1) queries."""
+    alumnos_list = list(alumnos)
+    if not alumnos_list:
+        return {}
+
+    alumno_ids = [alumno.id for alumno in alumnos_list]
+    config, plan, aportantes_planes, inconsistencias = _cargar_contexto_seccion(materia, lapso)
+
     if config is None or config.motor is None:
-        return _base_resultado(materia, lapso, None, 'sin_configuracion', inconsistencias)
+        return {
+            alumno_id: _base_resultado(materia, lapso, None, 'sin_configuracion', list(inconsistencias))
+            for alumno_id in alumno_ids
+        }
+
+    aportantes_bloques = [
+        (aportante, [(bloque, list(bloque.items.all())) for bloque in plan_aporte.bloques.all()])
+        for aportante, plan_aporte in aportantes_planes
+    ]
+    aporte_item_ids = [
+        item.id
+        for _, bloques_aporte in aportantes_bloques
+        for _, items_aporte in bloques_aporte
+        for item in items_aporte
+    ]
+    notas_aportes_por_alumno_item = (
+        {
+            (nota.alumno_id, nota.item_id): nota
+            for nota in NotaItemEvaluacion.objects.filter(
+                item_id__in=aporte_item_ids,
+                alumno_id__in=alumno_ids,
+            )
+        }
+        if aporte_item_ids else {}
+    )
+
     if config.motor == 'legacy':
-        return _calcular_legacy(alumno, materia, lapso, config, inconsistencias)
-    return _calcular_plan(alumno, materia, lapso, config, inconsistencias)
+        notas_por_alumno = {
+            nota.alumno_id: nota
+            for nota in Nota.objects.filter(
+                materia=materia,
+                lapso=lapso,
+                alumno_id__in=alumno_ids,
+            )
+        }
+        return {
+            alumno_id: _calcular_legacy_desde_nota(
+                alumno_id,
+                notas_por_alumno.get(alumno_id),
+                materia,
+                lapso,
+                config,
+                aportantes_bloques,
+                notas_aportes_por_alumno_item,
+                inconsistencias,
+            )
+            for alumno_id in alumno_ids
+        }
+
+    bloques_con_items = (
+        [(bloque, list(bloque.items.all())) for bloque in plan.bloques.all()]
+        if plan is not None else []
+    )
+    item_ids = [item.id for _, items in bloques_con_items for item in items]
+    notas_por_alumno_item = (
+        {
+            (nota.alumno_id, nota.item_id): nota
+            for nota in NotaItemEvaluacion.objects.filter(
+                item_id__in=item_ids,
+                alumno_id__in=alumno_ids,
+            )
+        }
+        if item_ids else {}
+    )
+
+    return {
+        alumno_id: _calcular_plan_desde_datos(
+            alumno_id,
+            materia,
+            lapso,
+            plan,
+            bloques_con_items,
+            notas_por_alumno_item,
+            aportantes_bloques,
+            notas_aportes_por_alumno_item,
+            inconsistencias,
+        )
+        for alumno_id in alumno_ids
+    }
 
 
-def calcular_calificaciones_seccion(materia, lapso):
+def calcular_calificacion(alumno, materia, lapso):
+    return calcular_calificaciones_para_alumnos(materia, lapso, [alumno])[alumno.id]
+
+
+def calcular_calificaciones_seccion(materia, lapso, alumnos=None):
     from secretaria.models import Alumno
 
-    alumnos = Alumno.objects.filter(grado_seccion=materia.grado_seccion, sede_id=materia.sede_id)
-    return [calcular_calificacion(alumno, materia, lapso) | {
-        'alumno_id': alumno.id,
-        'alumno_nombre': f'{alumno.nombre} {alumno.apellido}',
-    } for alumno in alumnos.order_by('apellido', 'nombre')]
+    if alumnos is None:
+        alumnos_list = list(
+            Alumno.objects.filter(
+                grado_seccion=materia.grado_seccion,
+                sede_id=materia.sede_id,
+            ).order_by('apellido', 'nombre')
+        )
+    else:
+        alumnos_list = list(alumnos)
+    if not alumnos_list:
+        return []
+    resultados_map = calcular_calificaciones_para_alumnos(materia, lapso, alumnos_list)
+    return [
+        resultados_map[alumno.id] | {
+            'alumno_id': alumno.id,
+            'alumno_nombre': f'{alumno.nombre} {alumno.apellido}',
+        }
+        for alumno in alumnos_list
+    ]
 
 
 _Q_NOTA_LEGACY_CON_DATOS = (
