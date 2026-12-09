@@ -1,10 +1,11 @@
 import { NavLink } from 'react-router-dom';
-import { GraduationCap, LayoutDashboard, BookOpen, MessageCircle, AlertTriangle, UserCircle } from 'lucide-react';
+import { GraduationCap, LayoutDashboard, BookOpen, MessageCircle, AlertTriangle, UserCircle, ClipboardPenLine } from 'lucide-react';
 import { useConfigColegio } from '../hooks/useConfigColegio';
 
 const ITEMS = [
   { to: '/portal-docente', end: true, icon: LayoutDashboard, label: 'Inicio' },
   { to: '/portal-docente/materias', icon: BookOpen, label: 'Materias' },
+  { to: '/portal-docente/observaciones', icon: ClipboardPenLine, label: 'Observaciones' },
   { to: '/portal-docente/mensajes', icon: MessageCircle, label: 'Mensajes' },
   { to: '/portal-docente/incidentes', icon: AlertTriangle, label: 'Incidentes' },
   { to: '/portal-docente/perfil', icon: UserCircle, label: 'Perfil' },

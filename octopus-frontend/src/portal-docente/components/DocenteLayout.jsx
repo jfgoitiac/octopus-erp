@@ -1,6 +1,6 @@
 import { useContext, useEffect } from 'react';
 import { Outlet, useNavigate, useLocation, NavLink, Link } from 'react-router-dom';
-import { LogOut, GraduationCap, LayoutDashboard, Home, ArrowLeft, BookOpen, MessageCircle, AlertTriangle, UserCircle } from 'lucide-react';
+import { LogOut, GraduationCap, LayoutDashboard, Home, ArrowLeft, BookOpen, MessageCircle, AlertTriangle, UserCircle, ClipboardPenLine } from 'lucide-react';
 import { AuthContext } from '../../context/AuthContext';
 import { useConfigColegio } from '../hooks/useConfigColegio';
 import BotonNotificacionesPush from '../../components/BotonNotificacionesPush';
@@ -10,6 +10,7 @@ import { enviarPendientes } from '../utils/colaAsistencia';
 const NAV_ITEMS = [
   { to: '/portal-docente', end: true, icon: LayoutDashboard, label: 'Inicio' },
   { to: '/portal-docente/materias', icon: BookOpen, label: 'Materias' },
+  { to: '/portal-docente/observaciones', icon: ClipboardPenLine, label: 'Boletín' },
   { to: '/portal-docente/mensajes', icon: MessageCircle, label: 'Mensajes' },
   { to: '/portal-docente/incidentes', icon: AlertTriangle, label: 'Incidentes' },
   { to: '/portal-docente/perfil', icon: UserCircle, label: 'Perfil' },
