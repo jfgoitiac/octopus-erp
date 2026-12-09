@@ -7,6 +7,11 @@ from django.db import transaction
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
 
+ROLES_STAFF_VALIDOS = tuple(
+    rol for rol, _ in PerfilUsuario.ROLES if rol != 'representante'
+)
+
+
 class PerfilSerializer(serializers.ModelSerializer):
     class Meta:
         model = PerfilUsuario
@@ -31,6 +36,12 @@ class UserSerializer(serializers.ModelSerializer):
         fields = ['id', 'username', 'email', 'password', 'first_name', 'last_name', 'nombre_completo', 'is_active', 'perfil', 'rol', 'permissions_context', 'last_login']
         extra_kwargs = {'password': {'write_only': True}}
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance is not None:
+            self.fields['password'].required = False
+            self.fields['password'].allow_blank = True
+
     def get_permissions_context(self, obj):
         """
         Genera un subconjunto seguro y sanitizado de flags de permisos.
@@ -48,9 +59,30 @@ class UserSerializer(serializers.ModelSerializer):
             "is_system_admin": rol_nombre in ['director', 'sistemas'],
         }
 
+    def validate_username(self, value):
+        limpio = (value or '').strip()
+        if not limpio:
+            raise serializers.ValidationError('El nombre de usuario no puede estar vacío.')
+        User = get_user_model()
+        qs = User.objects.filter(username=limpio)
+        if self.instance is not None:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise serializers.ValidationError('Ya existe otro usuario con este nombre de usuario.')
+        return limpio
+
+    def validate_rol(self, value):
+        if value and value not in ROLES_STAFF_VALIDOS:
+            raise serializers.ValidationError(
+                f"Rol inválido. Roles válidos: {', '.join(ROLES_STAFF_VALIDOS)}"
+            )
+        return value
+
     def validate_password(self, value):
+        if self.instance is not None and not value:
+            return ''
         try:
-            validate_password(value)
+            validate_password(value, user=self.instance)
         except DjangoValidationError as e:
             raise serializers.ValidationError(list(e.messages))
         return value
@@ -85,9 +117,6 @@ class UserSerializer(serializers.ModelSerializer):
     def update(self, instance, validated_data):
         rol = validated_data.pop('rol', None)
         password = validated_data.pop('password', None)
-
-        # D3: el username es inmutable después de creado el usuario.
-        validated_data.pop('username', None)
 
         if password:
             instance.set_password(password)

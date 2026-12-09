@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { UserPlus, UserCog, Key, Trash2, Settings, ShieldAlert,
+import { UserPlus, Pencil, Key, Trash2, Settings, ShieldAlert,
          RefreshCcw, Loader2, Database, RefreshCw, Upload } from 'lucide-react';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -8,7 +8,7 @@ import { getRolStyle } from '../../constants/roles';
 import { nombreUsuario } from '../../utils/nombreUsuario';
 import ConfirmDeleteModal from '../ConfirmDeleteModal';
 import CrearUsuarioModal from './modals/CrearUsuarioModal';
-import EditRolModal from './modals/EditRolModal';
+import EditarUsuarioModal from './modals/EditarUsuarioModal';
 import ResetPasswordModal from './modals/ResetPasswordModal';
 import ImportarEstudiantesModal from './modals/ImportarEstudiantesModal';
 
@@ -16,12 +16,12 @@ const UsuariosTab = () => {
     const {
         usuarios, loadingUsers, backingUp, syncingBCV,
         importingPreview, importingConfirm,
-        fetchUsers, createUser, deleteUser, editRol, resetPassword,
+        fetchUsers, createUser, updateUser, deleteUser, resetPassword,
         downloadBackup, syncBCV, previewImportEstudiantes, confirmarImportEstudiantes,
     } = useUsuariosSistemas();
 
     const [showCrear,  setShowCrear]  = useState(false);
-    const [showEditRol, setShowEditRol] = useState(false);
+    const [showEditar, setShowEditar] = useState(false);
     const [showReset,  setShowReset]  = useState(false);
     const [showDelete, setShowDelete] = useState(false);
     const [showImportar, setShowImportar] = useState(false);
@@ -33,7 +33,7 @@ const UsuariosTab = () => {
         return () => controller.abort();
     }, [fetchUsers]);
 
-    const openEditRol = (u) => { setSelectedUser(u); setShowEditRol(true); };
+    const openEditar  = (u) => { setSelectedUser(u); setShowEditar(true); };
     const openReset   = (u) => { setSelectedUser(u); setShowReset(true); };
     const openDelete  = (u) => { setSelectedUser(u); setShowDelete(true); };
 
@@ -87,7 +87,10 @@ const UsuariosTab = () => {
                             ) : usuarios.length > 0 ? usuarios.map(u => (
                                 <tr key={u.id} style={{ borderBottom: '0.5px solid var(--border)', background: 'var(--porcelain)' }}>
                                     <td className="px-4 py-3 text-sm font-medium" style={{ color: 'var(--jet)' }}>
-                                        {nombreUsuario(u)}
+                                        <div>{nombreUsuario(u)}</div>
+                                        <div className="text-[11px] font-normal" style={{ color: 'var(--ash)' }}>
+                                            @{u.username}{u.email ? ` · ${u.email}` : ''}
+                                        </div>
                                     </td>
                                     <td className="px-4 py-3">
                                         <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-semibold uppercase ${getRolStyle(u.perfil?.rol)}`}>
@@ -99,13 +102,13 @@ const UsuariosTab = () => {
                                     </td>
                                     <td className="px-4 py-3">
                                         <div className="flex gap-3">
-                                            <button onClick={() => openEditRol(u)}
-                                                aria-label={`Editar rol de ${u.username}`}
-                                                title="Editar rol" className="transition-colors"
+                                            <button onClick={() => openEditar(u)}
+                                                aria-label={`Editar usuario ${u.username}`}
+                                                title="Editar usuario y contraseña" className="transition-colors"
                                                 style={{ color: 'var(--ash)' }}
                                                 onMouseEnter={e => e.currentTarget.style.color = 'var(--pb)'}
                                                 onMouseLeave={e => e.currentTarget.style.color = 'var(--ash)'}>
-                                                <UserCog size={16} />
+                                                <Pencil size={16} />
                                             </button>
                                             <button onClick={() => openReset(u)}
                                                 aria-label={`Resetear clave de ${u.username}`}
@@ -193,11 +196,11 @@ const UsuariosTab = () => {
                     onCreate={createUser}
                 />
             )}
-            {showEditRol && selectedUser && (
-                <EditRolModal
+            {showEditar && selectedUser && (
+                <EditarUsuarioModal
                     targetUser={selectedUser}
-                    onClose={() => { setShowEditRol(false); setSelectedUser(null); }}
-                    onEditRol={editRol}
+                    onClose={() => { setShowEditar(false); setSelectedUser(null); }}
+                    onUpdate={updateUser}
                 />
             )}
             {showReset && selectedUser && (

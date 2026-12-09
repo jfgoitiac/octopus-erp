@@ -15,7 +15,7 @@ from authentication.cookie_views import REFRESH_COOKIE, AdminLoginThrottle
 from .models import PerfilUsuario
 from usuarios.models import LogAuditoria
 from usuarios.backup import generar_backup_bd
-from .serializers import UserSerializer, MyTokenObtainPairSerializer
+from .serializers import UserSerializer, MyTokenObtainPairSerializer, ROLES_STAFF_VALIDOS
 
 # --- PERMISOS PERSONALIZADOS ---
 class EsPersonalCobranza(permissions.BasePermission):
@@ -295,22 +295,57 @@ class UserManagementViewSet(viewsets.ModelViewSet):
         )
 
     @transaction.atomic
+    def perform_update(self, serializer):
+        instance = serializer.instance
+        username_anterior = instance.username
+        rol_anterior = getattr(instance.perfil, 'rol', None) if hasattr(instance, 'perfil') else None
+        cambio_password = bool(serializer.validated_data.get('password'))
+        campos = [k for k in serializer.validated_data.keys() if k != 'password']
+
+        user = serializer.save()
+
+        detalles = []
+        if username_anterior != user.username:
+            detalles.append(f"username '{username_anterior}' -> '{user.username}'")
+        if 'rol' in campos:
+            rol_nuevo = getattr(user.perfil, 'rol', None) if hasattr(user, 'perfil') else None
+            if rol_anterior != rol_nuevo:
+                detalles.append(f"rol '{rol_anterior}' -> '{rol_nuevo}'")
+        otros = [c for c in campos if c not in ('username', 'rol')]
+        if otros:
+            detalles.append(f"campos {', '.join(otros)}")
+        if cambio_password:
+            detalles.append("contraseña actualizada")
+
+        resumen = '; '.join(detalles) if detalles else 'sin cambios detectados'
+        LogAuditoria.objects.create(
+            usuario=self.request.user,
+            accion="EDICION_USUARIO",
+            modulo="SEGURIDAD",
+            detalles=f"Usuario {user.username} editado por {self.request.user.username}: {resumen}."
+        )
+
+    @transaction.atomic
     def partial_update(self, request, *args, **kwargs):
         """
-        PATCH /api/auth/users/{pk}/
-        Maneja acciones exclusivas vía campo 'accion':
+        PATCH /api/authentication/users/{pk}/
+        - Si viene 'accion':
           - 'reactivar': reactiva un usuario desactivado.
           - 'cambiar_rol': asigna un nuevo rol al perfil del usuario.
-          - 'permiso_tasa_cantina': otorga/retira el flag de gestionar la tasa de Cantina.
+          - 'editar_usuario': actualiza parcialmente datos del usuario (incluyendo username, rol y password opcional).
+        - Si no viene 'accion': actualiza parcialmente los datos del usuario con UserSerializer.
         """
         user = self.get_object()
         accion = request.data.get('accion')
         nuevo_rol = request.data.get('rol')
 
-        ROLES_VALIDOS = (
-            'director', 'sistemas', 'administrador',
-            'cajero', 'secretaria', 'cobranza', 'directivo_red'
-        )
+        ROLES_VALIDOS = ROLES_STAFF_VALIDOS
+
+        if accion is None or accion == 'editar_usuario':
+            serializer = self.get_serializer(user, data=request.data, partial=True)
+            serializer.is_valid(raise_exception=True)
+            self.perform_update(serializer)
+            return Response(serializer.data, status=status.HTTP_200_OK)
 
         if accion == 'reactivar':
             if user.is_active:

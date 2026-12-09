@@ -162,11 +162,7 @@ class NombreCompletoUsuarioTests(TestCase):
         payload = jwt_decode(resp.data['access'], options={'verify_signature': False})
         self.assertEqual(payload['nombre'], 'Ana Pérez')
 
-    def test_put_no_modifica_username(self):
-        # PATCH en este ViewSet está reservado a acciones exclusivas
-        # ('reactivar'/'cambiar_rol', ver UserManagementViewSet.partial_update)
-        # y no pasa por UserSerializer.update(). El PUT (update() estándar del
-        # ModelViewSet) sí lo hace, así que es ahí donde se prueba D3.
+    def test_put_puede_modificar_username_y_datos(self):
         user = User.objects.create_user(username='username_original', password='clave-original-123')
         user.first_name = 'Juan'
         user.last_name = 'Gómez'
@@ -181,10 +177,64 @@ class NombreCompletoUsuarioTests(TestCase):
             'first_name': 'Juan Carlos',
             'last_name': user.last_name,
             'email': user.email,
-            'password': 'clave-original-123',
+            'rol': 'coordinador',
         }, format='json')
 
         self.assertEqual(resp.status_code, status.HTTP_200_OK, resp.data)
         user.refresh_from_db()
-        self.assertEqual(user.username, 'username_original')
+        user.perfil.refresh_from_db()
+        self.assertEqual(user.username, 'username_nuevo')
         self.assertEqual(user.first_name, 'Juan Carlos')
+        self.assertEqual(user.perfil.rol, 'coordinador')
+        self.assertTrue(user.check_password('clave-original-123'))
+
+    def test_patch_editar_usuario_completo_y_contrasena_opcional(self):
+        from usuarios.models import LogAuditoria
+
+        user = User.objects.create_user(username='operador_viejo', password='clave-original-123')
+        user.first_name = 'María'
+        user.last_name = 'López'
+        user.email = 'maria@example.com'
+        user.save()
+        user.perfil.rol = 'secretaria'
+        user.perfil.esta_activo = True
+        user.perfil.save()
+
+        resp = self.client.patch(f'/api/authentication/users/{user.id}/', {
+            'username': 'operador_nuevo',
+            'first_name': 'María Elena',
+            'last_name': 'López Ruiz',
+            'email': 'maria.elena@example.com',
+            'rol': 'docente',
+            'password': 'NuevaClaveSegura2026!',
+        }, format='json')
+
+        self.assertEqual(resp.status_code, status.HTTP_200_OK, resp.data)
+        user.refresh_from_db()
+        user.perfil.refresh_from_db()
+        self.assertEqual(user.username, 'operador_nuevo')
+        self.assertEqual(user.first_name, 'María Elena')
+        self.assertEqual(user.last_name, 'López Ruiz')
+        self.assertEqual(user.email, 'maria.elena@example.com')
+        self.assertEqual(user.perfil.rol, 'docente')
+        self.assertTrue(user.check_password('NuevaClaveSegura2026!'))
+        self.assertTrue(
+            LogAuditoria.objects.filter(accion='EDICION_USUARIO', modulo='SEGURIDAD').exists()
+        )
+
+    def test_patch_rechaza_username_duplicado(self):
+        User.objects.create_user(username='ya_existe', password='clave-original-123')
+        user = User.objects.create_user(username='otro_user', password='clave-original-123')
+        user.first_name = 'Pedro'
+        user.last_name = 'Díaz'
+        user.email = 'pedro@example.com'
+        user.save()
+        user.perfil.rol = 'cajero'
+        user.perfil.save()
+
+        resp = self.client.patch(f'/api/authentication/users/{user.id}/', {
+            'username': 'ya_existe',
+        }, format='json')
+
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST, resp.data)
+        self.assertIn('username', resp.data)

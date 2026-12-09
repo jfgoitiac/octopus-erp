@@ -71,6 +71,28 @@ export function useUsuariosSistemas() {
         }
     }, []);
 
+    const updateUser = useCallback(async (userId, payload) => {
+        if (payload.email && !EMAIL_REGEX.test(payload.email)) {
+            toast.error('Por favor, ingresa un correo electrónico válido (ejemplo@dominio.com).');
+            return false;
+        }
+        if (payload.password && payload.password.length < 8) {
+            toast.error('La contraseña debe tener al menos 8 caracteres.');
+            return false;
+        }
+        try {
+            const body = { ...payload };
+            if (!body.password) delete body.password;
+            await axiosInstance.patch(`authentication/users/${userId}/`, body);
+            toast.success('Usuario actualizado correctamente');
+            await fetchUsers();
+            return true;
+        } catch (err) {
+            toast.error(extractErrorMessage(err, 'Error al actualizar el usuario'));
+            return false;
+        }
+    }, [fetchUsers]);
+
     const editRol = useCallback(async (userId, newRol) => {
         try {
             await axiosInstance.patch(`authentication/users/${userId}/`, { accion: 'cambiar_rol', rol: newRol });
@@ -180,6 +202,7 @@ export function useUsuariosSistemas() {
         importingConfirm,
         fetchUsers,
         createUser,
+        updateUser,
         deleteUser,
         editRol,
         resetPassword,
