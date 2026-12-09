@@ -59,12 +59,30 @@ class GradoSeccionSerializer(serializers.ModelSerializer):
     )
     periodo_nombre = serializers.CharField(source='periodo.nombre', read_only=True)
     sede = serializers.IntegerField(source='periodo.sede_id', read_only=True)
+    docente_guia_id = serializers.PrimaryKeyRelatedField(
+        source='docente_guia', queryset=get_user_model().objects.all(),
+        required=False, allow_null=True,
+    )
+    docente_guia_nombre = serializers.SerializerMethodField()
 
     class Meta:
         model = GradoSeccion
         fields = [
             'id', 'periodo_id', 'periodo_nombre', 'sede', 'nombre', 'codigo', 'activo',
+            'docente_guia_id', 'docente_guia_nombre',
         ]
+
+    def get_docente_guia_nombre(self, obj):
+        if not obj.docente_guia:
+            return None
+        return obj.docente_guia.get_full_name().strip() or obj.docente_guia.username
+
+    def validate_docente_guia_id(self, value):
+        if value is None:
+            return value
+        if getattr(getattr(value, 'perfil', None), 'rol', None) != 'docente':
+            raise serializers.ValidationError('El profesor guía debe tener rol docente.')
+        return value
 
 
 class IncidenciaMigracionAcademicaSerializer(serializers.ModelSerializer):

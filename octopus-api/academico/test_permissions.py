@@ -13,7 +13,7 @@ from rest_framework.test import APIClient
 from multisede.models import PermisoSede, Sede
 from secretaria.models import Alumno, Representante
 
-from .models import Asistencia, Docente, Lapso, Materia, ObservacionBoletin, PeriodoEscolar, PlanEvaluacion
+from .models import Asistencia, Docente, GradoSeccion, Lapso, Materia, ObservacionBoletin, PeriodoEscolar, PlanEvaluacion
 
 
 User = get_user_model()
@@ -292,6 +292,17 @@ class DocenteOwnershipYSedeTests(SeguridadAcademicaBase):
         self.assertEqual(listas.status_code, 200, listas.content)
         observacion.refresh_from_db()
         self.assertEqual(observacion.estado, 'lista')
+        self.assertEqual(observacion.revision, 2)
+        self.assertGreaterEqual(observacion.history.count(), 2)
+
+        boletin = self.client.get('/api/academico/boletin/', {
+            'alumno_id': self.alumno_a.id, 'lapso_id': self.lapso.id,
+        })
+        self.assertEqual(boletin.status_code, 200, boletin.content)
+        self.assertEqual(
+            boletin.json()['observacion_boletin']['texto'],
+            'Avanza con constancia y participa activamente.',
+        )
 
     def test_observaciones_boletin_rechazan_estudiante_de_otra_sede(self):
         response = self.client.put('/api/academico/docente/boletines/observaciones/', {
@@ -305,4 +316,54 @@ class DocenteOwnershipYSedeTests(SeguridadAcademicaBase):
         }, format='json')
         self.assertEqual(response.status_code, 400, response.content)
         self.assertFalse(ObservacionBoletin.objects.filter(alumno=self.alumno_b).exists())
+
+    def test_lote_con_revision_obsoleta_no_guarda_ninguna_fila(self):
+        segundo = crear_alumno('EA000002', self.sede_a, self.GRADO)
+        primera = ObservacionBoletin.objects.create(
+            alumno=self.alumno_a, lapso=self.lapso, grado_seccion=self.GRADO,
+            autor=self.docente, texto='Texto original uno.', revision=2,
+        )
+        segunda = ObservacionBoletin.objects.create(
+            alumno=segundo, lapso=self.lapso, grado_seccion=self.GRADO,
+            autor=self.docente, texto='Texto original dos.', revision=3,
+        )
+        response = self.client.put('/api/academico/docente/boletines/observaciones/', {
+            'grado_seccion': self.GRADO,
+            'lapso_id': self.lapso.id,
+            'observaciones': [
+                {'alumno_id': self.alumno_a.id, 'texto': 'No debe persistir.', 'revision': 2},
+                {'alumno_id': segundo.id, 'texto': 'Conflicto.', 'revision': 2},
+            ],
+        }, format='json')
+        self.assertEqual(response.status_code, 409, response.content)
+        primera.refresh_from_db()
+        segunda.refresh_from_db()
+        self.assertEqual(primera.texto, 'Texto original uno.')
+        self.assertEqual(segunda.texto, 'Texto original dos.')
+
+    def test_seccion_canonica_exige_profesor_guia(self):
+        periodo = PeriodoEscolar.objects.create(
+            nombre='2027-2028', sede=self.sede_a,
+            fecha_inicio=date(2027, 9, 1), fecha_fin=date(2028, 7, 31),
+        )
+        otro_docente = crear_usuario('guia_otro', 'docente')
+        grado = GradoSeccion.objects.create(
+            periodo=periodo, nombre=self.GRADO, codigo='1A-2728', docente_guia=otro_docente,
+        )
+        lapso = Lapso.objects.create(
+            nombre='2do Lapso', periodo_escolar='2027-2028', periodo=periodo,
+            fecha_inicio=date(2028, 1, 8), fecha_fin=date(2028, 3, 31),
+        )
+        denegado = self.client.get('/api/academico/docente/boletines/observaciones/', {
+            'grado_seccion': self.GRADO, 'lapso_id': lapso.id,
+        })
+        self.assertEqual(denegado.status_code, 403, denegado.content)
+        self.assertEqual(denegado.json()['codigo'], 'NO_ES_GUIA_DE_LA_SECCION')
+
+        grado.docente_guia = self.docente
+        grado.save(update_fields=['docente_guia'])
+        permitido = self.client.get('/api/academico/docente/boletines/observaciones/', {
+            'grado_seccion': self.GRADO, 'lapso_id': lapso.id,
+        })
+        self.assertEqual(permitido.status_code, 200, permitido.content)
 

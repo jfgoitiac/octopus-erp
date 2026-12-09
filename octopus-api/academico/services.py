@@ -20,6 +20,7 @@ from .models import (
     Materia,
     Nota,
     NotaItemEvaluacion,
+    ObservacionBoletin,
     PlanEvaluacion,
 )
 from .calificaciones import (
@@ -188,6 +189,15 @@ def construir_snapshot_cierre(lapso):
             'total_dias': total, 'dias_presentes': presentes, 'ausencias': total - presentes,
         }
         boletin['colegio'] = colegio
+        observacion = ObservacionBoletin.objects.filter(
+            alumno_id=int(alumno_id), lapso=lapso,
+            grado_seccion__iexact=boletin['alumno']['grado_seccion'],
+        ).select_related('autor').first()
+        boletin['observacion_boletin'] = ({
+            'texto': observacion.texto,
+            'estado': observacion.estado,
+            'autor': observacion.autor.get_full_name().strip() or observacion.autor.username,
+        } if observacion else None)
     return _json_academico({
         'lapso_id': lapso.id, 'periodo_escolar': lapso.periodo_escolar,
         'sedes_derivadas': sorted(sedes), 'materias': filas, 'boletines': boletines,

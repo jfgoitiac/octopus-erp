@@ -4,7 +4,7 @@ from .models import (
     Nota, Asistencia, Materia, Lapso, HorarioClase, IncidenteDisciplinario, MaterialEstudio, EventoCalendario,
     PlanEvaluacion, BloqueEvaluacion, ItemEvaluacion, NotaItemEvaluacion, Docente,
     PeriodoEscolar, GradoSeccion, IncidenciaMigracionAcademica,
-    DiaCalendarioEscolar, JornadaAsistencia,
+    DiaCalendarioEscolar, JornadaAsistencia, ObservacionBoletin,
 )
 
 
@@ -17,9 +17,16 @@ class PeriodoEscolarAdmin(admin.ModelAdmin):
 
 @admin.register(GradoSeccion)
 class GradoSeccionAdmin(admin.ModelAdmin):
-    list_display = ('nombre', 'codigo', 'periodo', 'activo')
+    list_display = ('nombre', 'codigo', 'periodo', 'docente_guia', 'activo')
     list_filter = ('activo', 'periodo__sede', 'periodo')
     search_fields = ('nombre', 'codigo')
+
+
+@admin.register(ObservacionBoletin)
+class ObservacionBoletinAdmin(SimpleHistoryAdmin):
+    list_display = ('alumno', 'grado_seccion', 'lapso', 'estado', 'autor', 'revision')
+    list_filter = ('estado', 'lapso', 'grado_seccion')
+    search_fields = ('alumno__nombre', 'alumno__apellido', 'texto')
 
 
 @admin.register(DiaCalendarioEscolar)

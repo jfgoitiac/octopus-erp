@@ -66,6 +66,13 @@ class GradoSeccion(models.Model):
     nombre = models.CharField(max_length=50)
     codigo = models.CharField(max_length=50)
     activo = models.BooleanField(default=True)
+    docente_guia = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='secciones_como_guia',
+    )
 
     class Meta:
         constraints = [

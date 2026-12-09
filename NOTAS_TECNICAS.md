@@ -4734,13 +4734,11 @@ tasa). Deuda nueva (solo anotada):
 
 # OBSERVACIONES DE BOLETÍN DOCENTE — DEUDA TÉCNICA (2026-12-09)
 
-- **Alta — falta asignación formal de profesor guía:** el modelo académico no
-  relaciona todavía una sección con su docente guía. El flujo de observaciones
-  limita el acceso a docentes con al menos una materia activa en la sección,
-  preservando el aislamiento por sede. Antes de habilitar publicación editorial
-  definitiva debe incorporarse la asignación auditable de guía principal y
-  hacer que el permiso de escritura dependa de ella.
-- **Media — boletín editorial aún en transición:** `ObservacionBoletin` ya
-  conserva texto, estado, revisión, autor e historial, pero la generación PDF
-  heredada todavía debe consumir esta fuente canónica dentro del futuro flujo
-  de lotes/versiones definido en `docs/boletines/API_CONTRACT_V1.md`.
+- **Media — secciones legacy sin identidad canónica:** las secciones ligadas a
+  `GradoSeccion` ya exigen `docente_guia`; las filas antiguas que solo conservan
+  el texto `grado_seccion` mantienen temporalmente la autorización por materia
+  asignada. Deben migrarse al contexto canónico para eliminar ese fallback.
+- **Baja — flujo editorial por lotes pendiente:** `ObservacionBoletin` ya
+  alimenta la vista previa, el PDF heredado y los snapshots de cierre. La
+  aprobación/publicación por lotes y versiones inmutables continúa siendo una
+  fase independiente definida en `docs/boletines/API_CONTRACT_V1.md`.
