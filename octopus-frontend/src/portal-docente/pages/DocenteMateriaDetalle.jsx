@@ -273,6 +273,20 @@ const DocenteMateriaDetalle = () => {
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, [hayCambiosSinGuardar]);
 
+  useEffect(() => {
+    const interceptarNavegacionLayout = event => {
+      if (!hayCambiosSinGuardar) return;
+      event.preventDefault();
+      const destino = event.detail;
+      setAccionPendiente(() => () => {
+        if (destino?.type === 'back') navigate(-1);
+        else if (destino?.to) navigate(destino.to);
+      });
+    };
+    window.addEventListener('octopus:docente-navigate', interceptarNavegacionLayout);
+    return () => window.removeEventListener('octopus:docente-navigate', interceptarNavegacionLayout);
+  }, [hayCambiosSinGuardar, navigate]);
+
   // ── Tab Material ──────────────────────────────────────────────────────
   const { materiales, loading: loadingMateriales, publicarMaterial, eliminarMaterial } = useDocenteMateriales(materiaId);
   const [modalMaterial, setModalMaterial] = useState(false);

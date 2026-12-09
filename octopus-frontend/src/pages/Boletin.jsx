@@ -340,6 +340,17 @@ const Boletin = () => {
             </div>
           )}
 
+          {boletin.observacion_boletin?.texto && (
+            <div className="space-y-2 px-4 py-4 sm:px-6" style={{ borderTop: '0.5px solid var(--border-md)' }}>
+              <p className="text-[11px] font-bold uppercase tracking-widest" style={{ color: 'var(--ash)' }}>
+                Observación del profesor guía
+              </p>
+              <p className="max-w-[75ch] text-sm leading-6" style={{ color: 'var(--jet)' }}>
+                {boletin.observacion_boletin.texto}
+              </p>
+            </div>
+          )}
+
           {/* Firmas */}
           <div
             className="px-6 py-6 flex justify-between items-end"

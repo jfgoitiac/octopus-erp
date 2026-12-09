@@ -6,6 +6,7 @@ import { useConfigColegio } from '../hooks/useConfigColegio';
 import BotonNotificacionesPush from '../../components/BotonNotificacionesPush';
 import DesktopRail from './DesktopRail';
 import { enviarPendientes } from '../utils/colaAsistencia';
+import { solicitarNavegacionDocente } from '../utils/navigationGuard';
 
 const NAV_ITEMS = [
   { to: '/portal-docente', end: true, icon: LayoutDashboard, label: 'Inicio' },
@@ -58,7 +59,9 @@ const DocenteLayout = () => {
             ) : (
               <>
                 <button
-                  onClick={() => navigate(-1)}
+                  onClick={event => {
+                    if (solicitarNavegacionDocente(event, { type: 'back' })) navigate(-1);
+                  }}
                   aria-label="Regresar"
                   className="text-[var(--ash)] hover:text-[var(--jet-mid)] transition-colors -ml-2 p-2.5"
                 >
@@ -66,6 +69,7 @@ const DocenteLayout = () => {
                 </button>
                 <Link
                   to="/portal-docente"
+                  onClick={event => solicitarNavegacionDocente(event, { type: 'to', to: '/portal-docente' })}
                   aria-label="Ir al inicio"
                   className="text-[var(--ash)] hover:text-[var(--jet-mid)] transition-colors p-2.5"
                 >
@@ -104,6 +108,7 @@ const DocenteLayout = () => {
               key={to}
               to={to}
               end={end}
+              onClick={event => solicitarNavegacionDocente(event, { type: 'to', to })}
               className={({ isActive }) =>
                 `flex flex-1 flex-col items-center gap-0.5 py-2 px-1 min-h-[56px] justify-center transition-colors ${isActive ? 'text-[var(--docente-primary)]' : 'text-[var(--ash)]'}`
               }

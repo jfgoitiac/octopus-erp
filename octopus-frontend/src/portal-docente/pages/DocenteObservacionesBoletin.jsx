@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Check, CheckCircle2, FileText, Loader2, Save, Search } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { AlertTriangle, Check, CheckCircle2, FileText, Loader2, Save, Search } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { getLapsos, getMisMaterias } from '../api/academico.service';
 import {
@@ -8,6 +9,7 @@ import {
   marcarObservacionesListas,
 } from '../api/observacionesBoletin.service';
 import SkeletonCard from '../../portal/components/SkeletonCard';
+import { Modal } from '../../components/ui/Modal';
 
 const PLANTILLAS = [
   'Demuestra buena disposición para aprender y participa activamente en las actividades.',
@@ -17,6 +19,7 @@ const PLANTILLAS = [
 ];
 
 const DocenteObservacionesBoletin = () => {
+  const navigate = useNavigate();
   const [materias, setMaterias] = useState([]);
   const [lapsos, setLapsos] = useState([]);
   const [grado, setGrado] = useState('');
@@ -28,6 +31,7 @@ const DocenteObservacionesBoletin = () => {
   const [loadingFilas, setLoadingFilas] = useState(false);
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const [destinoPendiente, setDestinoPendiente] = useState(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -56,6 +60,7 @@ const DocenteObservacionesBoletin = () => {
       if (!controller.signal.aborted) {
         setLoadingFilas(true);
         setDirty(false);
+        setFilas([]);
       }
     });
     getObservacionesBoletin(grado, lapsoId, controller.signal)
@@ -77,6 +82,16 @@ const DocenteObservacionesBoletin = () => {
     };
     window.addEventListener('beforeunload', beforeUnload);
     return () => window.removeEventListener('beforeunload', beforeUnload);
+  }, [dirty]);
+
+  useEffect(() => {
+    const interceptar = event => {
+      if (!dirty) return;
+      event.preventDefault();
+      setDestinoPendiente(event.detail || null);
+    };
+    window.addEventListener('octopus:docente-navigate', interceptar);
+    return () => window.removeEventListener('octopus:docente-navigate', interceptar);
   }, [dirty]);
 
   const grados = useMemo(
@@ -131,6 +146,14 @@ const DocenteObservacionesBoletin = () => {
     } catch (error) {
       toast.error(error.response?.data?.error || 'No se pudieron marcar las observaciones como listas.');
     }
+  };
+
+  const continuarNavegacion = () => {
+    const destino = destinoPendiente;
+    setDestinoPendiente(null);
+    setDirty(false);
+    if (destino?.type === 'back') navigate(-1);
+    else if (destino?.to) navigate(destino.to);
   };
 
   if (loading) return <div className="space-y-4"><SkeletonCard lines={2} /><SkeletonCard lines={4} /></div>;
@@ -232,6 +255,21 @@ const DocenteObservacionesBoletin = () => {
           <CheckCircle2 size={17} aria-hidden="true" /> Marcar todas como listas
         </button>
       </div>
+
+      <Modal
+        open={destinoPendiente !== null}
+        onClose={() => setDestinoPendiente(null)}
+        size="sm"
+        titulo={<><AlertTriangle size={18} aria-hidden="true" /> Cambios sin guardar</>}
+        footer={(
+          <>
+            <button type="button" onClick={() => setDestinoPendiente(null)} className="min-h-11 w-full rounded-xl px-4 text-sm font-medium text-[var(--jet-mid)] sm:w-auto">Seguir editando</button>
+            <button type="button" onClick={continuarNavegacion} className="min-h-11 w-full rounded-xl px-4 text-sm font-semibold text-[var(--red)] sm:w-auto">Descartar y salir</button>
+          </>
+        )}
+      >
+        <p className="text-sm leading-6 text-[var(--jet)]">Hay observaciones modificadas que todavía no se guardaron.</p>
+      </Modal>
     </div>
   );
 };

@@ -140,8 +140,22 @@ export function generarBoletinPDF(boletin) {
   doc.text(`Total de días: ${ast.total_dias ?? '—'}`, 70, astY);
   doc.text(`Ausencias: ${ast.ausencias ?? '—'}`, 126, astY);
 
+  // ── Observación integral del boletín ──
+  const observacion = boletin.observacion_boletin?.texto?.trim();
+  let sigY = astY + 18;
+  if (observacion) {
+    doc.setFontSize(9);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(0, 51, 102);
+    doc.text('Observación del profesor guía', 14, astY + 10);
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(30, 30, 30);
+    const lineas = doc.splitTextToSize(observacion, pageW - 28);
+    doc.text(lineas, 14, astY + 15);
+    sigY = astY + 20 + lineas.length * 4;
+  }
+
   // ── Firmas ──
-  const sigY = astY + 18;
   doc.setDrawColor(100, 100, 100);
   doc.setLineWidth(0.3);
   doc.line(14, sigY, 80, sigY);
