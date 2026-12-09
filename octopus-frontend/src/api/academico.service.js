@@ -32,6 +32,9 @@ export const cerrarPeriodoEscolar = id =>
 export const getGradosSecciones = (filtros, signal) =>
   apiClient.get(conQuery('academico/secciones/', filtros), signal ? { signal } : undefined);
 
+export const updateGradoSeccion = (id, data) =>
+  apiClient.patch(`academico/secciones/${id}/`, data);
+
 // Materias
 export const getMaterias = (gradoOFiltros, signal) => {
   const filtros = typeof gradoOFiltros === 'object'

@@ -82,7 +82,20 @@ class GradoSeccionSerializer(serializers.ModelSerializer):
             return value
         if getattr(getattr(value, 'perfil', None), 'rol', None) != 'docente':
             raise serializers.ValidationError('El profesor guía debe tener rol docente.')
+        docente = getattr(value, 'docente', None)
+        if not docente or not docente.activo:
+            raise serializers.ValidationError('El profesor guía debe ser un docente activo.')
         return value
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        docente_guia = attrs.get('docente_guia', getattr(self.instance, 'docente_guia', None))
+        periodo = attrs.get('periodo', getattr(self.instance, 'periodo', None))
+        if docente_guia and periodo and docente_guia.docente.sede_id != periodo.sede_id:
+            raise serializers.ValidationError({
+                'docente_guia_id': 'El profesor guía debe pertenecer a la misma sede de la sección.',
+            })
+        return attrs
 
 
 class IncidenciaMigracionAcademicaSerializer(serializers.ModelSerializer):

@@ -11,6 +11,7 @@ vi.mock('./apiClient', () => ({
 import {
   getAsistencia,
   getGradosSecciones,
+  updateGradoSeccion,
   getMaterias,
   getPeriodosEscolares,
   createPeriodoEscolar,
@@ -40,6 +41,15 @@ describe('contrato académico normalizado', () => {
       2,
       'academico/secciones/?sede=3&periodo_id=8&activo=true',
       undefined,
+    );
+  });
+
+  it('actualiza el profesor guía de una sección con PATCH', () => {
+    updateGradoSeccion(12, { docente_guia_id: 7 });
+
+    expect(patch).toHaveBeenCalledWith(
+      'academico/secciones/12/',
+      { docente_guia_id: 7 },
     );
   });
 

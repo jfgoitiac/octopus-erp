@@ -11,6 +11,7 @@ import { fmtFecha } from '../utils/format';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Card } from '../components/ui/Card';
 import { coincideBusqueda } from '../utils/busqueda';
+import { GestionProfesoresGuia } from '../components/docentes/GestionProfesoresGuia';
 
 const Docentes = () => {
   const { user } = useContext(AuthContext);
@@ -146,6 +147,8 @@ const Docentes = () => {
           </div>
         )}
       </Card>
+
+      {!soloLectura && <GestionProfesoresGuia docentes={docentes} />}
 
       {modal && !soloLectura && (
         <ModalDocente

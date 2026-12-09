@@ -436,7 +436,7 @@ class GradosSeccionesView(APIView):
     def get(self, request):
         qs = filtrar_sedes_academicas(
             request.user,
-            GradoSeccion.objects.select_related('periodo', 'periodo__sede'),
+            GradoSeccion.objects.select_related('periodo', 'periodo__sede', 'docente_guia'),
             'periodo__sede',
         )
         periodo_id = request.query_params.get('periodo_id')
