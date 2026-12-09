@@ -303,3 +303,36 @@ class ConsejoEvaluacionF2PreparacionTests(TestCase):
         )
         self.assertEqual(r_missing.status_code, 400)
         self.assertEqual(r_missing.data['codigo'], 'MATERIA_NO_ELEGIBLE')
+
+    def test_materia_sin_configuracion_ni_plan_no_bloquea_override(self):
+        # Materia adicional sin ConfiguracionCalificacion ni PlanEvaluacion (genera fuente_sin_resolver)
+        Materia.objects.create(
+            nombre='Física',
+            grado_seccion='4to Año B',
+            docente=self.docente,
+            sede=self.sede,
+            periodo=self.periodo,
+            grado=self.grado,
+        )
+        Nota.objects.create(
+            alumno=self.alumno_1, materia=self.materia, lapso=self.lapso,
+            evaluacion_1=Decimal('16.00'), evaluacion_2=Decimal('18.00'),
+        )
+
+        consejo = self._crear_config_y_consejo(permitir_inicio_incompleto=True)
+        diag = self.client.get(f"/api/consejo-evaluacion/consejos/{consejo['id']}/preparacion/")
+        self.assertEqual(diag.status_code, 200)
+        self.assertIn('inconsistencias_configuracion_notas', diag.data['bloqueos'])
+        self.assertTrue(diag.data['puede_override'])
+
+        r_prep = self.client.post(
+            f"/api/consejo-evaluacion/consejos/{consejo['id']}/preparar/",
+            {
+                'expected_version': consejo['version'],
+                'override': True,
+                'justificacion': 'Física aún no tiene plan de evaluación cargado',
+            },
+            format='json',
+        )
+        self.assertEqual(r_prep.status_code, 200)
+        self.assertEqual(r_prep.data['council']['estado'], 'preparado')

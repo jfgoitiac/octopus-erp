@@ -63,7 +63,13 @@ function obtenerNivelSemaforo(notaStr, cfg) {
   return { etiqueta: 'Aprob.', bg: 'var(--green-light)', fg: 'var(--green)' };
 }
 
-export default function MatrizConsejo({ councilId, esGestor = true, refreshKey = 0 }) {
+export default function MatrizConsejo({
+  councilId,
+  esGestor = true,
+  refreshKey = 0,
+  onHabilitarAjustes = null,
+  habilitandoAjustes = false,
+}) {
   const auth = useContext(AuthContext);
   const user = auth?.user;
   const userScopeId = user?.username || user?.id || 'anon';
@@ -789,9 +795,24 @@ export default function MatrizConsejo({ councilId, esGestor = true, refreshKey =
       {vistaPorMateria && materiaActiva && (
         <Card>
           <div className="space-y-4">
-            {matriz.es_preview && (
-              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-                Vista previa administrativa. Prepare el consejo (o use excepción auditada si faltan notas) e inicie sesión para habilitar ajustes; las notas faltantes se muestran como “—”.
+            {(matriz.es_preview || matriz?.council?.estado === 'preparado') && (
+              <div className="flex flex-col gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 sm:flex-row sm:items-center sm:justify-between">
+                <span>
+                  {matriz.es_preview
+                    ? 'Vista previa administrativa. Habilita el consejo para ajustar las notas ya cargadas; las notas faltantes se muestran como “—”.'
+                    : 'Consejo preparado. Inicia la sesión para habilitar los botones de ajuste.'}
+                </span>
+                {esGestor && onHabilitarAjustes && (
+                  <button
+                    type="button"
+                    disabled={habilitandoAjustes}
+                    onClick={onHabilitarAjustes}
+                    className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-lg px-4 py-2 text-xs font-semibold text-white disabled:opacity-50"
+                    style={{ background: 'var(--pb)' }}
+                  >
+                    {habilitandoAjustes ? 'Habilitando...' : 'Habilitar ajustes ahora'}
+                  </button>
+                )}
               </div>
             )}
             {!matriz.es_preview && matriz?.council?.notas_faltantes_override && (
@@ -835,7 +856,7 @@ export default function MatrizConsejo({ councilId, esGestor = true, refreshKey =
                     const acumulada = redondearNota(celda?.nota_original);
                     const definitiva = redondearNota(celda?.nota_ajustada);
                     const ajuste = acumulada == null || definitiva == null ? null : definitiva - acumulada;
-                    return <tr key={estudiante.id} style={{ borderBottom: '0.5px solid var(--border)' }}><td className="p-3 font-medium">{estudiante.alumno_nombre}</td><td className="p-3 text-center tabular-nums">{acumulada ?? '—'}</td><td className="p-3 text-center tabular-nums">{ajuste == null ? '—' : `${ajuste > 0 ? '+' : ''}${ajuste}`}</td><td className="p-3 text-center font-semibold tabular-nums">{definitiva ?? '—'}</td><td className="p-3 text-right"><button type="button" disabled={!celda || celda.nota_original == null || modoProyeccion || !materiaActiva.puede_editar} title={celda?.nota_original == null ? 'La nota acumulada aún no está cargada' : 'Ajustar calificación'} onClick={() => abrirAjuste(estudiante, materiaActiva)} className="inline-flex min-h-[44px] items-center gap-1 rounded-lg border px-3 font-medium disabled:cursor-not-allowed disabled:opacity-40" style={{ borderColor: 'var(--pb)', color: 'var(--pb)' }}><Edit3 size={15} />Ajustar</button></td></tr>;
+                    return <tr key={estudiante.id} style={{ borderBottom: '0.5px solid var(--border)' }}><td className="p-3 font-medium">{estudiante.alumno_nombre}</td><td className="p-3 text-center tabular-nums">{acumulada ?? '—'}</td><td className="p-3 text-center tabular-nums">{ajuste == null ? '—' : `${ajuste > 0 ? '+' : ''}${ajuste}`}</td><td className="p-3 text-center font-semibold tabular-nums">{definitiva ?? '—'}</td><td className="p-3 text-right"><button type="button" disabled={!celda || celda.nota_original == null || modoProyeccion || !materiaActiva.puede_editar || matriz?.council?.estado !== 'en_sesion'} title={celda?.nota_original == null ? 'La nota acumulada aún no está cargada' : matriz?.council?.estado !== 'en_sesion' ? 'Haz clic en «Habilitar ajustes ahora» para iniciar la sesión' : 'Ajustar calificación'} onClick={() => abrirAjuste(estudiante, materiaActiva)} className="inline-flex min-h-[44px] items-center gap-1 rounded-lg border px-3 font-medium disabled:cursor-not-allowed disabled:opacity-40" style={{ borderColor: 'var(--pb)', color: 'var(--pb)' }}><Edit3 size={15} />Ajustar</button></td></tr>;
                   })}
                 </tbody>
               </table>
@@ -847,7 +868,7 @@ export default function MatrizConsejo({ councilId, esGestor = true, refreshKey =
                 const acumulada = redondearNota(celda?.nota_original);
                 const definitiva = redondearNota(celda?.nota_ajustada);
                 const ajuste = acumulada == null || definitiva == null ? null : definitiva - acumulada;
-                return <article key={estudiante.id} className="rounded-xl border border-slate-200 p-3"><h4 className="font-semibold">{estudiante.alumno_nombre}</h4><dl className="mt-3 grid grid-cols-3 gap-2 text-center"><div><dt className="text-xs text-slate-500">Acumulada</dt><dd className="text-lg font-semibold">{acumulada ?? '—'}</dd></div><div><dt className="text-xs text-slate-500">Ajuste</dt><dd className="text-lg font-semibold">{ajuste == null ? '—' : `${ajuste > 0 ? '+' : ''}${ajuste}`}</dd></div><div><dt className="text-xs text-slate-500">Definitiva</dt><dd className="text-lg font-bold">{definitiva ?? '—'}</dd></div></dl><button type="button" disabled={!celda || celda.nota_original == null || modoProyeccion || !materiaActiva.puede_editar} title={celda?.nota_original == null ? 'La nota acumulada aún no está cargada' : 'Ajustar calificación'} onClick={() => abrirAjuste(estudiante, materiaActiva)} className="mt-3 min-h-[44px] w-full rounded-lg px-4 font-medium text-white disabled:cursor-not-allowed disabled:opacity-40" style={{ background: 'var(--pb)' }}>Ajustar calificación</button></article>;
+                return <article key={estudiante.id} className="rounded-xl border border-slate-200 p-3"><h4 className="font-semibold">{estudiante.alumno_nombre}</h4><dl className="mt-3 grid grid-cols-3 gap-2 text-center"><div><dt className="text-xs text-slate-500">Acumulada</dt><dd className="text-lg font-semibold">{acumulada ?? '—'}</dd></div><div><dt className="text-xs text-slate-500">Ajuste</dt><dd className="text-lg font-semibold">{ajuste == null ? '—' : `${ajuste > 0 ? '+' : ''}${ajuste}`}</dd></div><div><dt className="text-xs text-slate-500">Definitiva</dt><dd className="text-lg font-bold">{definitiva ?? '—'}</dd></div></dl><button type="button" disabled={!celda || celda.nota_original == null || modoProyeccion || !materiaActiva.puede_editar || matriz?.council?.estado !== 'en_sesion'} title={celda?.nota_original == null ? 'La nota acumulada aún no está cargada' : matriz?.council?.estado !== 'en_sesion' ? 'Haz clic en «Habilitar ajustes ahora» para iniciar la sesión' : 'Ajustar calificación'} onClick={() => abrirAjuste(estudiante, materiaActiva)} className="mt-3 min-h-[44px] w-full rounded-lg px-4 font-medium text-white disabled:cursor-not-allowed disabled:opacity-40" style={{ background: 'var(--pb)' }}>Ajustar calificación</button></article>;
               })}
             </div>
           </div>

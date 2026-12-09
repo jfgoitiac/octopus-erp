@@ -296,6 +296,35 @@ export default function ConsejoEvaluacion() {
     }
   };
 
+  const handleHabilitarAjustes = async () => {
+    if (!consejoActivo) return;
+    setEjecutandoAccion(true);
+    try {
+      let versionActual = consejoActivo.version;
+      if (consejoActivo.estado === 'borrador') {
+        const necesitaOverride = !preparacion?.listo_para_iniciar;
+        const { data: prepData } = await prepararConsejo(consejoActivo.id, {
+          expected_version: versionActual,
+          override: necesitaOverride,
+          justificacion: necesitaOverride
+            ? 'Habilitación de ajustes con notas parcialmente cargadas'
+            : '',
+        });
+        setConsejoActivo(prepData.council);
+        setPreparacion(prepData.preparacion);
+        versionActual = prepData.council.version;
+      }
+      const { data: sesionData } = await iniciarSesionConsejo(consejoActivo.id, versionActual);
+      setConsejoActivo(sesionData.council);
+      toast.success('Ajustes habilitados. Ya puedes editar las calificaciones cargadas.');
+      await cargarDatos();
+    } catch (err) {
+      toast.error(err?.response?.data?.error || 'No se pudieron habilitar los ajustes.');
+    } finally {
+      setEjecutandoAccion(false);
+    }
+  };
+
   const handleAbrirPrevisualizarCierre = async () => {
     if (!consejoActivo) return;
     setEjecutandoAccion(true);
@@ -572,7 +601,17 @@ export default function ConsejoEvaluacion() {
 
           {/* Vista administrativa siempre disponible; los ajustes se habilitan al preparar. */}
           {['borrador', 'preparado', 'en_sesion', 'suspendido', 'cerrado'].includes(consejoActivo.estado) && (
-            <MatrizConsejo councilId={consejoActivo.id} esGestor refreshKey={refreshKey} />
+            <MatrizConsejo
+              councilId={consejoActivo.id}
+              esGestor
+              refreshKey={refreshKey}
+              onHabilitarAjustes={
+                ['borrador', 'preparado'].includes(consejoActivo.estado)
+                  ? handleHabilitarAjustes
+                  : null
+              }
+              habilitandoAjustes={ejecutandoAccion}
+            />
           )}
 
           {/* Indicadores de preparación */}
