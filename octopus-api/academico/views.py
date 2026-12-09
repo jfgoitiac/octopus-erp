@@ -40,6 +40,7 @@ from .models import (
     ConfiguracionCalificacion,
     CierreLapso,
     ObservacionCalificacion,
+    ObservacionBoletin,
     VersionPlanEvaluacion,
     PeriodoEscolar,
     GradoSeccion,
@@ -4573,3 +4574,146 @@ class PlanEvaluacionNotasView(APIView):
             'errores':   errores,
             'resultados': resultados,
         }, status=status.HTTP_200_OK)
+
+
+class ObservacionesBoletinDocenteView(APIView):
+    """Lista y guarda, en bloque, observaciones de una sección asignada."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def _contexto(self, request):
+        if rol_usuario(request.user) != 'docente':
+            return None, None, Response(
+                {'error': 'Este acceso es exclusivo para docentes.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        grado_seccion = str(
+            request.query_params.get('grado_seccion')
+            or request.data.get('grado_seccion', '')
+        ).strip()
+        lapso_id = request.query_params.get('lapso_id') or request.data.get('lapso_id')
+        if not grado_seccion or not lapso_id:
+            return None, None, Response(
+                {'error': 'Se requieren grado_seccion y lapso_id.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        try:
+            lapso = Lapso.objects.select_related('periodo').get(pk=lapso_id)
+        except (Lapso.DoesNotExist, ValueError, TypeError):
+            return None, None, Response({'error': 'Lapso no encontrado.'}, status=status.HTTP_404_NOT_FOUND)
+
+        materias = Materia.objects.filter(
+            docente=request.user, activa=True, grado_seccion__iexact=grado_seccion,
+        )
+        if lapso.periodo_id:
+            materias = materias.filter(Q(periodo_id=lapso.periodo_id) | Q(periodo__isnull=True))
+        if not materias.exists():
+            return None, None, Response(
+                {'error': 'No tienes una sección asignada con ese contexto.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        return grado_seccion, lapso, None
+
+    @staticmethod
+    def _filas(request, grado_seccion, lapso):
+        alumnos = alumno_queryset_para(request.user, Alumno.objects).filter(
+            grado_seccion__iexact=grado_seccion,
+        ).order_by('apellido', 'nombre')
+        observaciones = {
+            observacion.alumno_id: observacion
+            for observacion in ObservacionBoletin.objects.filter(
+                lapso=lapso, grado_seccion__iexact=grado_seccion,
+                alumno_id__in=alumnos.values('id'),
+            )
+        }
+        return [
+            {
+                'alumno_id': alumno.id,
+                'alumno_nombre': f'{alumno.nombre} {alumno.apellido}'.strip(),
+                'texto': observaciones[alumno.id].texto if alumno.id in observaciones else '',
+                'estado': observaciones[alumno.id].estado if alumno.id in observaciones else 'borrador',
+                'revision': observaciones[alumno.id].revision if alumno.id in observaciones else 0,
+                'actualizado_en': observaciones[alumno.id].actualizado_en if alumno.id in observaciones else None,
+            }
+            for alumno in alumnos
+        ]
+
+    def get(self, request):
+        grado_seccion, lapso, error = self._contexto(request)
+        if error:
+            return error
+        filas = self._filas(request, grado_seccion, lapso)
+        listas = sum(1 for fila in filas if fila['estado'] == 'lista')
+        return Response({
+            'grado_seccion': grado_seccion,
+            'lapso_id': lapso.id,
+            'lapso_nombre': str(lapso),
+            'total': len(filas),
+            'listas': listas,
+            'observaciones': filas,
+        })
+
+    def put(self, request):
+        grado_seccion, lapso, error = self._contexto(request)
+        if error:
+            return error
+        entradas = request.data.get('observaciones')
+        if not isinstance(entradas, list):
+            return Response({'error': 'observaciones debe ser una lista.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        alumnos = {
+            alumno.id: alumno for alumno in alumno_queryset_para(request.user, Alumno.objects).filter(
+                grado_seccion__iexact=grado_seccion,
+                id__in=[item.get('alumno_id') for item in entradas if isinstance(item, dict)],
+            )
+        }
+        if len(alumnos) != len({item.get('alumno_id') for item in entradas if isinstance(item, dict)}):
+            return Response({'error': 'Uno o más estudiantes no pertenecen a la sección.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        with transaction.atomic():
+            guardadas = []
+            for item in entradas:
+                texto = str(item.get('texto', '')).strip()
+                if len(texto) > 500:
+                    return Response({'error': 'Cada observación admite un máximo de 500 caracteres.'}, status=status.HTTP_400_BAD_REQUEST)
+                alumno = alumnos[item.get('alumno_id')]
+                observacion, creada = ObservacionBoletin.objects.select_for_update().get_or_create(
+                    lapso=lapso,
+                    grado_seccion=grado_seccion,
+                    alumno=alumno,
+                    defaults={'autor': request.user, 'texto': texto},
+                )
+                revision_esperada = int(item.get('revision') or 0)
+                if not creada and revision_esperada != observacion.revision:
+                    return Response(
+                        {'error': f'La observación de {alumno.nombre} cambió en otra sesión.', 'codigo': 'OBSERVACION_DESACTUALIZADA'},
+                        status=status.HTTP_409_CONFLICT,
+                    )
+                observacion.texto = texto
+                observacion.estado = 'borrador'
+                observacion.autor = request.user
+                if not creada:
+                    observacion.revision += 1
+                observacion.save()
+                guardadas.append(observacion.alumno_id)
+        return Response({'guardadas': guardadas, 'observaciones': self._filas(request, grado_seccion, lapso)})
+
+
+class MarcarObservacionesBoletinListasView(ObservacionesBoletinDocenteView):
+    def post(self, request):
+        grado_seccion, lapso, error = self._contexto(request)
+        if error:
+            return error
+        alumnos = list(alumno_queryset_para(request.user, Alumno.objects).filter(
+            grado_seccion__iexact=grado_seccion,
+        ).values_list('id', flat=True))
+        observaciones = ObservacionBoletin.objects.filter(
+            lapso=lapso, grado_seccion__iexact=grado_seccion, alumno_id__in=alumnos,
+        )
+        if observaciones.count() != len(alumnos) or observaciones.filter(texto='').exists():
+            return Response(
+                {'error': 'Todos los estudiantes deben tener una observación antes de marcar la sección como lista.', 'codigo': 'OBSERVACIONES_INCOMPLETAS'},
+                status=status.HTTP_409_CONFLICT,
+            )
+        observaciones.update(estado='lista', actualizado_en=timezone.now())
+        return Response({'listas': len(alumnos), 'observaciones': self._filas(request, grado_seccion, lapso)})

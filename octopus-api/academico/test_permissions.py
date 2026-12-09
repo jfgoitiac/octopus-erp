@@ -13,7 +13,7 @@ from rest_framework.test import APIClient
 from multisede.models import PermisoSede, Sede
 from secretaria.models import Alumno, Representante
 
-from .models import Asistencia, Docente, Lapso, Materia, PeriodoEscolar, PlanEvaluacion
+from .models import Asistencia, Docente, Lapso, Materia, ObservacionBoletin, PeriodoEscolar, PlanEvaluacion
 
 
 User = get_user_model()
@@ -267,4 +267,42 @@ class DocenteOwnershipYSedeTests(SeguridadAcademicaBase):
             'lapso_id': self.lapso.id,
         })
         self.assertIn(response.status_code, (403, 404), response.content)
+
+    def test_observaciones_boletin_guardan_y_marcan_solo_la_seccion_asignada(self):
+        url = '/api/academico/docente/boletines/observaciones/'
+        params = {'grado_seccion': self.GRADO, 'lapso_id': self.lapso.id}
+        listado = self.client.get(url, params)
+        self.assertEqual(listado.status_code, 200, listado.content)
+        self.assertEqual([fila['alumno_id'] for fila in listado.json()['observaciones']], [self.alumno_a.id])
+
+        guardado = self.client.put(url, {
+            **params,
+            'observaciones': [{
+                'alumno_id': self.alumno_a.id,
+                'texto': 'Avanza con constancia y participa activamente.',
+                'revision': 0,
+            }],
+        }, format='json')
+        self.assertEqual(guardado.status_code, 200, guardado.content)
+        observacion = ObservacionBoletin.objects.get(alumno=self.alumno_a)
+        self.assertEqual(observacion.autor, self.docente)
+        self.assertEqual(observacion.estado, 'borrador')
+
+        listas = self.client.post(f'{url}marcar-listas/', params, format='json')
+        self.assertEqual(listas.status_code, 200, listas.content)
+        observacion.refresh_from_db()
+        self.assertEqual(observacion.estado, 'lista')
+
+    def test_observaciones_boletin_rechazan_estudiante_de_otra_sede(self):
+        response = self.client.put('/api/academico/docente/boletines/observaciones/', {
+            'grado_seccion': self.GRADO,
+            'lapso_id': self.lapso.id,
+            'observaciones': [{
+                'alumno_id': self.alumno_b.id,
+                'texto': 'No debe guardarse.',
+                'revision': 0,
+            }],
+        }, format='json')
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertFalse(ObservacionBoletin.objects.filter(alumno=self.alumno_b).exists())
 

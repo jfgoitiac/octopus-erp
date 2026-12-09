@@ -57,6 +57,8 @@ from .views import (
     GradosSeccionesView,
     IncidenciasMigracionAcademicaView,
     ConsejoEvaluacionView,
+    ObservacionesBoletinDocenteView,
+    MarcarObservacionesBoletinListasView,
 )
 
 urlpatterns = [
@@ -117,4 +119,6 @@ urlpatterns = [
     path('rendimiento/alertas/',                       AlertasRendimientoView.as_view()),
     path('docente/plan-evaluacion/',                    PlanEvaluacionView.as_view()),
     path('docente/plan-evaluacion/notas/',              PlanEvaluacionNotasView.as_view()),
+    path('docente/boletines/observaciones/', ObservacionesBoletinDocenteView.as_view()),
+    path('docente/boletines/observaciones/marcar-listas/', MarcarObservacionesBoletinListasView.as_view()),
 ]

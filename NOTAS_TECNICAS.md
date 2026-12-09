@@ -4731,3 +4731,16 @@ tasa). Deuda nueva (solo anotada):
 - `academico/views.py` concentra demasiadas vistas. El endpoint nuevo sigue el
   patrón existente, pero conviene separar el dominio académico por módulos en
   una refactorización posterior.
+
+# OBSERVACIONES DE BOLETÍN DOCENTE — DEUDA TÉCNICA (2026-12-09)
+
+- **Alta — falta asignación formal de profesor guía:** el modelo académico no
+  relaciona todavía una sección con su docente guía. El flujo de observaciones
+  limita el acceso a docentes con al menos una materia activa en la sección,
+  preservando el aislamiento por sede. Antes de habilitar publicación editorial
+  definitiva debe incorporarse la asignación auditable de guía principal y
+  hacer que el permiso de escritura dependa de ella.
+- **Media — boletín editorial aún en transición:** `ObservacionBoletin` ya
+  conserva texto, estado, revisión, autor e historial, pero la generación PDF
+  heredada todavía debe consumir esta fuente canónica dentro del futuro flujo
+  de lotes/versiones definido en `docs/boletines/API_CONTRACT_V1.md`.

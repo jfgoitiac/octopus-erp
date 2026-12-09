@@ -415,6 +415,44 @@ class ObservacionCalificacion(models.Model):
         verbose_name_plural = 'Observaciones de calificación'
 
 
+class ObservacionBoletin(models.Model):
+    """Observación integral que aparecerá en el boletín del estudiante."""
+
+    ESTADOS = (('borrador', 'Borrador'), ('lista', 'Lista'))
+
+    lapso = models.ForeignKey(Lapso, on_delete=models.PROTECT, related_name='observaciones_boletin')
+    grado = models.ForeignKey(
+        GradoSeccion, null=True, blank=True, on_delete=models.PROTECT,
+        related_name='observaciones_boletin',
+    )
+    grado_seccion = models.CharField(max_length=50, db_index=True)
+    alumno = models.ForeignKey(
+        'secretaria.Alumno', on_delete=models.PROTECT, related_name='observaciones_boletin'
+    )
+    autor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name='observaciones_boletin_redactadas',
+    )
+    texto = models.CharField(max_length=500, blank=True, default='')
+    estado = models.CharField(max_length=10, choices=ESTADOS, default='borrador')
+    revision = models.PositiveIntegerField(default=1)
+    actualizado_en = models.DateTimeField(auto_now=True)
+    creado_en = models.DateTimeField(auto_now_add=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        ordering = ['alumno__apellido', 'alumno__nombre']
+        constraints = [
+            models.UniqueConstraint(
+                fields=('lapso', 'grado_seccion', 'alumno'),
+                name='academico_observacion_boletin_unica',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.alumno} — {self.grado_seccion} — {self.lapso}'
+
+
 # ─────────────────────────────────────────────
 # PLAN DE EVALUACIÓN (sistema nuevo, opcional por materia+lapso)
 # ─────────────────────────────────────────────
