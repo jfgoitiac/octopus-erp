@@ -167,9 +167,11 @@ const DocenteMateriaDetalle = () => {
       setNotas(extraerCalificaciones(actualizadas.data).map(normalizarCalificacion));
       toast.success('Notas guardadas correctamente.');
       setDirtyNotas(false);
+      return true;
     } catch (err) {
       const msg = err.response?.data?.error || err.response?.data?.detail || 'Error al guardar notas.';
       toast.error(msg);
+      return false;
     } finally {
       setSavingNotas(false);
     }
@@ -225,14 +227,14 @@ const DocenteMateriaDetalle = () => {
   const [vistaAsistencia, cambiarVistaAsistencia] = useVistaAsistencia('docente_asistencia_vista', { conResumen: true });
   const barraAsistenciaRef = useRef(null);
 
-  // Protección de cambios sin guardar: salir, cambiar de pestaña o de fecha
-  // queda en espera hasta que el docente decide en el modal. Los links del
-  // layout (rail/bottom nav) no se pueden interceptar con BrowserRouter
-  // (ver NOTAS_TECNICAS.md); recargar o cerrar lo cubre `beforeunload`.
+  // Protección de cambios sin guardar: salir, cambiar de pestaña, lapso, fecha
+  // o navegar desde el layout queda en espera hasta que el docente decide en el modal.
   const [accionPendiente, setAccionPendiente] = useState(null);
   const hayCambiosAsistencia = tab === 'asistencia' && dirtyAsistencia;
+  const hayCambiosNotas = tab === 'notas' && dirtyNotas;
+  const hayCambiosSinGuardar = hayCambiosAsistencia || hayCambiosNotas;
   const confirmarSiHayCambios = (accion) => {
-    if (hayCambiosAsistencia) setAccionPendiente(() => accion);
+    if (hayCambiosSinGuardar) setAccionPendiente(() => accion);
     else accion();
   };
 
@@ -246,26 +248,43 @@ const DocenteMateriaDetalle = () => {
   const descartarYContinuar = () => {
     const accion = accionPendiente;
     setAccionPendiente(null);
-    borrador.limpiar();
+    if (hayCambiosAsistencia) borrador.limpiar();
+    if (hayCambiosNotas) setDirtyNotas(false);
     accion?.();
   };
   const guardarYContinuar = async () => {
     const accion = accionPendiente;
-    if (await guardarAsistencia()) {
+    const guardado = hayCambiosNotas ? await handleGuardarNotas() : await guardarAsistencia();
+    if (guardado) {
       setAccionPendiente(null);
       accion?.();
     }
   };
 
   useEffect(() => {
-    if (!hayCambiosAsistencia) return undefined;
+    if (!hayCambiosSinGuardar) return undefined;
     const handleBeforeUnload = (e) => {
       e.preventDefault();
       e.returnValue = '';
     };
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, [hayCambiosAsistencia]);
+  }, [hayCambiosSinGuardar]);
+
+  useEffect(() => {
+    const interceptarNavegacionLayout = (event) => {
+      if (!hayCambiosSinGuardar) return;
+      event.preventDefault();
+      const destino = event.detail;
+      setAccionPendiente(() => () => {
+        if (destino?.type === 'back') navigate(-1);
+        else if (destino?.to) navigate(destino.to);
+        else if (typeof destino?.onConfirm === 'function') destino.onConfirm();
+      });
+    };
+    window.addEventListener('octopus:docente-navigate', interceptarNavegacionLayout);
+    return () => window.removeEventListener('octopus:docente-navigate', interceptarNavegacionLayout);
+  }, [hayCambiosSinGuardar, navigate]);
 
   // ── Tab Material ──────────────────────────────────────────────────────
   const { materiales, loading: loadingMateriales, publicarMaterial, eliminarMaterial } = useDocenteMateriales(materiaId);
@@ -318,7 +337,7 @@ const DocenteMateriaDetalle = () => {
               id="docente-lapso"
               className="w-full border border-[var(--border)] rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--docente-primary)]/30"
               value={lapsoId}
-              onChange={e => setLapsoId(e.target.value)}
+              onChange={e => confirmarSiHayCambios(() => setLapsoId(e.target.value))}
             >
               <option value="">Seleccionar lapso...</option>
               {lapsos.map(l => (
@@ -535,7 +554,7 @@ const DocenteMateriaDetalle = () => {
               id="docente-lapso-plan"
               className="w-full border border-[var(--border)] rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--docente-primary)]/30"
               value={lapsoId}
-              onChange={e => setLapsoId(e.target.value)}
+              onChange={e => confirmarSiHayCambios(() => setLapsoId(e.target.value))}
             >
               <option value="">Seleccionar lapso...</option>
               {lapsos.map(l => (
@@ -622,19 +641,21 @@ const DocenteMateriaDetalle = () => {
             <button
               type="button"
               onClick={guardarYContinuar}
-              disabled={savingAsistencia || sinMarcar > 0}
+              disabled={savingAsistencia || savingNotas || (hayCambiosAsistencia && sinMarcar > 0)}
               className="w-full sm:w-auto min-h-[44px] px-4 rounded-xl text-sm font-semibold text-white flex items-center justify-center gap-2 bg-[var(--docente-primary)] hover:bg-[var(--docente-primary-dark)] transition-colors disabled:opacity-50"
             >
-              {savingAsistencia ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
-              {savingAsistencia ? 'Guardando...' : 'Guardar y continuar'}
+              {savingAsistencia || savingNotas ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
+              {savingAsistencia || savingNotas ? 'Guardando...' : 'Guardar y continuar'}
             </button>
           </>
         }
       >
         <p className="text-sm" style={{ color: 'var(--jet)' }}>
-          Hay asistencia marcada que todavía no se guardó. Si continúas sin guardar, esos cambios se pierden.
+          {hayCambiosNotas
+            ? 'Hay notas modificadas que todavía no se guardaron. Si continúas sin guardar, esos cambios se pierden.'
+            : 'Hay asistencia marcada que todavía no se guardó. Si continúas sin guardar, esos cambios se pierden.'}
         </p>
-        {sinMarcar > 0 && (
+        {hayCambiosAsistencia && sinMarcar > 0 && (
           <p className="mt-2 text-xs" style={{ color: 'var(--jet-mid)' }}>
             Para guardar, primero marca a {sinMarcar === 1 ? 'el alumno que falta' : `los ${sinMarcar} alumnos que faltan`}.
           </p>

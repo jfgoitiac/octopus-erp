@@ -1,6 +1,7 @@
 import { NavLink } from 'react-router-dom';
 import { GraduationCap, LayoutDashboard, BookOpen, MessageCircle, AlertTriangle, UserCircle, ClipboardCheck, FileText } from 'lucide-react';
 import { useConfigColegio } from '../hooks/useConfigColegio';
+import { solicitarNavegacionDocente } from '../utils/navigationGuard';
 
 const ITEMS = [
   { to: '/portal-docente', end: true, icon: LayoutDashboard, label: 'Inicio' },
@@ -39,6 +40,7 @@ const DesktopRail = () => {
           key={to}
           to={to}
           end={end}
+          onClick={event => solicitarNavegacionDocente(event, { type: 'to', to })}
           className={({ isActive }) =>
             `flex items-center gap-3 py-2.5 px-3 w-full rounded-xl transition-colors ${
               isActive ? 'bg-[var(--docente-primary)]/10 text-[var(--docente-primary)]' : 'text-[var(--ash)] hover:text-[var(--jet-mid)] hover:bg-[var(--surface-sunken)]'

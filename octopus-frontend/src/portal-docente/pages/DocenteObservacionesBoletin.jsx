@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import {
@@ -117,6 +118,7 @@ const obtenerEstadoFila = (fila) => {
 };
 
 export default function DocenteObservacionesBoletin() {
+  const navigate = useNavigate();
   const [secciones, setSecciones] = useState([]);
   const [loadingSecciones, setLoadingSecciones] = useState(true);
   const [seccionKey, setSeccionKey] = useState('');
@@ -312,12 +314,12 @@ export default function DocenteObservacionesBoletin() {
   };
 
   const enviarGuardado = async ({ marcarListo }) => {
-    if (!seccionActiva || !lapsoId || !puedeEditar) return;
+    if (!seccionActiva || !lapsoId || !puedeEditar) return false;
 
     if (metricas.conflictos > 0) {
       toast.error('Resuelve primero los conflictos de edición antes de guardar.');
       setFiltro('conflictos');
-      return;
+      return false;
     }
 
     const filasObjetivo = marcarListo
@@ -326,7 +328,7 @@ export default function DocenteObservacionesBoletin() {
 
     if (!marcarListo && filasObjetivo.length === 0) {
       toast.info('No hay cambios pendientes por guardar.');
-      return;
+      return true;
     }
 
     const idsGuardados = new Set(filasObjetivo.map((f) => f.alumno_id));
@@ -394,6 +396,7 @@ export default function DocenteObservacionesBoletin() {
       } else {
         toast.success('Borrador guardado correctamente.');
       }
+      return true;
     } catch (error) {
       const status = error?.response?.status;
       const data = error?.response?.data;
@@ -413,10 +416,61 @@ export default function DocenteObservacionesBoletin() {
       } else {
         toast.error(extraerMensajeError(error, 'No se pudieron guardar las observaciones.'));
       }
+      return false;
     } finally {
       setSavingMode(null);
     }
   };
+
+  const [accionPendiente, setAccionPendiente] = useState(null);
+  const hayCambiosSinGuardar = puedeEditar && metricas.modificadas > 0;
+
+  const confirmarSiHayCambios = (accion) => {
+    if (hayCambiosSinGuardar) setAccionPendiente(() => accion);
+    else accion();
+  };
+
+  const cerrarConfirmacionNavegacion = useCallback(() => setAccionPendiente(null), []);
+
+  const descartarYContinuar = () => {
+    const accion = accionPendiente;
+    setAccionPendiente(null);
+    setFilas((prev) => prev.map((fila) => ({ ...fila, texto: fila.textoServidor })));
+    accion?.();
+  };
+
+  const guardarBorradorYContinuar = async () => {
+    const accion = accionPendiente;
+    if (await enviarGuardado({ marcarListo: false })) {
+      setAccionPendiente(null);
+      accion?.();
+    }
+  };
+
+  useEffect(() => {
+    if (!hayCambiosSinGuardar) return undefined;
+    const handleBeforeUnload = (event) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [hayCambiosSinGuardar]);
+
+  useEffect(() => {
+    const interceptarNavegacionLayout = (event) => {
+      if (!hayCambiosSinGuardar) return;
+      event.preventDefault();
+      const destino = event.detail;
+      setAccionPendiente(() => () => {
+        if (destino?.type === 'back') navigate(-1);
+        else if (destino?.to) navigate(destino.to);
+        else if (typeof destino?.onConfirm === 'function') destino.onConfirm();
+      });
+    };
+    window.addEventListener('octopus:docente-navigate', interceptarNavegacionLayout);
+    return () => window.removeEventListener('octopus:docente-navigate', interceptarNavegacionLayout);
+  }, [hayCambiosSinGuardar, navigate]);
 
   const guardando = savingMode !== null;
 
@@ -471,7 +525,10 @@ export default function DocenteObservacionesBoletin() {
                 <select
                   id="docente-obs-seccion"
                   value={seccionKey}
-                  onChange={(e) => setSeccionKey(e.target.value)}
+                  onChange={(e) => {
+                    const siguiente = e.target.value;
+                    confirmarSiHayCambios(() => setSeccionKey(siguiente));
+                  }}
                   className="w-full min-h-[44px] rounded-lg px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-[var(--pb)]/40"
                   style={INPUT_STYLE}
                 >
@@ -494,7 +551,10 @@ export default function DocenteObservacionesBoletin() {
                 <select
                   id="docente-obs-lapso"
                   value={lapsoId}
-                  onChange={(e) => setLapsoId(e.target.value)}
+                  onChange={(e) => {
+                    const siguiente = e.target.value;
+                    confirmarSiHayCambios(() => setLapsoId(siguiente));
+                  }}
                   disabled={!seccionActiva || !(seccionActiva.lapsos || []).length}
                   className="w-full min-h-[44px] rounded-lg px-3 py-2 text-sm outline-none disabled:opacity-60 focus-visible:ring-2 focus-visible:ring-[var(--pb)]/40"
                   style={INPUT_STYLE}
@@ -917,6 +977,50 @@ export default function DocenteObservacionesBoletin() {
               Esto indicará a Control de Estudios y Dirección que las observaciones cualitativas están completas para el boletín.
             </p>
           </div>
+        )}
+      </Modal>
+
+      <Modal
+        open={accionPendiente !== null}
+        onClose={cerrarConfirmacionNavegacion}
+        size="sm"
+        titulo={<><AlertTriangle size={18} aria-hidden="true" /> Cambios sin guardar</>}
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={cerrarConfirmacionNavegacion}
+              className="w-full sm:w-auto min-h-[44px] px-4 rounded-xl text-sm font-medium text-[var(--jet-mid)] hover:bg-[var(--ash-light)] transition-colors"
+            >
+              Seguir editando
+            </button>
+            <button
+              type="button"
+              onClick={descartarYContinuar}
+              className="w-full sm:w-auto min-h-[44px] px-4 rounded-xl text-sm font-medium transition-colors hover:bg-[var(--red-light)]"
+              style={{ color: 'var(--red)', boxShadow: 'inset 0 0 0 1px var(--red-light)' }}
+            >
+              Descartar cambios
+            </button>
+            <button
+              type="button"
+              onClick={guardarBorradorYContinuar}
+              disabled={guardando || metricas.conflictos > 0}
+              className="w-full sm:w-auto min-h-[44px] px-4 rounded-xl text-sm font-semibold text-white flex items-center justify-center gap-2 bg-[var(--docente-primary)] hover:bg-[var(--docente-primary-dark)] transition-colors disabled:opacity-50"
+            >
+              {guardando ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <Save size={16} aria-hidden="true" />}
+              {guardando ? 'Guardando...' : 'Guardar borrador y continuar'}
+            </button>
+          </>
+        }
+      >
+        <p className="text-sm" style={{ color: 'var(--jet)' }}>
+          Hay {metricas.modificadas === 1 ? '1 observación modificada' : `${metricas.modificadas} observaciones modificadas`} que todavía no se guardaron. Si continúas sin guardar, esos cambios se pierden.
+        </p>
+        {metricas.conflictos > 0 && (
+          <p className="mt-2 text-xs" style={{ color: 'var(--red)' }}>
+            Resuelve primero los conflictos de edición antes de guardar.
+          </p>
         )}
       </Modal>
     </div>
