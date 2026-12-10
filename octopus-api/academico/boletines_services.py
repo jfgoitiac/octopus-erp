@@ -244,7 +244,14 @@ def calcular_promedio_con_ne(resultados_materias):
 def _resultado_calificacion_completo(resultado):
     if resultado.get('estado') not in ('completo', 'cerrado'):
         return False
-    if resultado.get('inconsistencias'):
+    inconsistencias = [
+        inc for inc in (resultado.get('inconsistencias') or [])
+        if not (
+            inc == 'coexistencia_legacy_plan'
+            and resultado.get('fuente') in ('plan', 'legacy')
+        )
+    ]
+    if inconsistencias:
         return False
     if resultado.get('tipo') == 'literal':
         return (

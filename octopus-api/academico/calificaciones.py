@@ -150,14 +150,50 @@ def _calcular_aportes_externos_desde_datos(
 
 
 def resolver_fuente(materia, lapso):
-    """Retorna la configuración autoritativa, sin inferir por existencia.
+    """Retorna la configuración autoritativa, sin inferir por existencia de plan vacío.
 
-    Un plan vacío o recién creado no desplaza notas legacy. La activación
-    ocurre exclusivamente al persistir ``ConfiguracionCalificacion.motor``.
+    Un plan vacío o recién creado no desplaza notas legacy. Sin embargo, si no
+    existen notas legacy con valor y el plan vigente ya tiene calificaciones
+    cargadas (``NotaItemEvaluacion``), se sincroniza una configuración obsoleta
+    (ausente, ``None`` o ``legacy``) a ``plan`` para que al borrar/reemplazar
+    un plan no queden materias bloqueadas por un motor desactualizado.
     """
-    return ConfiguracionCalificacion.objects.filter(
+    config = ConfiguracionCalificacion.objects.filter(
         materia=materia, lapso=lapso,
     ).first()
+    if config is not None and config.motor == 'plan':
+        return config
+    if (
+        not tiene_notas_legacy_con_valor(materia, lapso)
+        and NotaItemEvaluacion.objects.filter(
+            item__bloque__plan__materia=materia,
+            item__bloque__plan__lapso=lapso,
+        ).exists()
+    ):
+        if config is None:
+            config = ConfiguracionCalificacion.objects.create(
+                materia=materia, lapso=lapso, motor='plan', origen='captura_plan',
+            )
+        else:
+            config.motor = 'plan'
+            config.origen = 'captura_plan'
+            config.save(update_fields=['motor', 'origen', 'actualizado_en'])
+    return config
+
+
+def tiene_notas_legacy_con_valor(materia, lapso):
+    """True solo si existe al menos una Nota legacy con alguna evaluación cargada.
+
+    Las filas de ``Nota`` cuyas cuatro evaluaciones fueron borradas/limpiadas a
+    ``None`` no representan una fuente legacy activa y no deben bloquear la
+    activación ni la validez de un ``PlanEvaluacion``.
+    """
+    return Nota.objects.filter(materia=materia, lapso=lapso).filter(
+        Q(evaluacion_1__isnull=False)
+        | Q(evaluacion_2__isnull=False)
+        | Q(evaluacion_3__isnull=False)
+        | Q(evaluacion_4__isnull=False)
+    ).exists()
 
 
 def _validar_configuracion_con_contexto(materia, lapso, config, tiene_legacy, plan, aportantes_planes):
@@ -197,7 +233,7 @@ def _validar_configuracion_con_contexto(materia, lapso, config, tiene_legacy, pl
 def _cargar_contexto_seccion(materia, lapso):
     """Carga una sola vez la configuración, plan y materias aportantes de la sección."""
     config = resolver_fuente(materia, lapso)
-    tiene_legacy = Nota.objects.filter(materia=materia, lapso=lapso).exists()
+    tiene_legacy = tiene_notas_legacy_con_valor(materia, lapso)
     plan = PlanEvaluacion.objects.filter(materia=materia, lapso=lapso).prefetch_related(
         'bloques__items'
     ).first()

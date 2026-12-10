@@ -371,10 +371,15 @@ def calcular_radar_cierre_lapso(user, dias_anticipacion=5):
     # query por ítem al contar pendientes).
     alumnos_por_seccion = {}
     for m in materias:
-        if m.grado_seccion not in alumnos_por_seccion:
-            alumnos_por_seccion[m.grado_seccion] = set(
-                Alumno.objects.filter(grado_seccion__iexact=m.grado_seccion).values_list('id', flat=True)
+        clave = (m.grado_seccion, m.sede_id)
+        if clave not in alumnos_por_seccion:
+            qs_alumnos = Alumno.objects.filter(
+                activo=True,
+                grado_seccion__iexact=m.grado_seccion,
             )
+            if m.sede_id is not None:
+                qs_alumnos = qs_alumnos.filter(sede_id=m.sede_id)
+            alumnos_por_seccion[clave] = set(qs_alumnos.values_list('id', flat=True))
 
     items = (
         ItemEvaluacion.objects
@@ -391,7 +396,7 @@ def calcular_radar_cierre_lapso(user, dias_anticipacion=5):
         if item.fecha > limite_anticipacion:
             continue
         materia = item.bloque.plan.materia
-        alumnos_seccion = alumnos_por_seccion.get(materia.grado_seccion, set())
+        alumnos_seccion = alumnos_por_seccion.get((materia.grado_seccion, materia.sede_id), set())
         if not alumnos_seccion:
             continue
         alumnos_con_nota = {n.alumno_id for n in item.notas.all()}

@@ -328,7 +328,6 @@ class AutoridadYConsistenciaTests(CalificacionesBase):
                 valor_numerico=10, valor_letra='A',
             )
 
-
 class FuenteCalificacionAPITests(CalificacionesBase):
     def setUp(self):
         super().setUp()
@@ -653,4 +652,64 @@ class AporteERECTests(CalificacionesBase):
         self.assertEqual(len(res['aportes_externos']), 1)
         self.assertEqual(res['aportes_externos'][0]['materia_id'], erec.id)
         self.assertEqual(res['aportes_externos'][0]['valor'], Decimal('2.00'))
+
+
+class ReemplazoPlanEvaluacionRegressionTests(CalificacionesBase):
+    def test_reemplazo_de_plan_tras_borrar_notas_legacy_vacias_resuelve_plan_completo(self):
+        from .boletines_services import _resultado_calificacion_completo
+
+        materia = self.materia('Química')
+        # Simula notas legacy limpiadas (filas con todas las evaluaciones en None)
+        # y configuración obsoleta en 'legacy' o None tras eliminar el plan viejo.
+        config = self.configurar(materia, 'legacy')
+        Nota.objects.create(alumno=self.alumno, materia=materia, lapso=self.lapso)
+        _, _, item_1, item_2 = self.plan_numerico(materia)
+        NotaItemEvaluacion.objects.create(item=item_1, alumno=self.alumno, valor_numerico=Decimal('9'))
+        NotaItemEvaluacion.objects.create(item=item_2, alumno=self.alumno, valor_numerico=Decimal('8'))
+
+        resultado = calcular_calificacion(self.alumno, materia, self.lapso)
+
+        config.refresh_from_db()
+        self.assertEqual(config.motor, 'plan')
+        self.assertEqual(resultado['fuente'], 'plan')
+        self.assertEqual(resultado['estado'], 'completo')
+        self.assertEqual(resultado['inconsistencias'], [])
+        self.assertEqual(resultado['valor_provisional'], Decimal('17.00'))
+        self.assertTrue(_resultado_calificacion_completo(resultado))
+
+    def test_aportante_desactivada_no_inyecta_faltantes_ni_presupuesto(self):
+        destino = self.materia('Biología')
+        aportante_vieja = self.materia('EREC Vieja')
+        aportante_vieja.aporta_a_todas_las_materias = True
+        aportante_vieja.activa = False
+        aportante_vieja.save(update_fields=['aporta_a_todas_las_materias', 'activa'])
+        self.configurar(destino, 'plan')
+        self.configurar(aportante_vieja, 'plan')
+        _, _, item_1, item_2 = self.plan_numerico(destino)
+        self.plan_numerico(aportante_vieja)
+        NotaItemEvaluacion.objects.create(item=item_1, alumno=self.alumno, valor_numerico=Decimal('10'))
+        NotaItemEvaluacion.objects.create(item=item_2, alumno=self.alumno, valor_numerico=Decimal('9'))
+
+        resultado = calcular_calificacion(self.alumno, destino, self.lapso)
+
+        self.assertEqual(resultado['estado'], 'completo')
+        self.assertEqual(resultado['progreso'], {'evaluados': 2, 'esperados': 2, 'porcentaje': 100.0})
+        self.assertEqual(resultado['inconsistencias'], [])
+        self.assertEqual(resultado['aportes_externos'], [])
+
+    def test_boletin_acepta_plan_completo_con_fuente_explicita_aunque_exista_sombra_legacy(self):
+        from .boletines_services import _resultado_calificacion_completo
+
+        materia = self.materia('Química')
+        self.configurar(materia, 'plan')
+        Nota.objects.create(alumno=self.alumno, materia=materia, lapso=self.lapso, evaluacion_1=14)
+        _, _, item_1, item_2 = self.plan_numerico(materia)
+        NotaItemEvaluacion.objects.create(item=item_1, alumno=self.alumno, valor_numerico=Decimal('8'))
+        NotaItemEvaluacion.objects.create(item=item_2, alumno=self.alumno, valor_numerico=Decimal('9'))
+
+        resultado = calcular_calificacion(self.alumno, materia, self.lapso)
+
+        self.assertEqual(resultado['fuente'], 'plan')
+        self.assertEqual(resultado['estado'], 'completo')
+        self.assertTrue(_resultado_calificacion_completo(resultado))
 

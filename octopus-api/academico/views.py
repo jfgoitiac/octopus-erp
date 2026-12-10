@@ -3508,6 +3508,7 @@ class DocenteProximasEvaluacionesView(APIView):
             ItemEvaluacion.objects
             .filter(
                 bloque__plan__materia__docente=request.user,
+                bloque__plan__materia__activa=True,
                 fecha__gte=hoy,
             )
             .select_related('bloque', 'bloque__plan__materia')
@@ -3727,6 +3728,7 @@ class EventosCalendarioView(APIView):
         if _get_rol(request) == 'docente':
             items_qs = ItemEvaluacion.objects.filter(
                 bloque__plan__materia__docente=request.user,
+                bloque__plan__materia__activa=True,
                 fecha__isnull=False,
             ).select_related('bloque', 'bloque__plan__materia')
             if mes_int and anio_int:
@@ -4396,7 +4398,18 @@ class PlanEvaluacionView(APIView):
             config = ConfiguracionCalificacion.objects.select_for_update().filter(
                 materia=materia, lapso=lapso
             ).first()
-            if config is not None:
+            if not tiene_notas_legacy_reales(materia, lapso):
+                limpiar_notas_legacy_vacias(materia, lapso)
+                if config is None:
+                    ConfiguracionCalificacion.objects.create(
+                        materia=materia, lapso=lapso, motor='plan', origen='plan_manual',
+                    )
+                else:
+                    config.motor = 'plan'
+                    config.origen = 'plan_manual'
+                    config.version += 1
+                    config.save(update_fields=['motor', 'origen', 'version', 'actualizado_en'])
+            elif config is not None:
                 config.version += 1
                 config.save(update_fields=['version', 'actualizado_en'])
 

@@ -38,6 +38,7 @@ import { VistaPreviaBoletin } from '../../components/boletines/VistaPreviaBoleti
 import { useContextoAcademico } from '../../hooks/useContextoAcademico';
 import { useInstitucionPDF } from '../../hooks/useInstitucionPDF';
 import { getGradosSecciones, getLapsos } from '../../api/academico.service';
+import { detalleCalificacionFaltante } from '../../utils/calificaciones';
 import {
   aprobarLoteBoletin,
   createLoteBoletin,
@@ -1212,7 +1213,7 @@ export default function LotesBoletines() {
                     Calificaciones
                   </p>
                   <p className="text-2xl font-bold mt-1 tabular-nums" style={{ color: 'var(--pb)' }}>
-                    {checklist.notas?.completas ?? 0} / {checklist.notas?.total_requeridas ?? 0}
+                    {checklist.notas?.completas ?? 0} / {checklist.notas?.total_esperadas ?? checklist.notas?.total_requeridas ?? 0}
                   </p>
                   <p className="text-xs mt-1" style={{ color: 'var(--jet-mid)' }}>
                     Faltantes: <strong>{checklist.notas?.faltantes_count ?? 0}</strong>
@@ -1224,10 +1225,10 @@ export default function LotesBoletines() {
                     Excepciones N/E
                   </p>
                   <p className="text-2xl font-bold mt-1 tabular-nums" style={{ color: '#b45309' }}>
-                    {checklist.notas?.con_excepcion_ne ?? checklist.excepciones_activas_count ?? 0}
+                    {checklist.notas?.con_excepcion_ne ?? checklist.excepciones_ne_activas ?? checklist.excepciones_activas_count ?? 0}
                   </p>
                   <p className="text-xs mt-1" style={{ color: 'var(--jet-mid)' }}>
-                    Activas en el lote: <strong>{checklist.excepciones_activas_count ?? 0}</strong>
+                    Activas en el lote: <strong>{checklist.excepciones_ne_activas ?? checklist.excepciones_activas_count ?? 0}</strong>
                   </p>
                 </Card>
 
@@ -1288,7 +1289,7 @@ export default function LotesBoletines() {
                               {f.materia_nombre}
                             </td>
                             <td className="px-3 py-2.5 text-xs" style={{ color: '#991b1b' }}>
-                              {f.estado_calificacion || 'Sin calificación'}
+                              {detalleCalificacionFaltante(f)}
                             </td>
                           </tr>
                         ))}
