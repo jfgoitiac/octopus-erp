@@ -548,7 +548,9 @@ class MateriasView(APIView):
 
         datos = request.data.copy()
         if not datos.get('periodo_id') and not datos.get('grado_id') and not datos.get('seccion_id'):
-            periodo_activo_obj = PeriodoEscolar.objects.filter(estado='activo').first()
+            periodo_activo_obj = filtrar_sedes_academicas(
+                request.user, PeriodoEscolar.objects.filter(estado='activo'), 'sede'
+            ).first()
             if periodo_activo_obj:
                 datos['periodo_id'] = periodo_activo_obj.id
                 if not datos.get('sede'):
@@ -558,10 +560,16 @@ class MateriasView(APIView):
                     from common.periodo import _asegurar_grado_seccion
                     grado_obj = _asegurar_grado_seccion(periodo_activo_obj, grado_txt)
                     if grado_obj:
-                        datos['grado_id'] = grado_obj.id
-        _, _, error = _contexto_normalizado_autorizado(request.user, datos)
+                        datos['seccion_id'] = grado_obj.id
+        _, seccion, error = _contexto_normalizado_autorizado(request.user, datos)
         if error:
             return error
+        if seccion:
+            datos['seccion_id'] = seccion.id
+            datos['periodo_id'] = seccion.periodo_id
+            datos['sede'] = seccion.periodo.sede_id
+            if not (datos.get('grado_seccion') or '').strip():
+                datos['grado_seccion'] = seccion.nombre
 
         # Autogenerar código si no se proporcionó
         if not datos.get('codigo'):

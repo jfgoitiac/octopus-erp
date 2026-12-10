@@ -185,7 +185,10 @@ def resolver_materia_y_lapso(user, materia_id, lapso_id):
 
 
 def _resolver_motor_efectivo(materia, lapso, config, plan):
-    """Determina el motor efectivo sin permitir que un plan sombra desplace legacy."""
+    """Determina el motor efectivo sin permitir que un plan sombra desplace legacy.
+    Las materias literales (A/B/C) siempre operan sobre el motor de plan de evaluación."""
+    if materia.tipo_evaluacion == 'literal':
+        return 'plan'
     if config is not None:
         return config.motor
     if plan is None:
@@ -441,12 +444,19 @@ def guardar_calificaciones(
                 codigo='LAPSO_CERRADO',
             )
 
+        if materia.tipo_evaluacion == 'literal' and motor_esperado == 'legacy':
+            raise ErrorCalificacion(
+                'Las materias con evaluación literal requieren un Plan de Evaluación.',
+                status_code=400,
+                codigo='LITERAL_REQUIERE_PLAN',
+            )
+
         config = ConfiguracionCalificacion.objects.select_for_update().filter(
             materia=materia, lapso=lapso_locked
         ).first()
+        tiene_plan = PlanEvaluacion.objects.filter(materia=materia, lapso=lapso_locked).exists()
+        tiene_legacy = Nota.objects.filter(materia=materia, lapso=lapso_locked).exists()
         if config is None:
-            tiene_plan = PlanEvaluacion.objects.filter(materia=materia, lapso=lapso_locked).exists()
-            tiene_legacy = Nota.objects.filter(materia=materia, lapso=lapso_locked).exists()
             if motor_esperado == 'legacy' and not tiene_plan:
                 config = ConfiguracionCalificacion.objects.create(
                     materia=materia,
@@ -456,7 +466,7 @@ def guardar_calificaciones(
                     origen='captura_legacy',
                     version=0,
                 )
-            elif motor_esperado == 'plan' and tiene_plan and not tiene_legacy:
+            elif motor_esperado == 'plan' and tiene_plan and (not tiene_legacy or materia.tipo_evaluacion == 'literal'):
                 config = ConfiguracionCalificacion.objects.create(
                     materia=materia,
                     lapso=lapso_locked,
@@ -470,6 +480,9 @@ def guardar_calificaciones(
                     status_code=409,
                     codigo='MOTOR_NO_ACTIVADO',
                 )
+        elif materia.tipo_evaluacion == 'literal' and motor_esperado == 'plan' and config.motor != 'plan' and tiene_plan:
+            config.motor = 'plan'
+            config.save(update_fields=['motor'])
 
         if config.motor != motor_esperado:
             raise ErrorCalificacion(

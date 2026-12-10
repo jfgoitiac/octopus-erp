@@ -16,6 +16,7 @@ import { ContextoCalificacion } from './ContextoCalificacion';
 import { GrillaCalificacionesLegacy } from './GrillaCalificacionesLegacy';
 import { GrillaCalificacionesPlan } from './GrillaCalificacionesPlan';
 import { MotivoAsistenciaModal } from './MotivoAsistenciaModal';
+import PlanEvaluacionPanel from '../../../portal-docente/components/planEvaluacion/PlanEvaluacionPanel';
 
 function formatearFechaHist(iso) {
   if (!iso) return '';
@@ -207,6 +208,7 @@ export const CalificacionesWorkspace = forwardRef(function CalificacionesWorkspa
   const motorActivo = contexto?.motor_activo;
   const bloquesPlan = contexto?.estructura?.bloques || [];
   const tipoEvaluacion = contexto?.materia?.tipo_evaluacion || 'numerica';
+  const tieneItemsPlan = bloquesPlan.some((b) => (b.items || []).length > 0);
 
   return (
     <div className="space-y-4">
@@ -282,16 +284,29 @@ export const CalificacionesWorkspace = forwardRef(function CalificacionesWorkspa
 
       {/* Renderizado exclusivo del motor activo */}
       {motorActivo === 'plan' && (
-        <GrillaCalificacionesPlan
-          bloques={bloquesPlan}
-          filas={filas}
-          tipoEvaluacion={tipoEvaluacion}
-          loading={loading}
-          puedeEditar={Boolean(contexto?.puede_editar)}
-          lapsoActivo={Boolean(contexto?.lapso?.activo)}
-          celdasConError={celdasConError}
-          onChange={editarCeldaPlan}
-        />
+        !tieneItemsPlan && !loading && contexto?.puede_editar_plan ? (
+          <PlanEvaluacionPanel
+            key={`plan-inline-${materiaId}-${lapsoId}`}
+            materiaId={materiaId}
+            lapsoId={lapsoId}
+            tipoEvaluacion={tipoEvaluacion}
+            lapsoActivo={Boolean(contexto?.lapso?.activo)}
+            fechaInicio={contexto?.lapso?.fecha_inicio}
+            fechaFin={contexto?.lapso?.fecha_fin}
+            onPlanGuardado={recargar}
+          />
+        ) : (
+          <GrillaCalificacionesPlan
+            bloques={bloquesPlan}
+            filas={filas}
+            tipoEvaluacion={tipoEvaluacion}
+            loading={loading}
+            puedeEditar={Boolean(contexto?.puede_editar)}
+            lapsoActivo={Boolean(contexto?.lapso?.activo)}
+            celdasConError={celdasConError}
+            onChange={editarCeldaPlan}
+          />
+        )
       )}
 
       {motorActivo === 'legacy' && (

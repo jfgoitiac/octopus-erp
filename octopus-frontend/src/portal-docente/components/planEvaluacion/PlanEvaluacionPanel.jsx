@@ -39,7 +39,7 @@ const nuevoBloque = (fechaInicio, fechaFin) => ({
 });
 
 export default function PlanEvaluacionPanel({
-  materiaId, lapsoId, tipoEvaluacion, lapsoActivo, fechaInicio, fechaFin, onIrANotas = null, materia = null,
+  materiaId, lapsoId, tipoEvaluacion, lapsoActivo, fechaInicio, fechaFin, onIrANotas = null, materia = null, onPlanGuardado = null,
 }) {
   const esLiteral = tipoEvaluacion === 'literal';
   const {
@@ -164,7 +164,10 @@ export default function PlanEvaluacionPanel({
     const payload = construirPayloadPlan(bloquesForm, esLiteral);
 
     const resultado = await guardarPlan(payload);
-    if (resultado.ok) setEditando(false);
+    if (resultado.ok) {
+      setEditando(false);
+      onPlanGuardado?.();
+    }
   };
 
   const recargarTrasConflicto = async () => {

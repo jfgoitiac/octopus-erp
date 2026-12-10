@@ -2,6 +2,19 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'react-toastify';
 import { createMateria, deleteMateria, getMaterias, updateMateria } from '../api/academico.service';
 
+const extraerMensajeError = (error, fallback) => {
+  const data = error?.response?.data;
+  if (!data) return fallback;
+  if (typeof data === 'string') return data;
+  if (data.error) return data.error;
+  if (data.detail) return data.detail;
+  for (const valor of Object.values(data)) {
+    if (Array.isArray(valor) && valor.length) return String(valor[0]);
+    if (typeof valor === 'string' && valor) return valor;
+  }
+  return fallback;
+};
+
 export function useMaterias() {
   const [materias, setMaterias] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -40,8 +53,7 @@ export function useMaterias() {
       await cargar();
       return true;
     } catch (error) {
-      const message = error.response?.data?.error || error.response?.data?.nombre?.[0] || 'Error al crear la materia.';
-      toast.error(message);
+      toast.error(extraerMensajeError(error, 'Error al crear la materia.'));
       return false;
     } finally {
       setSaving(false);
@@ -56,12 +68,7 @@ export function useMaterias() {
       await cargar();
       return true;
     } catch (error) {
-      const data = error.response?.data;
-      const detalle = data && typeof data === 'object'
-        ? Object.values(data).flat(2).find(v => typeof v === 'string')
-        : null;
-      const message = data?.error || detalle || 'Error al actualizar la materia.';
-      toast.error(message);
+      toast.error(extraerMensajeError(error, 'Error al actualizar la materia.'));
       return false;
     } finally {
       setSaving(false);

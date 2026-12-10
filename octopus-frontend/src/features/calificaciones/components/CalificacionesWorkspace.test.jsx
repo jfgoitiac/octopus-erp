@@ -18,6 +18,14 @@ vi.mock('../api/calificaciones.service', () => ({
   getHistorialCalificaciones: vi.fn(),
 }));
 
+vi.mock('../../../portal-docente/components/planEvaluacion/PlanEvaluacionPanel', () => ({
+  default: ({ tipoEvaluacion }) => (
+    <div data-testid="plan-evaluacion-inline" data-tipo={tipoEvaluacion}>
+      Configurar plan ({tipoEvaluacion})
+    </div>
+  ),
+}));
+
 const makePlanResponse = ({ requiereMotivo = true } = {}) => ({
   motor_activo: 'plan',
   version: 3,
@@ -175,5 +183,40 @@ describe('CalificacionesWorkspace', () => {
 
     await waitFor(() => expect(service.guardarCalificaciones).toHaveBeenCalledTimes(1));
     expect(screen.queryByText(/Motivo de asistencia administrativa/i)).not.toBeInTheDocument();
+  });
+
+  it('muestra PlanEvaluacionPanel inline en panel admin cuando materia literal aún no tiene ítems', async () => {
+    service.getCalificaciones.mockResolvedValue({
+      data: {
+        motor_activo: 'plan',
+        version: 0,
+        contexto: {
+          materia: {
+            id: 21,
+            nombre: 'Educación Física',
+            tipo_evaluacion: 'literal',
+            docente: { id: 8, nombre: 'Ana Pérez' },
+            seccion: { id: 5, nombre: '1ro A' },
+          },
+          lapso: { id: 4, nombre: '1er Lapso', activo: true, fecha_inicio: '2026-09-15', fecha_fin: '2026-12-15' },
+          motor_activo: 'plan',
+          puede_consultar: true,
+          puede_editar: false,
+          puede_editar_plan: true,
+          requiere_motivo_asistencia: true,
+          origen_sugerido: 'panel_administrativo',
+          version: 0,
+          estructura: { tipo: 'plan', bloques: [] },
+          inconsistencias: [],
+          ultima_intervencion: null,
+        },
+        alumnos: [],
+      },
+    });
+
+    render(<CalificacionesWorkspace materiaId={21} lapsoId={4} origen="panel_administrativo" />);
+
+    const panel = await screen.findByTestId('plan-evaluacion-inline');
+    expect(panel).toHaveAttribute('data-tipo', 'literal');
   });
 });

@@ -496,3 +496,43 @@ class Fase1Y2ApiCanonicaYAuditoriaTests(AcopleCalificacionesBase):
         }, format='json')
         self.assertEqual(r_item.status_code, 400, r_item.content)
         self.assertFalse(NotaItemEvaluacion.objects.filter(alumno=self.alumno_a).exists())
+
+    def test_materia_literal_sin_plan_usa_motor_plan_y_admin_puede_cargar_letras(self):
+        materia_literal = Materia.objects.create(
+            nombre='Educación Física',
+            grado_seccion=self.GRADO,
+            grado=self.seccion_a,
+            periodo=self.periodo_a,
+            sede=self.sede_a,
+            docente=self.docente,
+            tipo_evaluacion='literal',
+            activa=True,
+        )
+        self.autenticar(self.director)
+        ctx_sin_plan = self.client.get('/api/academico/calificaciones/contexto/', {
+            'materia_id': materia_literal.id,
+            'lapso_id': self.lapso_a.id,
+        })
+        self.assertEqual(ctx_sin_plan.status_code, 200, ctx_sin_plan.content)
+        self.assertEqual(ctx_sin_plan.json()['motor_activo'], 'plan')
+        self.assertTrue(ctx_sin_plan.json()['puede_editar_plan'])
+
+        plan = PlanEvaluacion.objects.create(materia=materia_literal, lapso=self.lapso_a)
+        bloque = BloqueEvaluacion.objects.create(plan=plan, nombre='Desempeño', orden=0)
+        item = ItemEvaluacion.objects.create(bloque=bloque, nombre='Práctica 1', orden=0)
+
+        resp = self.client.post('/api/academico/calificaciones/', {
+            'materia_id': materia_literal.id,
+            'lapso_id': self.lapso_a.id,
+            'motor_esperado': 'plan',
+            'version_esperada': 0,
+            'motivo_asistencia': 'Carga administrativa de notas literales',
+            'cambios': [
+                {'item_id': item.id, 'alumno_id': self.alumno_a.id, 'valor_letra': 'A', 'valor_numerico': None},
+            ],
+        }, format='json')
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.assertEqual(
+            NotaItemEvaluacion.objects.get(item=item, alumno=self.alumno_a).valor_letra,
+            'A',
+        )
