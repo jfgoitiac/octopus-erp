@@ -507,31 +507,25 @@ export function generarBoletinPDF(boletin = {}, institucion = {}, { descargar = 
   doc.text(`Total de días: ${ast.total_dias ?? '—'}`, 70, astY);
   doc.text(`Ausencias: ${ast.ausencias ?? '—'}`, 126, astY);
 
-  // ── 6. Firmas (usando firmante unificado de ConfiguracionBoletin si existe) ──
+  // ── 6. Firma del Director(a) centrada (usando firmante unificado de ConfiguracionBoletin si existe) ──
   const sigY = astY + 18;
+  const sigMid = pageW / 2;
+  const sigHalfW = 36;
   doc.setDrawColor(100, 100, 100);
   doc.setLineWidth(0.3);
-  doc.line(marginX, sigY, 80, sigY);
-  doc.line(pageW - 80, sigY, pageW - marginX, sigY);
+  doc.line(sigMid - sigHalfW, sigY, sigMid + sigHalfW, sigY);
 
-  const nombreFirmante = [firmante.nombres, firmante.apellidos].filter(Boolean).join(' ').trim();
-  const cargoFirmante = firmante.cargo || 'Director(a)';
+  const firmaDirector = construirDatosFirmaDirector(firmante, { fallbackSecundaria: '' });
 
   doc.setFontSize(8);
-  doc.setTextColor(71, 85, 105);
-  doc.text('Firma del Representante', 47, sigY + 4, { align: 'center' });
   doc.setFont('helvetica', 'bold');
   doc.setTextColor(30, 41, 59);
-  doc.text(truncarUnaLinea(doc, nombreFirmante || cargoFirmante, 66), pageW - 47, sigY + 4, { align: 'center' });
-  if (nombreFirmante || firmante.cedula) {
+  doc.text(truncarUnaLinea(doc, firmaDirector.lineaPrincipal, 84), sigMid, sigY + 4, { align: 'center' });
+  if (firmaDirector.lineaSecundaria) {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(7.2);
     doc.setTextColor(100, 116, 139);
-    const detalleFirmante = [
-      nombreFirmante ? cargoFirmante : '',
-      firmante.cedula ? `C.I.: ${formatearCedula(firmante.cedula, firmante.cedula)}` : '',
-    ].filter(Boolean).join(' · ');
-    doc.text(truncarUnaLinea(doc, detalleFirmante, 66), pageW - 47, sigY + 7.8, { align: 'center' });
+    doc.text(truncarUnaLinea(doc, firmaDirector.lineaSecundaria, 84), sigMid, sigY + 7.8, { align: 'center' });
   }
 
   // ── 7. Encabezado en páginas 2+ y pie en TODAS las páginas ──
@@ -716,6 +710,31 @@ export function construirNombreArchivoBoletin(datosLote = {}) {
   }
   const slugGrado = slugArchivo(lote.grado_nombre, 'seccion');
   return `boletines_${slugGrado}_${slugLapso}.pdf`;
+}
+
+export function construirDatosFirmaDirector(
+  firmante = {},
+  { fallbackSecundaria = 'Firma y Sello del Plantel' } = {},
+) {
+  const nombres = String(firmante?.nombres ?? '').trim();
+  const apellidos = String(firmante?.apellidos ?? '').trim();
+  const cargo = String(firmante?.cargo ?? '').trim() || 'Director(a)';
+  const cedulaRaw = String(firmante?.cedula ?? '').trim();
+  const cedulaFormateada = cedulaRaw ? formatearCedula(cedulaRaw, cedulaRaw) : '';
+  const nombreCompleto = [nombres, apellidos].filter(Boolean).join(' ');
+
+  const lineaPrincipal = nombreCompleto || cargo;
+  const detalle = [
+    nombreCompleto ? cargo : '',
+    cedulaFormateada ? `C.I.: ${cedulaFormateada}` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  return {
+    lineaPrincipal,
+    lineaSecundaria: detalle || fallbackSecundaria,
+  };
 }
 
 export function generarLoteBoletinesPDF(
@@ -1164,34 +1183,20 @@ export function generarLoteBoletinesPDF(
       }
     }
 
-    // ── 6. Bloque de firmas y sello físico ──
+    // ── 6. Bloque de firma del director(a) centrada y sello físico ──
+    const sigMid = pageW / 2;
+    const sigHalfW = 36;
     doc.setDrawColor(100, 110, 120);
     doc.setLineWidth(0.3);
+    doc.line(sigMid - sigHalfW, sigLineY, sigMid + sigHalfW, sigLineY);
 
-    // Firma del representante (izquierda)
-    const leftSigX1 = marginX + 6;
-    const leftSigX2 = marginX + 74;
-    const leftSigMid = (leftSigX1 + leftSigX2) / 2;
-    doc.line(leftSigX1, sigLineY, leftSigX2, sigLineY);
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(7.8);
-    doc.setTextColor(55, 65, 81);
-    doc.text('Firma del Representante', leftSigMid, sigLineY + 4, { align: 'center' });
-
-    // Firma del firmante institucional (derecha)
-    const rightSigX1 = pageW - marginX - 78;
-    const rightSigX2 = pageW - marginX - 6;
-    const rightSigMid = (rightSigX1 + rightSigX2) / 2;
-    doc.line(rightSigX1, sigLineY, rightSigX2, sigLineY);
-
-    const nombreFirmante = [firmante.nombres, firmante.apellidos].filter(Boolean).join(' ').trim();
-    const cargoFirmante = firmante.cargo || 'Director(a)';
+    const firmaDirector = construirDatosFirmaDirector(firmante);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(7.8);
     doc.setTextColor(35, 40, 48);
     doc.text(
-      truncarUnaLinea(doc, nombreFirmante || cargoFirmante, 74),
-      rightSigMid,
+      truncarUnaLinea(doc, firmaDirector.lineaPrincipal, 84),
+      sigMid,
       sigLineY + 4,
       { align: 'center' },
     );
@@ -1199,15 +1204,9 @@ export function generarLoteBoletinesPDF(
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(7.2);
     doc.setTextColor(90, 100, 112);
-    const detalleFirmante = [
-      nombreFirmante ? cargoFirmante : '',
-      firmante.cedula ? `C.I.: ${formatearCedula(firmante.cedula, firmante.cedula)}` : '',
-    ]
-      .filter(Boolean)
-      .join(' · ');
     doc.text(
-      truncarUnaLinea(doc, detalleFirmante || 'Firma y Sello del Plantel', 74),
-      rightSigMid,
+      truncarUnaLinea(doc, firmaDirector.lineaSecundaria, 84),
+      sigMid,
       sigLineY + 7.8,
       { align: 'center' },
     );

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import jsPDF from 'jspdf';
 import {
+  construirDatosFirmaDirector,
   construirFilasBoletinMediaGeneral,
   construirNombreArchivoBoletin,
   construirTablaBoletin,
@@ -506,5 +507,65 @@ describe('generarLoteBoletinesPDF — footer personalizado y etiqueta Observacio
       addImageSpy.mockRestore();
       getPropsSpy.mockRestore();
     }
+  });
+
+  it('muestra únicamente la firma del director centrada y omite la firma del representante', () => {
+    const textSpy = vi.spyOn(jsPDF.API, 'text');
+    const lineSpy = vi.spyOn(jsPDF.API, 'line');
+    try {
+      const doc = generarLoteBoletinesPDF(crearDatosLote(6, 1), { descargar: false });
+      const pageW = doc.internal.pageSize.getWidth();
+      const pageH = doc.internal.pageSize.getHeight();
+      const expectedMid = pageW / 2;
+
+      const textos = textSpy.mock.calls.map(([texto]) => String(texto));
+      expect(textos.some((t) => /firma del representante/i.test(t))).toBe(false);
+
+      const llamadaNombre = textSpy.mock.calls.find(([texto]) => String(texto) === 'María Elena Pérez Gómez');
+      expect(llamadaNombre).toBeDefined();
+      expect(llamadaNombre[1]).toBeCloseTo(expectedMid, 2);
+      expect(llamadaNombre[3]).toEqual({ align: 'center' });
+
+      const llamadaDetalle = textSpy.mock.calls.find(
+        ([texto]) => String(texto) === 'Director(a) · C.I.: V-12.345.678',
+      );
+      expect(llamadaDetalle).toBeDefined();
+      expect(llamadaDetalle[1]).toBeCloseTo(expectedMid, 2);
+      expect(llamadaDetalle[3]).toEqual({ align: 'center' });
+
+      const expectedSigY = Math.min(pageH - 25, pageH - 11 - 14.8);
+      const lineasFirma = lineSpy.mock.calls.filter(
+        ([, y1, , y2]) => Math.abs(y1 - expectedSigY) < 0.01 && Math.abs(y2 - expectedSigY) < 0.01,
+      );
+      expect(lineasFirma).toHaveLength(1);
+      const [x1, , x2] = lineasFirma[0];
+      expect((x1 + x2) / 2).toBeCloseTo(expectedMid, 2);
+    } finally {
+      textSpy.mockRestore();
+      lineSpy.mockRestore();
+    }
+  });
+});
+
+describe('construirDatosFirmaDirector', () => {
+  it('combina nombre completo, cargo y cédula formateada con puntos', () => {
+    expect(
+      construirDatosFirmaDirector({
+        nombres: '  Nelly M. ',
+        apellidos: ' Revilla A. ',
+        cargo: ' Directora ',
+        cedula: 'V-7572937',
+      }),
+    ).toEqual({
+      lineaPrincipal: 'Nelly M. Revilla A.',
+      lineaSecundaria: 'Directora · C.I.: V-7.572.937',
+    });
+  });
+
+  it('usa respaldos seguros cuando faltan datos del firmante', () => {
+    expect(construirDatosFirmaDirector({ cargo: '   ' })).toEqual({
+      lineaPrincipal: 'Director(a)',
+      lineaSecundaria: 'Firma y Sello del Plantel',
+    });
   });
 });

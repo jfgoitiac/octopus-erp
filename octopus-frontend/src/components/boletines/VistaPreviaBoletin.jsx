@@ -8,7 +8,7 @@ import {
   EncabezadoInstitucionalPreview,
   PieInstitucionalPreview,
 } from '../documentos/EncabezadoInstitucionalPreview';
-import { construirFilasBoletinMediaGeneral } from '../../utils/boletinPdf';
+import { construirDatosFirmaDirector, construirFilasBoletinMediaGeneral } from '../../utils/boletinPdf';
 import { formatearCedula } from '../../utils/cedulaEscolar';
 import { INPUT_STYLE } from '../../constants/styles';
 
@@ -119,8 +119,7 @@ export function VistaPreviaBoletin({
   const resumenSeccion = datosPdf.resumen_seccion || {};
 
   const tabla = construirFilasBoletinMediaGeneral(estudiante.materias || [], lapsos);
-  const nombreFirmante = [firmante.nombres, firmante.apellidos].filter(Boolean).join(' ').trim();
-  const cargoFirmante = firmante.cargo || 'Director(a)';
+  const firmaDirector = construirDatosFirmaDirector(firmante);
   const cedulaEstudiante = formatearCedula(estudiante.cedula || estudiante.cedula_escolar, 'N/A');
   const subtituloEncabezado = (configuracion.subtitulo_encabezado ?? '').trim();
   const piePagina = (configuracion.pie_pagina || '').trim();
@@ -396,24 +395,15 @@ export function VistaPreviaBoletin({
               </div>
             )}
 
-            {/* Bloque de firmas */}
-            <div className="pt-6 grid grid-cols-1 sm:grid-cols-2 gap-6 border-t border-slate-200">
-              <div className="text-center">
-                <div className="mx-auto w-48 border-t border-slate-400 pt-2">
-                  <p className="text-xs font-medium text-slate-600">
-                    Firma del Representante
-                  </p>
-                </div>
-              </div>
+            {/* Bloque de firma del director(a) centrada */}
+            <div className="pt-6 flex justify-center border-t border-slate-200">
               <div className="text-center">
                 <div className="mx-auto w-56 border-t border-slate-400 pt-2">
                   <p className="text-xs font-semibold text-slate-800">
-                    {nombreFirmante || cargoFirmante}
+                    {firmaDirector.lineaPrincipal}
                   </p>
                   <p className="text-xs text-slate-500">
-                    {[nombreFirmante ? cargoFirmante : '', firmante.cedula ? `C.I.: ${formatearCedula(firmante.cedula, firmante.cedula)}` : '']
-                      .filter(Boolean)
-                      .join(' · ') || 'Firma y Sello del Plantel'}
+                    {firmaDirector.lineaSecundaria}
                   </p>
                 </div>
               </div>

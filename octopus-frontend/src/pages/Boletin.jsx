@@ -4,7 +4,7 @@ import { toast } from 'react-toastify';
 import { Download, Eye, Search, User, Loader2, GraduationCap, Settings, FileStack } from 'lucide-react';
 import { useBoletin } from '../hooks/useBoletin';
 import { useInstitucionPDF } from '../hooks/useInstitucionPDF';
-import { generarBoletinPDF } from '../utils/boletinPdf';
+import { construirDatosFirmaDirector, generarBoletinPDF } from '../utils/boletinPdf';
 import { normalizarInstitucionDocumento } from '../utils/institucionDocumento';
 import { formatearCedula } from '../utils/cedulaEscolar';
 import { PageHeader } from '../components/ui/PageHeader';
@@ -391,27 +391,18 @@ const Boletin = () => {
               </div>
             )}
 
-            {/* Firmas (unificadas con firmante de ConfiguracionBoletin) */}
+            {/* Firma del Director(a) centrada (unificada con firmante de ConfiguracionBoletin) */}
             {(() => {
-              const firmante = boletin.configuracion?.firmante || {};
-              const nombreFirmante = [firmante.nombres, firmante.apellidos].filter(Boolean).join(' ').trim();
-              const cargoFirmante = firmante.cargo || 'Director(a)';
+              const firmaDirector = construirDatosFirmaDirector(boletin.configuracion?.firmante, {
+                fallbackSecundaria: '',
+              });
               return (
-                <div className="pt-6 flex flex-col sm:flex-row gap-8 sm:gap-4 justify-between items-center sm:items-end border-t border-slate-200">
-                  <div className="text-center w-full sm:w-auto">
-                    <div className="w-40 max-w-full mx-auto border-t border-slate-400 pt-2">
-                      <p className="text-xs text-slate-500">Firma del Representante</p>
-                    </div>
-                  </div>
-                  <div className="text-center w-full sm:w-auto">
-                    <div className="w-48 max-w-full mx-auto border-t border-slate-400 pt-2">
-                      <p className="text-xs font-semibold text-slate-700">{nombreFirmante || cargoFirmante}</p>
-                      {(nombreFirmante || firmante.cedula) && (
-                        <p className="text-[11px] text-slate-500">
-                          {[nombreFirmante ? cargoFirmante : '', firmante.cedula ? `C.I.: ${formatearCedula(firmante.cedula, firmante.cedula)}` : '']
-                            .filter(Boolean)
-                            .join(' · ')}
-                        </p>
+                <div className="pt-6 flex justify-center items-end border-t border-slate-200">
+                  <div className="text-center">
+                    <div className="w-56 max-w-full mx-auto border-t border-slate-400 pt-2">
+                      <p className="text-xs font-semibold text-slate-700">{firmaDirector.lineaPrincipal}</p>
+                      {firmaDirector.lineaSecundaria && (
+                        <p className="text-[11px] text-slate-500">{firmaDirector.lineaSecundaria}</p>
                       )}
                     </div>
                   </div>
