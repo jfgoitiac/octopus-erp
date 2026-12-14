@@ -4721,3 +4721,23 @@ tasa). Deuda nueva (solo anotada):
 - **Baja — confirmación real de entrega:** el modo manual registra que se abrió
   `wa.me`, no que WhatsApp entregó o leyó el mensaje. Confirmar entrega exige
   migrar este flujo al proveedor Meta/Twilio y procesar sus webhooks de estado.
+
+## Conciliador bancario detallado y exportación para libros de banco (2026-12-14)
+
+- **Opcional / auditoría — snapshot histórico JSON de `detalle_concepto` al conciliar:**
+  por decisión de alcance no se agregó migración de base de datos en esta primera
+  versión; `cobranza/conciliacion_detalle.py` resuelve el concepto en vivo desde
+  `AplicacionPago`, relaciones M2M explícitas, `ClasificacionPagoManual` y `Pago.concepto`.
+  Si más adelante se requiere congelar exactamente el desglose mostrado al momento de
+  conciliar (aunque luego cambien cuotas o clasificaciones manuales), conviene guardar
+  un campo JSON opcional (`ConciliacionBancaria.detalle_snapshot`) en una fase posterior.
+- **Media — pagos históricos sin `AplicacionPago` ni M2M enlazados:** los pagos
+  antiguos que solo cuentan con `ClasificacionPagoManual` o `Pago.concepto` quedan
+  marcados con confianza media/baja y `requiere_revision` cuando falta el período
+  (sin inferir el mes desde `fecha_pago`). La solución definitiva sigue siendo que
+  todo cobro nuevo registre `AplicacionPago`.
+- **Baja — consumo de `detalle_concepto` en `Reportes > Conciliación`:** los endpoints
+  de conciliación y lotes ya exponen `detalle_concepto`, `concepto_resumen`,
+  `periodo_resumen` y `confianza_concepto`, pero la pestaña histórica de Reportes aún
+  muestra las columnas anteriores. Puede extenderse en una iteración aparte si Finanzas
+  lo solicita.
