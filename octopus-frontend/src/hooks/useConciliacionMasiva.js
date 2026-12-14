@@ -19,7 +19,7 @@ const DIGITOS_DEFECTO = 6;
  * cuenta cargado y los pagos/comprobantes del sistema, y confirma en bloque.
  * `onConciliado` se llama tras confirmar para refrescar el lote abierto.
  */
-export function useConciliacionMasiva({ banco, transactions, fileName, onConciliado }) {
+export function useConciliacionMasiva({ banco, bancoNombre = '', transactions, fileName, onConciliado }) {
   const [open, setOpen] = useState(false);
   const [bancoReceptor, setBancoReceptor] = useState('');
   const [desde, setDesde] = useState('');
@@ -42,8 +42,11 @@ export function useConciliacionMasiva({ banco, transactions, fileName, onConcili
   const [enviando, setEnviando] = useState(false);
   const [erroresFila, setErroresFila] = useState({});
   const [ultimoResultado, setUltimoResultado] = useState(null);
+  const [conciliadasDetalle, setConciliadasDetalle] = useState([]);
   const sesionEditada = useRef(leerToleranciaSesion() !== null);
   const reqId = useRef(0);
+
+  const limpiarUltimoResultado = useCallback(() => setUltimoResultado(null), []);
 
   const fetchToleranciaGlobal = useCallback(async () => {
     try {
@@ -71,6 +74,7 @@ export function useConciliacionMasiva({ banco, transactions, fileName, onConcili
     setFiltroEstado('todas');
     setErroresFila({});
     setUltimoResultado(null);
+    setConciliadasDetalle([]);
   }, []);
 
   const abrir = useCallback(() => {
@@ -150,10 +154,11 @@ export function useConciliacionMasiva({ banco, transactions, fileName, onConcili
         hasta,
         tolerancia,
         digitos,
-        transacciones: transaccionesEnviar.map(tx => ({
+        transacciones: transaccionesEnviar.map((tx, idx) => ({
           referencia: tx.referencia,
           fecha: fechaBancoAISO(tx.fecha),
           monto: tx.monto,
+          orden_origen: typeof tx._ordenOrigen === 'number' ? tx._ordenOrigen : idx,
         })),
       });
       if (id !== reqId.current) return;
@@ -266,9 +271,60 @@ export function useConciliacionMasiva({ banco, transactions, fileName, onConcili
     const { conciliadas, errores, lote } = agregarResultados(respuestas, tamanos);
     const idsConciliados = new Set(conciliadas.map(c => enviables[c.indice]?.id));
     const nuevosErrores = {};
+    const erroresDetallados = [];
     errores.forEach(e => {
       const fila = enviables[e.indice];
       if (fila) nuevosErrores[fila.id] = e.error;
+      erroresDetallados.push({
+        indice: e.indice,
+        id: fila?.id ?? `err-${e.indice}`,
+        referencia: fila?.transaccionEfectiva?.referencia || fila?.referencia_sistema || '',
+        representante: fila?.representante || '',
+        error: e.error,
+      });
+    });
+
+    const toleranciaAplicada =
+      respuestas.find(r => r?.tolerancia_aplicada_ves !== undefined)?.tolerancia_aplicada_ves ?? tolerancia;
+
+    const filasConciliadas = conciliadas.map((c) => {
+      const fila = enviables[c.indice] || {};
+      const conc = c.conciliacion || {};
+      const tx = fila.transaccionEfectiva || conc.transaccion || null;
+      const ordenOrigen = tx?.orden_origen ?? tx?._ordenOrigen ?? conc.orden_origen ?? fila.orden_origen;
+      const detalle = conc.detalle_concepto ?? fila.detalle_concepto ?? null;
+      return {
+        id: fila.id || conc.operacion_uuid || `conc-${c.conciliacion_id ?? c.indice}`,
+        indice: c.indice,
+        conciliacion_id: c.conciliacion_id ?? conc.id ?? null,
+        operacion_uuid: conc.operacion_uuid ?? fila.operacion_uuid ?? null,
+        representante: conc.representante ?? fila.representante ?? '',
+        alumnos: conc.alumnos ?? fila.alumnos ?? [],
+        referencia_sistema: conc.referencia_sistema ?? fila.referencia_sistema ?? '',
+        fecha_sistema: conc.fecha_sistema ?? fila.fecha ?? '',
+        transaccion: tx,
+        orden_origen: ordenOrigen,
+        detalle_concepto: detalle,
+        concepto_resumen: conc.concepto_resumen ?? detalle?.concepto_resumen ?? fila.concepto_resumen ?? '',
+        periodo_resumen: conc.periodo_resumen ?? detalle?.periodo_resumen ?? fila.periodo_resumen ?? '',
+        periodos: conc.periodos ?? detalle?.periodos ?? fila.periodos ?? [],
+        confianza_concepto: conc.confianza_concepto ?? detalle?.confianza_concepto ?? fila.confianza_concepto ?? null,
+        requiere_revision: conc.requiere_revision ?? detalle?.requiere_revision ?? fila.requiere_revision ?? false,
+        advertencias: c.advertencias ?? conc.advertencias ?? detalle?.advertencias ?? fila.advertencias ?? [],
+        evidencias_match: fila.evidencias_match || [],
+        evidencias_concepto: conc.evidencias_concepto ?? detalle?.evidencias_concepto ?? fila.evidencias_concepto ?? [],
+        estado_match: fila.estado_match || (fila.fueraEfectiva ? 'fuera_tolerancia' : fila.estado || 'exacta'),
+        monto_banco_ves: conc.monto_banco_ves ?? tx?.monto ?? null,
+        monto_sistema_ves: conc.monto_sistema_ves ?? fila.montoConjunto ?? fila.monto_sistema_ves ?? null,
+        monto_operacion_ves: conc.monto_operacion_ves ?? fila.monto_sistema_ves ?? null,
+        diferencia_ves: conc.diferencia_ves ?? fila.difEfectiva ?? 0,
+        tolerancia_aplicada_ves: conc.tolerancia_aplicada_ves ?? toleranciaAplicada,
+        fuera_tolerancia: conc.fuera_tolerancia ?? Boolean(fila.fueraEfectiva),
+        observacion: conc.observacion ?? String(observaciones[fila.id] || '').trim(),
+        lote_id: conc.lote_id ?? lote?.id ?? null,
+        conciliacion: conc,
+        propuesta: fila,
+      };
     });
 
     setPropuestas(prev => prev.filter(p => !idsConciliados.has(p.id)));
@@ -278,7 +334,21 @@ export function useConciliacionMasiva({ banco, transactions, fileName, onConcili
       return next;
     });
     setErroresFila(nuevosErrores);
-    setUltimoResultado({ conciliadas: conciliadas.length, errores: errores.length, lote });
+    setConciliadasDetalle(prev => [...prev, ...filasConciliadas]);
+    setUltimoResultado({
+      origen: 'masiva',
+      fecha: new Date().toISOString(),
+      bancoId: bancoActivo,
+      bancoNombre,
+      tolerancia: toleranciaAplicada,
+      digitos,
+      lote,
+      conciliadas: filasConciliadas,
+      errores: erroresDetallados,
+      conciliadasCount: filasConciliadas.length,
+      erroresCount: erroresDetallados.length,
+      totalFilasExportables: transactions.length,
+    });
     setConfirmando(false);
     setEnviando(false);
     if (onConciliado) onConciliado(lote);
@@ -290,7 +360,7 @@ export function useConciliacionMasiva({ banco, transactions, fileName, onConcili
     } else {
       toast.warning(`${conciliadas.length} conciliadas, ${errores.length} con error. Revisa las filas marcadas.`);
     }
-  }, [enviables, enviando, observaciones, bancoActivo, tolerancia, fileName, onConciliado]);
+  }, [enviables, enviando, observaciones, bancoActivo, bancoNombre, tolerancia, digitos, fileName, transactions.length, onConciliado]);
 
   // Sugerencia `requiere_caja`: abre la caja con el comprobante y su línea.
   const irACaja = useProcesarEnCaja({ banco, transactions, fileName });
@@ -304,7 +374,7 @@ export function useConciliacionMasiva({ banco, transactions, fileName, onConcili
     bancoActivo, cambiarBanco,
     desde, hasta, cambiarDesde, cambiarHasta, rangoInvalido,
     digitos, cambiarDigitos, digitosValidos,
-    toleranciaInput, cambiarTolerancia, restablecerTolerancia, toleranciaGlobal, toleranciaValida,
+    toleranciaInput, cambiarTolerancia, restablecerTolerancia, toleranciaGlobal, toleranciaValida, tolerancia,
     transaccionesEnviar,
     puedeBuscar, buscar, buscando, buscado,
     propuestas, efectivas, visibles, resumen, sinOperacion,
@@ -314,6 +384,9 @@ export function useConciliacionMasiva({ banco, transactions, fileName, onConcili
     observaciones, cambiarObservacion,
     enviables, resumenSeleccion,
     confirmando, pedirConfirmacion, cancelarConfirmacion, confirmar, enviando,
-    erroresFila, ultimoResultado,
+    erroresFila,
+    ultimoResultado: transactions.length === 0 ? null : ultimoResultado,
+    conciliadasDetalle: transactions.length === 0 ? [] : conciliadasDetalle,
+    limpiarUltimoResultado,
   };
 }

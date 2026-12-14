@@ -177,8 +177,16 @@ export const propuestasAEnviar = (propuestas, { seleccion, elecciones, observaci
 export const construirItems = (efectivas, observaciones = {}) =>
   efectivas.map((e) => {
     const t = e.transaccionEfectiva;
+    const transaccion = {
+      referencia: t.referencia,
+      fecha: fechaBancoAISO(t.fecha),
+      monto: t.monto,
+    };
+    if (t.orden_origen !== undefined) {
+      transaccion.orden_origen = t.orden_origen;
+    }
     const item = {
-      transaccion: { referencia: t.referencia, fecha: fechaBancoAISO(t.fecha), monto: t.monto },
+      transaccion,
       observacion: String(observaciones[e.id] || '').trim(),
     };
     item.operacion_uuid = e.operacion_uuid;

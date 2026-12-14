@@ -1,16 +1,20 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import {
-  Upload, Search, FileSpreadsheet, Link2, ListChecks,
+  Upload, Search, FileSpreadsheet, FileText, Link2, ListChecks,
   CheckCircle, AlertCircle, Building2, Trash2,
   ChevronLeft, ChevronRight,
 } from 'lucide-react';
 import { useConciliador } from '../hooks/useConciliador';
 import { useConciliacionSemiauto } from '../hooks/useConciliacionSemiauto';
 import { useConciliacionMasiva } from '../hooks/useConciliacionMasiva';
+import { useInstitucionPDF } from '../hooks/useInstitucionPDF';
+import { rangoFechas } from '../utils/conciliacionMasiva';
+import { exportarConciliacionExcel, exportarConciliacionPDF } from '../utils/exportarConciliacion';
 import ModalConciliarReferencia from '../components/conciliador/ModalConciliarReferencia';
 import ModalConciliarTodos from '../components/conciliador/ModalConciliarTodos';
+import PanelResultadoConciliacion from '../components/conciliador/PanelResultadoConciliacion';
 import LoteAbiertoBadge from '../components/conciliador/LoteAbiertoBadge';
 import ConfirmDeleteModal from '../components/ConfirmDeleteModal';
 import { Modal } from '../components/ui/Modal';
@@ -175,7 +179,7 @@ function TransactionsTable({ transactions, page, setPage }) {
 
       {totalPages > 1 && (
         <div
-          className="flex items-center justify-between px-4 py-3 text-xs"
+          className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between px-4 py-3 text-xs"
           style={{ color: 'var(--ash)', background: 'var(--porcelain)', borderTop: '0.5px solid var(--border-md)' }}
         >
           <span>
@@ -368,10 +372,97 @@ export default function Conciliador() {
     handleDrop, handleFileInput,
     handleSearch, openSearch, clearFile, retorno,
   } = useConciliador();
-  const semiauto = useConciliacionSemiauto({ banco: bank, transactions, fileName });
+  const institucion = useInstitucionPDF();
+  const bancoNombre = bankInfo?.label || '';
+  const semiauto = useConciliacionSemiauto({ banco: bank, bancoNombre, transactions, fileName });
   const masiva = useConciliacionMasiva({
-    banco: bank, transactions, fileName, onConciliado: semiauto.refrescarLote,
+    banco: bank, bancoNombre, transactions, fileName, onConciliado: semiauto.refrescarLote,
   });
+
+  const rangoTx = useMemo(() => rangoFechas(transactions), [transactions]);
+
+  const conciliadasExport = useMemo(
+    () => [...(masiva.conciliadasDetalle || []), ...(semiauto.conciliadasSesion || [])],
+    [masiva.conciliadasDetalle, semiauto.conciliadasSesion]
+  );
+
+  const construirDatosExportacion = useCallback(() => {
+    const bancoActivoId = masiva.buscado ? masiva.bancoActivo : bank;
+    const nombreBancoExport = banks.find(b => b.id === bancoActivoId)?.label || bancoNombre;
+    return {
+      institucion,
+      bancoNombre: nombreBancoExport,
+      desde: masiva.desde || rangoTx.desde,
+      hasta: masiva.hasta || rangoTx.hasta,
+      tolerancia: masiva.buscado ? masiva.tolerancia : semiauto.tolerancia,
+      digitos: masiva.digitos,
+      transactions,
+      propuestas: masiva.efectivas,
+      sinOperacion: masiva.sinOperacion,
+      conciliadas: conciliadasExport,
+      observaciones: masiva.observaciones,
+      elecciones: masiva.elecciones,
+      lote: semiauto.lote,
+      filtroEstado: 'todas',
+      archivo: fileName,
+      archivoOrigen: fileName,
+    };
+  }, [
+    institucion, banks, bank, bancoNombre, fileName, transactions, rangoTx,
+    masiva.buscado, masiva.bancoActivo, masiva.desde, masiva.hasta, masiva.tolerancia,
+    masiva.digitos, masiva.efectivas, masiva.sinOperacion, masiva.observaciones, masiva.elecciones,
+    semiauto.tolerancia, semiauto.lote, conciliadasExport,
+  ]);
+
+  const handleExportarExcel = useCallback(async () => {
+    if (transactions.length === 0) {
+      toast.warning('Primero carga un estado de cuenta.');
+      return;
+    }
+    try {
+      await exportarConciliacionExcel(construirDatosExportacion());
+    } catch (err) {
+      toast.error(err?.message || 'No se pudo generar el archivo Excel.');
+    }
+  }, [transactions.length, construirDatosExportacion]);
+
+  const handleExportarPdf = useCallback(async () => {
+    if (transactions.length === 0) {
+      toast.warning('Primero carga un estado de cuenta.');
+      return;
+    }
+    try {
+      await exportarConciliacionPDF(construirDatosExportacion());
+    } catch (err) {
+      toast.error(err?.message || 'No se pudo generar el archivo PDF.');
+    }
+  }, [transactions.length, construirDatosExportacion]);
+
+  const resultadoReciente = useMemo(() => {
+    const rMasiva = masiva.ultimoResultado;
+    const rSemi = semiauto.ultimoResultado;
+    if (rMasiva && rSemi) {
+      return String(rMasiva.fecha || '') >= String(rSemi.fecha || '') ? rMasiva : rSemi;
+    }
+    return rMasiva || rSemi || null;
+  }, [masiva.ultimoResultado, semiauto.ultimoResultado]);
+
+  const resultadoPanel = useMemo(() => {
+    if (!resultadoReciente) return null;
+    const nombre = resultadoReciente.bancoNombre
+      || banks.find(b => b.id === resultadoReciente.bancoId)?.label
+      || bancoNombre;
+    return {
+      ...resultadoReciente,
+      bancoNombre: nombre,
+      totalFilasExportables: resultadoReciente.totalFilasExportables ?? transactions.length,
+    };
+  }, [resultadoReciente, banks, bancoNombre, transactions.length]);
+
+  const limpiarResultadoReciente = useCallback(() => {
+    if (resultadoReciente?.origen === 'masiva') masiva.limpiarUltimoResultado();
+    else if (resultadoReciente?.origen === 'referencia') semiauto.limpiarUltimoResultado();
+  }, [resultadoReciente, masiva, semiauto]);
 
   // Vuelta de caja tras procesar un comprobante del portal (?operacion=):
   // reabre la conciliación por referencia con esa operación preseleccionada.
@@ -392,7 +483,7 @@ export default function Conciliador() {
   }, [location.search, location.pathname, navigate, retorno, transactions.length, abrirConOperacion]);
 
   return (
-    <div className="p-6 max-w-5xl mx-auto">
+    <div className="p-3 sm:p-6 max-w-5xl mx-auto">
       <PageHeader
         titulo="Conciliador Bancario"
         descripcion="Carga tu estado de cuenta para verificar transacciones por los últimos 4 a 6 dígitos de referencia."
@@ -418,24 +509,58 @@ export default function Conciliador() {
         />
       </div>
 
+      {/* Resultado reciente persistente (conciliación masiva o por referencia) */}
+      {resultadoPanel && (
+        <div className="mb-4">
+          <PanelResultadoConciliacion
+            resultado={resultadoPanel}
+            onExportarExcel={handleExportarExcel}
+            onExportarPdf={handleExportarPdf}
+            onLimpiar={limpiarResultadoReciente}
+          />
+        </div>
+      )}
+
       {/* Barra de acciones */}
       {transactions.length > 0 && (
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3 mb-4">
-          <div className="flex items-center gap-3">
-            <span className="text-sm" style={{ color: 'var(--ash)' }}>
-              <span className="font-semibold" style={{ color: 'var(--jet)' }}>{transactions.length}</span> transacciones cargadas
-            </span>
-            <button
-              type="button"
-              onClick={() => setShowClearConfirm(true)}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs"
-              style={{ color: 'var(--ash)', border: '0.5px solid var(--border-md)' }}
-            >
-              <Trash2 size={12} />
-              Limpiar
-            </button>
+        <div className="flex flex-col gap-3 mb-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-3">
+              <span className="text-sm" style={{ color: 'var(--ash)' }}>
+                <span className="font-semibold" style={{ color: 'var(--jet)' }}>{transactions.length}</span> transacciones cargadas
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowClearConfirm(true)}
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs"
+                style={{ color: 'var(--ash)', border: '0.5px solid var(--border-md)' }}
+              >
+                <Trash2 size={12} />
+                Limpiar
+              </button>
+            </div>
+            <div className="flex flex-col gap-2 w-full sm:w-auto sm:flex-row sm:flex-wrap">
+              <button
+                type="button"
+                onClick={handleExportarExcel}
+                className="w-full sm:w-auto flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold text-white"
+                style={{ background: 'var(--green, #16a34a)' }}
+              >
+                <FileSpreadsheet size={14} />
+                Exportar Excel
+              </button>
+              <button
+                type="button"
+                onClick={handleExportarPdf}
+                className="w-full sm:w-auto flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium"
+                style={{ border: '1.5px solid var(--border-md)', color: 'var(--jet)', background: 'var(--porcelain)' }}
+              >
+                <FileText size={14} />
+                Exportar PDF
+              </button>
+            </div>
           </div>
-          <div className="flex flex-col gap-2 sm:flex-row sm:gap-3">
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-end sm:gap-3">
             <button
               type="button"
               onClick={semiauto.abrir}
@@ -490,7 +615,14 @@ export default function Conciliador() {
       )}
 
       <ModalConciliarReferencia c={semiauto} bankInfo={bankInfo} transactions={transactions} banks={banks} />
-      <ModalConciliarTodos c={masiva} bankInfo={bankInfo} transactions={transactions} banks={banks} />
+      <ModalConciliarTodos
+        c={masiva}
+        bankInfo={bankInfo}
+        transactions={transactions}
+        banks={banks}
+        onExportarExcel={handleExportarExcel}
+        onExportarPdf={handleExportarPdf}
+      />
 
       {/* Confirmación de limpieza */}
       {showClearConfirm && (
