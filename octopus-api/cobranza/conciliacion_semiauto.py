@@ -38,6 +38,7 @@ from rest_framework.views import APIView
 
 from pagos_comunes.media_views import url_archivo_comprobante
 
+from .conciliacion_detalle import resolver_detalle_comprobante, resolver_detalle_operaciones
 from .models import (
     BancoInstitucional, ConciliacionBancaria, LoteRevisionCaja, MovimientoBancarioConciliado, Pago,
     TasaCambio,
@@ -103,8 +104,23 @@ def _recalcular_fechas(lote):
         lote.save(update_fields=['fecha_inicio', 'fecha_fin'])
 
 
-def serializar_conciliacion(c):
+def _campos_detalle_concepto(detalle):
     return {
+        'detalle_concepto': detalle,
+        'concepto_resumen': detalle['concepto_resumen'],
+        'periodos': detalle['periodos'],
+        'periodo_resumen': detalle['periodo_resumen'],
+        'periodo_no_identificado': detalle['periodo_no_identificado'],
+        'confianza_concepto': detalle['confianza_concepto'],
+        'fuente_concepto': detalle['fuente_concepto'],
+        'requiere_revision': detalle['requiere_revision'],
+        'advertencias': detalle['advertencias'],
+        'evidencias_concepto': detalle['evidencias_concepto'],
+    }
+
+
+def serializar_conciliacion(c, detalle=None, meta_op=None):
+    data = {
         'id': c.id,
         'lote_id': c.lote_id,
         'operacion_uuid': str(c.operacion_uuid),
@@ -123,6 +139,63 @@ def serializar_conciliacion(c):
         'movimiento_id': c.movimiento_id,
         'monto_operacion_ves': str(c.monto_operacion_ves),
     }
+    if detalle is not None:
+        data.update({
+            'detalle_concepto': detalle,
+            'concepto_resumen': detalle['concepto_resumen'],
+            'periodo_resumen': detalle['periodo_resumen'],
+            'confianza_concepto': detalle['confianza_concepto'],
+            'requiere_revision': detalle['requiere_revision'],
+            'advertencias': detalle['advertencias'],
+        })
+    if meta_op is not None:
+        data.update({
+            'representante': meta_op.get('representante'),
+            'alumnos': meta_op.get('alumnos', []),
+            'referencia_sistema': meta_op.get('referencia_sistema'),
+            'fecha_sistema': meta_op.get('fecha_sistema'),
+        })
+    return data
+
+
+def _serializar_conciliaciones_enriquecidas(conciliaciones):
+    lista = list(conciliaciones)
+    if not lista:
+        return []
+    uuids = list({c.operacion_uuid for c in lista})
+    pagos_por_uuid = {}
+    for p in (
+        Pago.objects.filter(operacion_uuid__in=uuids)
+        .select_related('alumno__representante')
+        .order_by('id')
+    ):
+        pagos_por_uuid.setdefault(p.operacion_uuid, []).append(p)
+
+    detalles = resolver_detalle_operaciones(pagos_por_uuid)
+    meta_por_uuid = {}
+    for op_uuid, items in pagos_por_uuid.items():
+        primero = items[0]
+        rep = primero.alumno.representante
+        alumnos = []
+        for p in items:
+            nombre = f'{p.alumno.nombre} {p.alumno.apellido}'.strip()
+            if nombre and nombre not in alumnos:
+                alumnos.append(nombre)
+        meta_por_uuid[op_uuid] = {
+            'representante': f'{rep.nombre} {rep.apellido}'.strip(),
+            'alumnos': alumnos,
+            'referencia_sistema': primero.referencia or '',
+            'fecha_sistema': _fecha_pago(primero).isoformat(),
+        }
+
+    return [
+        serializar_conciliacion(
+            c,
+            detalle=detalles.get(c.operacion_uuid),
+            meta_op=meta_por_uuid.get(c.operacion_uuid),
+        )
+        for c in lista
+    ]
 
 
 def serializar_movimiento(m, total_operaciones=None):
@@ -151,10 +224,8 @@ def serializar_lote(lote, con_conciliaciones=False):
         'total_operaciones': lote.conciliaciones.count(),
     }
     if con_conciliaciones:
-        data['conciliaciones'] = [
-            serializar_conciliacion(c)
-            for c in lote.conciliaciones.select_related('banco').order_by('creado_en')
-        ]
+        conciliaciones = list(lote.conciliaciones.select_related('banco').order_by('creado_en'))
+        data['conciliaciones'] = _serializar_conciliaciones_enriquecidas(conciliaciones)
     return data
 
 
@@ -228,9 +299,14 @@ def listar_operaciones(user, banco_id, *, sufijo=None, desde=None, hasta=None, s
         for c in ConciliacionBancaria.objects.filter(operacion_uuid__in=list(grupos))
     }
 
-    for uuid_op, items in grupos.items():
-        if solo_no_conciliadas and uuid_op in conciliadas:
-            continue
+    grupos_visibles = {
+        uuid_op: items
+        for uuid_op, items in grupos.items()
+        if not (solo_no_conciliadas and uuid_op in conciliadas)
+    }
+    detalles_por_uuid = resolver_detalle_operaciones(grupos_visibles)
+
+    for uuid_op, items in grupos_visibles.items():
         primero = items[0]
         rep = primero.alumno.representante
         alumnos = []
@@ -238,6 +314,7 @@ def listar_operaciones(user, banco_id, *, sufijo=None, desde=None, hasta=None, s
             nombre = f'{p.alumno.nombre} {p.alumno.apellido}'.strip()
             if nombre not in alumnos:
                 alumnos.append(nombre)
+        detalle = detalles_por_uuid[uuid_op]
         resultados.append({
             'operacion_uuid': str(uuid_op),
             'comprobante_id': None,
@@ -252,6 +329,7 @@ def listar_operaciones(user, banco_id, *, sufijo=None, desde=None, hasta=None, s
             'conciliado': uuid_op in conciliadas,
             'lote_id': conciliadas.get(uuid_op),
             'se_aprobara': False,
+            **_campos_detalle_concepto(detalle),
         })
 
     # ── Comprobantes pendientes del portal (por procesar en caja) ──
@@ -347,6 +425,7 @@ def listar_comprobantes_por_procesar(user, banco_id, *, sufijo=None, desde=None,
         ).quantize(CENT)
         tasa = _tasa_en(fecha, cache_tasas)
         monto_ves = (saldo_usd * tasa).quantize(CENT) if tasa is not None else Decimal('0.00')
+        detalle = resolver_detalle_comprobante(c)
         resultados.append({
             'operacion_uuid': None,
             'comprobante_id': c.id,
@@ -378,6 +457,7 @@ def listar_comprobantes_por_procesar(user, banco_id, *, sufijo=None, desde=None,
             'conciliado': False,
             'lote_id': None,
             'se_aprobara': False,
+            **_campos_detalle_concepto(detalle),
         })
     return resultados
 
@@ -728,9 +808,10 @@ class ConciliarOperacionView(APIView):
         except ErrorConciliacion as exc:
             return Response({'error': exc.mensaje}, status=exc.http_status)
 
+        serializadas = _serializar_conciliaciones_enriquecidas(creadas)
         respuesta = {
-            'conciliacion': serializar_conciliacion(creadas[0]),
-            'conciliaciones': [serializar_conciliacion(c) for c in creadas],
+            'conciliacion': serializadas[0],
+            'conciliaciones': serializadas,
             'movimiento': serializar_movimiento(movimiento),
             'lote': serializar_lote(lote),
         }
@@ -800,7 +881,10 @@ def _refs_coinciden(a, b, digitos):
 
 
 def _tx_json(t):
-    return {'referencia': t['referencia'], 'fecha': t['fecha'].isoformat(), 'monto': str(t['monto'])}
+    data = {'referencia': t['referencia'], 'fecha': t['fecha'].isoformat(), 'monto': str(t['monto'])}
+    if t.get('orden_origen') is not None:
+        data['orden_origen'] = t['orden_origen']
+    return data
 
 
 def _elegir_unica(opciones, tolerancia):
@@ -835,7 +919,19 @@ def _parsear_transacciones(lista):
         if (ref, fecha) in vistas:
             continue  # la unicidad de la BD es banco+referencia+fecha
         vistas.add((ref, fecha))
-        resultado.append({'referencia': ref, 'fecha': fecha, 'monto': monto})
+        entrada = {'referencia': ref, 'fecha': fecha, 'monto': monto}
+        orden_raw = tx.get('orden_origen') if isinstance(tx, dict) else None
+        if orden_raw is not None and orden_raw != '':
+            if isinstance(orden_raw, bool):
+                raise ErrorConciliacion(f'transacciones[{i}]: orden_origen inválido.')
+            try:
+                orden_int = int(orden_raw)
+            except (TypeError, ValueError):
+                raise ErrorConciliacion(f'transacciones[{i}]: orden_origen inválido.')
+            if orden_int < 0:
+                raise ErrorConciliacion(f'transacciones[{i}]: orden_origen debe ser mayor o igual a 0.')
+            entrada['orden_origen'] = orden_int
+        resultado.append(entrada)
     return resultado
 
 
@@ -1079,6 +1175,11 @@ class PropuestasConciliacionView(APIView):
         resumen = {
             'total': 0, 'exactas': 0, 'dentro_tolerancia': 0,
             'fuera_tolerancia': 0, 'ambiguas': 0, 'sin_banco': 0, 'requiere_caja': 0,
+            'tolerancia_aplicada_ves': str(tolerancia),
+            'digitos_comparados': digitos,
+            'por_confianza': {'alta': 0, 'media': 0, 'baja': 0},
+            'periodos_no_identificados': 0,
+            'requieren_revision': 0,
         }
         clave_resumen = {
             'exacta': 'exactas', 'dentro_tolerancia': 'dentro_tolerancia',
@@ -1087,18 +1188,33 @@ class PropuestasConciliacionView(APIView):
         }
         for i, op in enumerate(ops):
             tx, candidatas, dif, grupo, por_defecto = None, [], None, None, op['tipo'] == 'pago'
+            evidencias_match = []
             if i in sugerencias:
                 t = lineas[sugerencias[i]]
                 tx = _tx_json(t)
                 dif = str((t['monto'] - op['_monto']).quantize(CENT))
                 estado = 'requiere_caja'
+                if op['referencia']:
+                    evidencias_match.append(
+                        f'Coincidencia por últimos {digitos} dígitos de referencia con comprobante pendiente.'
+                    )
+                else:
+                    evidencias_match.append(
+                        f'Sugerencia por monto estimado y fecha dentro de ±{VENTANA_COMPROBANTES_DIAS} días.'
+                    )
+                evidencias_match.append(
+                    f'Diferencia estimada: {dif} Bs (tolerancia aplicada: {tolerancia} Bs).'
+                )
+                evidencias_match.append('Requiere procesar el comprobante en caja antes de conciliar.')
             elif op['tipo'] != 'pago':
                 estado = 'sin_banco'
+                evidencias_match.append('Comprobante pendiente sin línea bancaria coincidente.')
             elif i in pares or i in grupo_de:
                 j = pares[i] if i in pares else grupo_de[i]
                 t = lineas[j]
                 tx = _tx_json(t)
                 monto_sistema = op['_monto']
+                evidencias_match.append(f'Coincidencia por últimos {digitos} dígitos de referencia.')
                 if i in grupo_de:
                     combo = grupos[j]
                     previo = t.get('_previo') or Decimal('0')
@@ -1111,19 +1227,45 @@ class PropuestasConciliacionView(APIView):
                     }
                     # Un pago conjunto se marca entero o no se marca.
                     por_defecto = all(ops[k]['tipo'] == 'pago' for k in combo)
+                    evidencias_match.append(
+                        f"Pago conjunto: {len(combo)} operaciones del mismo representante suman "
+                        f"{grupo['monto_sistema_ves']} Bs."
+                    )
+                    if '_previo' in t:
+                        evidencias_match.append(
+                            f"Completa movimiento previo con {grupo['monto_previo_ves']} Bs ya conciliados."
+                        )
                 d = (t['monto'] - monto_sistema).quantize(CENT)
                 dif = str(d)
                 estado = 'exacta' if d == 0 else 'dentro_tolerancia' if abs(d) <= tolerancia else 'fuera_tolerancia'
+                if d == 0:
+                    evidencias_match.append('Monto exacto (diferencia 0.00 Bs).')
+                elif abs(d) <= tolerancia:
+                    evidencias_match.append(
+                        f'Diferencia de {dif} Bs dentro de la tolerancia aplicada ({tolerancia} Bs).'
+                    )
+                else:
+                    evidencias_match.append(
+                        f'Diferencia de {dif} Bs supera la tolerancia aplicada ({tolerancia} Bs).'
+                    )
             else:
                 restantes = (pendientes.get(i) or set()) - tomadas_por_grupo
                 if restantes:
                     estado = 'ambigua'
                     candidatas = [_tx_json(lineas[j]) for j in sorted(restantes)]
+                    evidencias_match.append(
+                        f'Ambigüedad: {len(restantes)} línea(s) bancaria(s) candidata(s) coinciden en los '
+                        f'últimos {digitos} dígitos sin desempate único.'
+                    )
                 else:
                     estado = 'sin_banco'
+                    evidencias_match.append(
+                        f'Sin línea bancaria coincidente en los últimos {digitos} dígitos de referencia.'
+                    )
             propuesta = {
                 'id': i,
                 'estado': estado,
+                'estado_match': estado,
                 'tipo': op['tipo'],
                 'operacion_uuid': op['operacion_uuid'],
                 'comprobante_id': op['comprobante_id'],
@@ -1138,17 +1280,40 @@ class PropuestasConciliacionView(APIView):
                 'grupo': grupo,
                 'confirmable': op['tipo'] == 'pago',
                 'seleccionada_por_defecto': estado in ('exacta', 'dentro_tolerancia') and por_defecto,
+                'evidencias_match': evidencias_match,
+                'detalle_concepto': op['detalle_concepto'],
+                'concepto_resumen': op['concepto_resumen'],
+                'periodos': op['periodos'],
+                'periodo_resumen': op['periodo_resumen'],
+                'periodo_no_identificado': op['periodo_no_identificado'],
+                'confianza_concepto': op['confianza_concepto'],
+                'fuente_concepto': op['fuente_concepto'],
+                'requiere_revision': op['requiere_revision'],
+                'advertencias': op['advertencias'],
+                'evidencias_concepto': op['evidencias_concepto'],
             }
             if op['tipo'] != 'pago':
                 propuesta.update({k: op.get(k) for k in CAMPOS_COMPROBANTE_PROPUESTA})
             propuestas.append(propuesta)
             resumen['total'] += 1
             resumen[clave_resumen[estado]] += 1
+            confianza = op['confianza_concepto']
+            if confianza in resumen['por_confianza']:
+                resumen['por_confianza'][confianza] += 1
+            if op['periodo_no_identificado']:
+                resumen['periodos_no_identificados'] += 1
+            if op['requiere_revision']:
+                resumen['requieren_revision'] += 1
         resumen['pagos_conjuntos'] = len(grupos)
 
         # Líneas libres del banco sin ninguna operación asociada (ni siquiera candidata).
         sin_operacion = [
-            _tx_json(t) for j, t in enumerate(lineas) if j not in lineas_con_op and '_previo' not in t
+            {
+                **_tx_json(t),
+                'estado_match': 'sin_operacion',
+                'evidencias_match': ['Sin operación coincidente en el sistema'],
+            }
+            for j, t in enumerate(lineas) if j not in lineas_con_op and '_previo' not in t
         ]
         return Response({'propuestas': propuestas, 'resumen': resumen, 'sin_operacion': sin_operacion})
 
@@ -1205,6 +1370,7 @@ class ConfirmarMasivaView(APIView):
                 continue
             grupos.setdefault((ref, fecha), []).append((indice, item, monto))
 
+        creadas_totales = []
         for (ref, fecha), miembros in grupos.items():
             indices = [m[0] for m in miembros]
             try:
@@ -1231,10 +1397,19 @@ class ConfirmarMasivaView(APIView):
                 errores.extend({'indice': i, 'error': exc.mensaje} for i in indices)
                 continue
             for i, conciliacion in zip(indices, creadas):
-                entrada = {'indice': i, 'conciliacion_id': conciliacion.id}
-                if advertencias:
-                    entrada['advertencias'] = advertencias
-                conciliadas.append(entrada)
+                creadas_totales.append((i, conciliacion, advertencias))
+
+        serializadas = _serializar_conciliaciones_enriquecidas([c for _i, c, _adv in creadas_totales])
+        for (i, conciliacion, advertencias), conc_data in zip(creadas_totales, serializadas):
+            entrada = {
+                'indice': i,
+                'conciliacion_id': conciliacion.id,
+                'conciliacion': conc_data,
+            }
+            if advertencias:
+                entrada['advertencias'] = advertencias
+            conciliadas.append(entrada)
+
         conciliadas.sort(key=lambda c: c['indice'])
         errores.sort(key=lambda e: e['indice'])
 
@@ -1242,5 +1417,6 @@ class ConfirmarMasivaView(APIView):
         return Response({
             'conciliadas': conciliadas,
             'errores': errores,
+            'tolerancia_aplicada_ves': str(tolerancia),
             'lote': {'id': lote.id, 'total_operaciones': lote.conciliaciones.count()} if lote else None,
         })
