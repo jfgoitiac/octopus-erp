@@ -70,3 +70,23 @@ export const resumenProgresoCalificacion = (calificacion) => {
   return `${progreso.evaluados}/${progreso.esperados} (${progreso.porcentaje ?? 0}%)`;
 };
 
+const ETIQUETAS_INCONSISTENCIA = {
+  fuente_sin_resolver: 'Fuente de calificación sin resolver',
+  coexistencia_legacy_plan: 'Coexistencia de notas anteriores y plan',
+  plan_vacio: 'Plan de evaluación sin ítems',
+  plan_inexistente: 'Plan de evaluación eliminado o inexistente',
+  presupuesto_supera_20: 'Presupuesto del plan supera 20 pts',
+};
+
+export const detalleCalificacionFaltante = (faltante) => {
+  if (faltante?.estado_calificacion) return faltante.estado_calificacion;
+  const inconsistencias = Array.isArray(faltante?.inconsistencias) ? faltante.inconsistencias : [];
+  if (inconsistencias.length > 0) {
+    return inconsistencias
+      .map((codigo) => ETIQUETAS_INCONSISTENCIA[codigo] || codigo)
+      .join(' · ');
+  }
+  if (faltante?.estado) return etiquetaEstadoCalificacion(faltante.estado);
+  return 'Sin calificación';
+};
+

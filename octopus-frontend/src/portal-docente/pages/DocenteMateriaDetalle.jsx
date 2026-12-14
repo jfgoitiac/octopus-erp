@@ -8,14 +8,13 @@ import 'react-datepicker/dist/react-datepicker.css';
 import { datepickerPopperContainer } from '../../utils/datepickerPortal';
 import { ArrowLeft, BookOpen, Calendar, FileText, Save, Loader2, Plus, AlertTriangle, Users, ClipboardList, TrendingUp, TrendingDown, CloudOff, RefreshCw, CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 
-import { getMateria, getLapsos, getNotasGrado, saveNotas } from '../api/academico.service';
+import { getMateria, getLapsos } from '../api/academico.service';
 import { useDocenteMateriales } from '../hooks/useDocenteMateriales';
 import { useDocenteComparacionMateria } from '../hooks/useDocenteComparacionMateria';
 import { useAsistenciaClase } from '../hooks/useAsistenciaClase';
 import { useBorradorAsistencia } from '../hooks/useBorradorAsistencia';
 import { enviarPendientes, usePendienteEnvio } from '../utils/colaAsistencia';
-import { extraerCalificaciones, normalizarCalificacion } from '../../utils/calificaciones';
-import { TablaNotas } from '../../components/notas/TablaNotas';
+import { CalificacionesWorkspace } from '../../features/calificaciones/components/CalificacionesWorkspace';
 import FilaAlumno from '../../components/asistencia/FilaAlumno';
 import SkeletonFila from '../../components/asistencia/SkeletonFila';
 import PaseListaTarjetas from '../../components/asistencia/PaseListaTarjetas';
@@ -92,9 +91,6 @@ const DocenteMateriaDetalle = () => {
   // ── Tab Notas ──────────────────────────────────────────────────────────
   const [lapsos, setLapsos] = useState([]);
   const [lapsoId, setLapsoId] = useState(lapsoInicial || '');
-  const [notas, setNotas] = useState([]);
-  const [loadingNotas, setLoadingNotas] = useState(false);
-  const [savingNotas, setSavingNotas] = useState(false);
   const [dirtyNotas, setDirtyNotas] = useState(false);
 
   useEffect(() => {
@@ -111,71 +107,8 @@ const DocenteMateriaDetalle = () => {
     return () => controller.abort();
   }, []);
 
-  useEffect(() => {
-    if (!lapsoId) { setNotas([]); return; }
-    const controller = new AbortController();
-    setLoadingNotas(true);
-    setDirtyNotas(false);
-    getNotasGrado(materiaId, lapsoId, controller.signal)
-      .then(res => {
-        if (controller.signal.aborted) return;
-        setNotas(extraerCalificaciones(res.data).map(normalizarCalificacion));
-      })
-      .catch(err => {
-        if (err.code === 'ERR_CANCELED' || controller.signal.aborted) return;
-        toast.error('No se pudieron cargar las notas.');
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoadingNotas(false);
-      });
-    return () => controller.abort();
-  }, [materiaId, lapsoId]);
-
   const lapsoSeleccionado = lapsos.find(l => String(l.id) === String(lapsoId));
   const { comparacion } = useDocenteComparacionMateria(materiaId, lapsoId);
-
-  const handleNotaChange = useCallback((alumnoId, campo, valor) => {
-    const num = parseFloat(valor);
-    if (valor !== '' && (isNaN(num) || num < 0 || num > 20)) {
-      toast.warning('La nota debe estar entre 0 y 20.');
-      return;
-    }
-    setDirtyNotas(true);
-    setNotas(prev => prev.map(n => {
-      if (n.alumno_id !== alumnoId) return n;
-      const updated = {
-        ...n,
-        [campo]: valor,
-        estado: 'en_progreso',
-        definitiva: null,
-        definitiva_literal: null,
-        definitiva_letra: null,
-        aprobado: null,
-        valor_provisional: null,
-        valor_literal_provisional: null,
-        pendiente_recalculo: true,
-      };
-      return updated;
-    }));
-  }, []);
-
-  const handleGuardarNotas = async () => {
-    setSavingNotas(true);
-    try {
-      await saveNotas(materiaId, lapsoId, notas);
-      const actualizadas = await getNotasGrado(materiaId, lapsoId);
-      setNotas(extraerCalificaciones(actualizadas.data).map(normalizarCalificacion));
-      toast.success('Notas guardadas correctamente.');
-      setDirtyNotas(false);
-      return true;
-    } catch (err) {
-      const msg = err.response?.data?.error || err.response?.data?.detail || 'Error al guardar notas.';
-      toast.error(msg);
-      return false;
-    } finally {
-      setSavingNotas(false);
-    }
-  };
 
   // ── Tab Asistencia ────────────────────────────────────────────────────
   const [fechaAsistencia, setFechaAsistencia] = useState(new Date());
@@ -227,8 +160,10 @@ const DocenteMateriaDetalle = () => {
   const [vistaAsistencia, cambiarVistaAsistencia] = useVistaAsistencia('docente_asistencia_vista', { conResumen: true });
   const barraAsistenciaRef = useRef(null);
 
-  // Protección de cambios sin guardar: salir, cambiar de pestaña, lapso, fecha
-  // o navegar desde el layout queda en espera hasta que el docente decide en el modal.
+  // Protección de cambios sin guardar: salir, cambiar de pestaña o de fecha
+  // queda en espera hasta que el docente decide en el modal. Los links del
+  // layout (rail/bottom nav) no se pueden interceptar con BrowserRouter
+  // (ver NOTAS_TECNICAS.md); recargar o cerrar lo cubre `beforeunload`.
   const [accionPendiente, setAccionPendiente] = useState(null);
   const hayCambiosAsistencia = tab === 'asistencia' && dirtyAsistencia;
   const hayCambiosNotas = tab === 'notas' && dirtyNotas;
@@ -254,8 +189,7 @@ const DocenteMateriaDetalle = () => {
   };
   const guardarYContinuar = async () => {
     const accion = accionPendiente;
-    const guardado = hayCambiosNotas ? await handleGuardarNotas() : await guardarAsistencia();
-    if (guardado) {
+    if (await guardarAsistencia()) {
       setAccionPendiente(null);
       accion?.();
     }
@@ -337,7 +271,10 @@ const DocenteMateriaDetalle = () => {
               id="docente-lapso"
               className="w-full border border-[var(--border)] rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--docente-primary)]/30"
               value={lapsoId}
-              onChange={e => confirmarSiHayCambios(() => setLapsoId(e.target.value))}
+              onChange={e => {
+                const nuevoLapso = e.target.value;
+                confirmarSiHayCambios(() => setLapsoId(nuevoLapso));
+              }}
             >
               <option value="">Seleccionar lapso...</option>
               {lapsos.map(l => (
@@ -353,7 +290,9 @@ const DocenteMateriaDetalle = () => {
             )}
           </div>
 
-          {lapsoId && comparacion && comparacion.otras_secciones_count > 0 && (
+          {lapsoId && comparacion && comparacion.otras_secciones_count > 0
+            && comparacion.porcentaje_propio != null
+            && comparacion.porcentaje_otras_secciones != null && (
             <p className="text-xs text-[var(--ash)] flex items-center gap-1.5">
               {comparacion.porcentaje_propio >= comparacion.porcentaje_otras_secciones
                 ? <TrendingUp size={13} className="text-[var(--green)] flex-shrink-0" />
@@ -368,22 +307,12 @@ const DocenteMateriaDetalle = () => {
               <p className="text-sm">Selecciona un lapso para ver las notas.</p>
             </div>
           ) : (
-            <>
-              <TablaNotas
-                notas={notas}
-                loading={loadingNotas}
-                lapsoActivo={!lapsoSeleccionado || lapsoSeleccionado.activo}
-                onNotaChange={handleNotaChange}
-              />
-              <button
-                onClick={handleGuardarNotas}
-                disabled={savingNotas || !dirtyNotas || !notas.length}
-                className="w-full flex items-center justify-center gap-2 bg-[var(--docente-primary)] text-white font-medium py-3 rounded-xl text-sm hover:bg-[var(--docente-primary-dark)] transition-colors disabled:opacity-50 min-h-[44px]"
-              >
-                {savingNotas ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
-                {savingNotas ? 'Guardando...' : 'Guardar notas'}
-              </button>
-            </>
+            <CalificacionesWorkspace
+              materiaId={materiaId}
+              lapsoId={lapsoId}
+              origen="portal_docente"
+              onDirtyChange={setDirtyNotas}
+            />
           )}
         </div>
       )}
@@ -554,7 +483,7 @@ const DocenteMateriaDetalle = () => {
               id="docente-lapso-plan"
               className="w-full border border-[var(--border)] rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--docente-primary)]/30"
               value={lapsoId}
-              onChange={e => confirmarSiHayCambios(() => setLapsoId(e.target.value))}
+              onChange={e => setLapsoId(e.target.value)}
             >
               <option value="">Seleccionar lapso...</option>
               {lapsos.map(l => (
@@ -579,10 +508,12 @@ const DocenteMateriaDetalle = () => {
             <PlanEvaluacionPanel
               materiaId={materiaId}
               lapsoId={lapsoId}
+              materia={materia}
               tipoEvaluacion={materia?.tipo_evaluacion || 'numerica'}
               lapsoActivo={!lapsoSeleccionado || lapsoSeleccionado.activo}
               fechaInicio={lapsoSeleccionado?.fecha_inicio}
               fechaFin={lapsoSeleccionado?.fecha_fin}
+              onIrANotas={() => setTab('notas')}
             />
           )}
         </div>
@@ -638,21 +569,23 @@ const DocenteMateriaDetalle = () => {
             >
               Descartar cambios
             </button>
-            <button
-              type="button"
-              onClick={guardarYContinuar}
-              disabled={savingAsistencia || savingNotas || (hayCambiosAsistencia && sinMarcar > 0)}
-              className="w-full sm:w-auto min-h-[44px] px-4 rounded-xl text-sm font-semibold text-white flex items-center justify-center gap-2 bg-[var(--docente-primary)] hover:bg-[var(--docente-primary-dark)] transition-colors disabled:opacity-50"
-            >
-              {savingAsistencia || savingNotas ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
-              {savingAsistencia || savingNotas ? 'Guardando...' : 'Guardar y continuar'}
-            </button>
+            {hayCambiosAsistencia && (
+              <button
+                type="button"
+                onClick={guardarYContinuar}
+                disabled={savingAsistencia || sinMarcar > 0}
+                className="w-full sm:w-auto min-h-[44px] px-4 rounded-xl text-sm font-semibold text-white flex items-center justify-center gap-2 bg-[var(--docente-primary)] hover:bg-[var(--docente-primary-dark)] transition-colors disabled:opacity-50"
+              >
+                {savingAsistencia ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
+                {savingAsistencia ? 'Guardando...' : 'Guardar y continuar'}
+              </button>
+            )}
           </>
         }
       >
         <p className="text-sm" style={{ color: 'var(--jet)' }}>
           {hayCambiosNotas
-            ? 'Hay notas modificadas que todavía no se guardaron. Si continúas sin guardar, esos cambios se pierden.'
+            ? 'Tienes calificaciones sin guardar. Si continúas sin guardar, esos cambios se perderán.'
             : 'Hay asistencia marcada que todavía no se guardó. Si continúas sin guardar, esos cambios se pierden.'}
         </p>
         {hayCambiosAsistencia && sinMarcar > 0 && (

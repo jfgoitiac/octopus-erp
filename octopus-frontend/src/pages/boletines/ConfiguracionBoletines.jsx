@@ -234,7 +234,7 @@ export default function ConfiguracionBoletines() {
     const controller = new AbortController();
     setLoadingLapsos(true);
     getLapsos(
-      { periodo_escolar: periodoId, ...(sedeId ? { sede: sedeId } : {}) },
+      { periodo_id: periodoId, ...(sedeId ? { sede: sedeId } : {}) },
       controller.signal,
     )
       .then((res) => {

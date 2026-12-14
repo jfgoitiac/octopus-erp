@@ -72,7 +72,7 @@ const estadoVersion = (v) => {
   return { label: 'Aprobada', bg: '#eff6ff', color: '#1e40af', border: '#bfdbfe' };
 };
 
-export function HistorialVersionesPanel({ loteId, refreshKey = 0 }) {
+export function HistorialVersionesPanel({ loteId, refreshKey = 0, institucion = {} }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [descargandoVersion, setDescargandoVersion] = useState(null);
@@ -115,7 +115,7 @@ export function HistorialVersionesPanel({ loteId, refreshKey = 0 }) {
         toast.error('Esta versión no contiene estudiantes para generar el PDF.');
         return;
       }
-      generarLoteBoletinesPDF(datos, { descargar: true });
+      generarLoteBoletinesPDF(datos, { descargar: true, institucion });
       Promise.resolve(
         registrarDescargaInternaLote(loteId, {
           version: numeroVersion,

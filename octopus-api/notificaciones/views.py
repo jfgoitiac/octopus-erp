@@ -535,12 +535,22 @@ class PrevisualizarCobroWhatsAppCxcView(APIView):
         contexto = obtener_contexto_cxc(tipo, titular_id)
         if not contexto:
             return Response({'error': 'La cuenta no tiene deuda pendiente.'}, status=404)
+        if not contexto['monto_historico_disponible']:
+            return Response({
+                'error': contexto['error_historico'],
+                'codigo': 'MONTO_HISTORICO_NO_DISPONIBLE',
+                'cargos_sin_tasa': contexto['cargos_sin_tasa_historica'],
+            }, status=422)
         return Response({
             'mensaje': renderizar_recordatorio(contexto, plantilla),
             'telefono': contexto['telefono'], 'telefono_valido': bool(contexto['telefono']),
             'monto_total': str(contexto['saldo_total']),
             'saldo_cantina': str(contexto['saldo_cantina']),
             'saldo_libreria': str(contexto['saldo_libreria']),
+            'monto_total_bs': str(contexto['saldo_total_bs']),
+            'saldo_cantina_bs': str(contexto['saldo_cantina_bs']),
+            'saldo_libreria_bs': str(contexto['saldo_libreria_bs']),
+            'monto_historico_disponible': True,
             'dias_atraso': contexto['dias_atraso'],
             'envio_reciente': hubo_envio_reciente(tipo, titular_id),
         })
@@ -564,6 +574,12 @@ class RegistrarEnvioManualCobroWhatsAppCxcView(APIView):
         contexto = obtener_contexto_cxc(tipo, titular_id)
         if not contexto:
             return Response({'error': 'La cuenta no tiene deuda pendiente.'}, status=404)
+        if not contexto['monto_historico_disponible']:
+            return Response({
+                'error': contexto['error_historico'],
+                'codigo': 'MONTO_HISTORICO_NO_DISPONIBLE',
+                'cargos_sin_tasa': contexto['cargos_sin_tasa_historica'],
+            }, status=422)
         if not contexto['telefono']:
             return Response({'error': 'El titular no tiene un teléfono válido registrado.'}, status=400)
         if hubo_envio_reciente(tipo, titular_id) and not confirmar:

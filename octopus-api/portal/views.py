@@ -1810,8 +1810,8 @@ class ConfiguracionColegioPublicaView(APIView):
 
         data = cache.get(CACHE_KEY_CONFIG_COLEGIO_PUBLICA)
         if data is None:
-            from secretaria.models import ConfiguracionSistema
-            config = ConfiguracionSistema.objects.first()
+            from secretaria.services.configuracion_institucional import obtener_configuracion_sistema
+            config = obtener_configuracion_sistema(permitir_fallback_global=True)
             if not config:
                 data = {
                     'nombre_colegio': 'Mi Colegio',

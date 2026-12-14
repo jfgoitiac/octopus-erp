@@ -14,6 +14,7 @@ import { Modal } from '../ui/Modal';
 import { TablaScroll } from '../ui/TablaScroll';
 import { ModalExcepcionNE } from './ModalExcepcionNE';
 import { INPUT_STYLE } from '../../constants/styles';
+import { detalleCalificacionFaltante } from '../../utils/calificaciones';
 
 const formatearFecha = (valor) => {
   if (!valor) return '';
@@ -214,7 +215,7 @@ export function ExcepcionesNEPanel({
             <div className="p-3.5 rounded-xl border border-sky-200 bg-sky-50/50">
               <p className="text-xs text-sky-800">Excepciones N/E activas</p>
               <p className="text-lg font-bold mt-0.5 text-sky-700">
-                {checklist?.excepciones_activas_count ?? excepcionesActivas.length}
+                {checklist?.excepciones_ne_activas ?? checklist?.excepciones_activas_count ?? excepcionesActivas.length}
               </p>
             </div>
             <div className="p-3.5 rounded-xl border border-emerald-200 bg-emerald-50/50">
@@ -264,7 +265,7 @@ export function ExcepcionesNEPanel({
                     </td>
                     <td className="py-3 px-3">
                       <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200">
-                        {item.estado_calificacion || 'Incompleta'}
+                        {detalleCalificacionFaltante(item)}
                       </span>
                     </td>
                     <td className="py-3 pl-3 text-right">

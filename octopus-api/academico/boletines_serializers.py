@@ -225,6 +225,9 @@ def serializar_lote_boletin_resumen(lote, *, total_incluidos=None, total_excluid
         'version_actual': lote.version_actual,
         'total_incluidos': total_incluidos,
         'total_excluidos': total_excluidos,
+        'incluidos_count': total_incluidos,
+        'excluidos_count': total_excluidos,
+        'total_estudiantes': total_incluidos + total_excluidos,
         'creado_por_nombre': nombre_usuario(lote.creado_por),
         'actualizado_por_nombre': nombre_usuario(lote.actualizado_por),
         'aprobado_por_nombre': (
@@ -241,12 +244,14 @@ def serializar_lote_boletin_resumen(lote, *, total_incluidos=None, total_excluid
 
 
 def serializar_lote_boletin_estudiante(est):
+    nombre_completo = f'{est.alumno.apellido}, {est.alumno.nombre}'
     return {
         'id': est.id,
         'alumno_id': est.alumno_id,
         'nombre': est.alumno.nombre,
         'apellido': est.alumno.apellido,
-        'nombre_completo': f'{est.alumno.apellido}, {est.alumno.nombre}',
+        'nombre_completo': nombre_completo,
+        'alumno_nombre': nombre_completo,
         'cedula_escolar': est.alumno.cedula_escolar or '',
         'incluido': est.incluido,
         'motivo_exclusion': est.motivo_exclusion,

@@ -10,6 +10,7 @@ from decimal import Decimal
 from django.utils import timezone
 
 from secretaria.models import Alumno, ConfiguracionSistema
+from secretaria.services.configuracion_institucional import construir_datos_colegio
 
 from .models import (
     AlertaRendimiento,
@@ -189,15 +190,13 @@ def construir_snapshot_cierre(lapso):
                 'cuenta_para_promedio': resultado['cuenta_para_promedio'],
                 'resultado': resultado,
             })
-    config = ConfiguracionSistema.objects.first()
-    colegio = {}
-    if config:
-        colegio = {
-            'nombre_colegio': config.nombre_colegio, 'rif': config.rif,
-            'direccion': config.direccion_colegio, 'telefono': config.telefono_colegio,
-            'correo': config.correo_colegio, 'municipio': config.municipio,
-            'estado': config.estado_colegio, 'periodo_escolar': config.periodo_escolar_activo,
-        }
+    alumnos_por_id = {
+        a.id: a
+        for a in Alumno.todos.select_related('sede', 'sede__configuracion').filter(
+            id__in=[int(aid) for aid in boletines.keys()]
+        )
+    }
+    colegio_por_sede = {}
     for alumno_id, boletin in boletines.items():
         definitivas = [
             Decimal(str(m['definitiva'])) for m in boletin['materias']
@@ -212,7 +211,15 @@ def construir_snapshot_cierre(lapso):
         boletin['asistencia'] = {
             'total_dias': total, 'dias_presentes': presentes, 'ausencias': total - presentes,
         }
-        boletin['colegio'] = colegio
+        alumno_obj = alumnos_por_id.get(int(alumno_id))
+        cache_key = alumno_obj.sede_id if alumno_obj else None
+        if cache_key not in colegio_por_sede:
+            colegio_por_sede[cache_key] = construir_datos_colegio(
+                alumno=alumno_obj,
+                periodo=lapso.periodo,
+                periodo_escolar=lapso.periodo_escolar,
+            )
+        boletin['colegio'] = colegio_por_sede[cache_key]
     return _json_academico({
         'lapso_id': lapso.id, 'periodo_escolar': lapso.periodo_escolar,
         'sedes_derivadas': sorted(sedes), 'materias': filas, 'boletines': boletines,
@@ -364,10 +371,15 @@ def calcular_radar_cierre_lapso(user, dias_anticipacion=5):
     # query por ítem al contar pendientes).
     alumnos_por_seccion = {}
     for m in materias:
-        if m.grado_seccion not in alumnos_por_seccion:
-            alumnos_por_seccion[m.grado_seccion] = set(
-                Alumno.objects.filter(grado_seccion__iexact=m.grado_seccion).values_list('id', flat=True)
+        clave = (m.grado_seccion, m.sede_id)
+        if clave not in alumnos_por_seccion:
+            qs_alumnos = Alumno.objects.filter(
+                activo=True,
+                grado_seccion__iexact=m.grado_seccion,
             )
+            if m.sede_id is not None:
+                qs_alumnos = qs_alumnos.filter(sede_id=m.sede_id)
+            alumnos_por_seccion[clave] = set(qs_alumnos.values_list('id', flat=True))
 
     items = (
         ItemEvaluacion.objects
@@ -384,7 +396,7 @@ def calcular_radar_cierre_lapso(user, dias_anticipacion=5):
         if item.fecha > limite_anticipacion:
             continue
         materia = item.bloque.plan.materia
-        alumnos_seccion = alumnos_por_seccion.get(materia.grado_seccion, set())
+        alumnos_seccion = alumnos_por_seccion.get((materia.grado_seccion, materia.sede_id), set())
         if not alumnos_seccion:
             continue
         alumnos_con_nota = {n.alumno_id for n in item.notas.all()}
@@ -425,12 +437,13 @@ def calcular_comparacion_materia(materia, lapso):
     secciones que dictan la misma asignatura. No se compara contra "el grado"
     porque grado_seccion es un string libre (ej. "5to Grado") sin estructura
     grado+sección separable de forma confiable."""
-    rendimiento_propio = calcular_rendimiento_seccion(materia.grado_seccion, lapso)
-    porcentaje_propio = None
-    for entrada in rendimiento_propio['por_materia']:
-        if entrada['materia_id'] == materia.id:
-            porcentaje_propio = entrada['porcentaje_aprobados']
-            break
+    resultados_propios = [
+        r for r in calcular_calificaciones_seccion(materia, lapso)
+        if r['aprobado'] is not None
+    ]
+    total_propio = len(resultados_propios)
+    aprobados_propios = sum(1 for r in resultados_propios if r['aprobado'])
+    porcentaje_propio = round(aprobados_propios / total_propio * 100, 1) if total_propio else None
 
     otras_materias = list(Materia.objects.filter(
         nombre=materia.nombre, activa=True, sede_id=materia.sede_id,
@@ -625,12 +638,16 @@ def calcular_plan_notas(materia, lapso):
     aporte_bloques = {}
     aporte_notas_map = {}
     if materia.tipo_evaluacion == 'numerica':
-        materias_aporte = list(Materia.objects.filter(
+        aportantes_qs = Materia.objects.filter(
+            activa=True,
             grado_seccion=materia.grado_seccion,
             sede_id=materia.sede_id,
             aporta_a_todas_las_materias=True,
             tipo_evaluacion='numerica',
-        ).exclude(pk=materia.pk))
+        ).exclude(pk=materia.pk)
+        if materia.periodo_id:
+            aportantes_qs = aportantes_qs.filter(periodo_id=materia.periodo_id)
+        materias_aporte = list(aportantes_qs)
 
         for m in materias_aporte:
             plan_aporte = PlanEvaluacion.objects.filter(materia=m, lapso=lapso).prefetch_related(

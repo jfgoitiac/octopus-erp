@@ -145,26 +145,48 @@ class ConsejoEvaluacionF5ColaboracionTests(TestCase):
         self.assertEqual(r_conf.status_code, 409)
         self.assertEqual(r_conf.data['codigo'], 'VERSION_CONFLICT')
 
-        # 5. Bajo política docente_requerido, el coordinador NO puede aprobar unilateralmente
-        r_coord_ap = self.c_coord.post(
+        # 5. Un docente de otra materia (Física) NO puede aprobar propuestas de Matemática
+        r_doc_otro = self.c_doc_fis.post(
             f'/api/consejo-evaluacion/consejos/{cid}/propuestas/{prop_id}/decidir/',
             {'decision': 'aprobada'},
             format='json',
         )
-        self.assertEqual(r_coord_ap.status_code, 403)
-        self.assertEqual(r_coord_ap.data['codigo'], 'APROBACION_DOCENTE_REQUERIDA')
+        self.assertEqual(r_doc_otro.status_code, 403)
+        self.assertEqual(r_doc_otro.data['codigo'], 'PERMISO_DENEGADO')
 
-        # 6. El docente titular aprueba -> crea GradeAdjustment, recalcula promedio y NO muta Nota original
-        r_doc_ap = self.c_doc_mat.post(
+        # 6. El coordinador aprueba directamente sin exigir aprobación obligatoria del docente
+        r_coord_ap = self.c_coord.post(
             f'/api/consejo-evaluacion/consejos/{cid}/propuestas/{prop_id}/decidir/',
             {'decision': 'aprobada', 'comentario': 'Avalado por desempeño continuo'},
             format='json',
         )
-        self.assertEqual(r_doc_ap.status_code, 200)
-        self.assertEqual(r_doc_ap.data['proposal']['estado'], 'aprobada')
-        self.assertEqual(r_doc_ap.data['student']['promedio_ajustado'], '9.50')
-        self.assertEqual(r_doc_ap.data['student']['materias_reprobadas_ajustado'], 1)
+        self.assertEqual(r_coord_ap.status_code, 200)
+        self.assertEqual(r_coord_ap.data['proposal']['estado'], 'aprobada')
+        self.assertEqual(r_coord_ap.data['student']['promedio_ajustado'], '9.50')
+        self.assertEqual(r_coord_ap.data['student']['materias_reprobadas_ajustado'], 1)
         self.assertEqual(GradeAdjustment.objects.count(), 1)
+
+        # Secretaría también tiene acceso total para proponer y aprobar ajustes
+        sec = _crear_usuario('sec_f5', 'secretaria', self.sede)
+        c_sec = APIClient()
+        c_sec.force_authenticate(user=sec)
+        r_sec_prop = c_sec.post(
+            f'/api/consejo-evaluacion/consejos/{cid}/propuestas/',
+            {
+                'snapshot_id': snap_fis.id,
+                'nota_propuesta': '10.00',
+                'fundamento_academico': 'Ajuste registrado por secretaría',
+            },
+            format='json',
+        )
+        self.assertEqual(r_sec_prop.status_code, 201, r_sec_prop.data)
+        r_sec_ap = c_sec.post(
+            f"/api/consejo-evaluacion/consejos/{cid}/propuestas/{r_sec_prop.data['proposal']['id']}/decidir/",
+            {'decision': 'aprobada'},
+            format='json',
+        )
+        self.assertEqual(r_sec_ap.status_code, 200, r_sec_ap.data)
+        self.assertEqual(r_sec_ap.data['proposal']['estado'], 'aprobada')
 
         # Nota original en academico.Nota permanece intacta
         self.nota_mat.refresh_from_db()

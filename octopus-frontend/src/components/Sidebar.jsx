@@ -86,7 +86,7 @@ const navSections = [
       { name: 'Materias',   path: '/materias',   icon: BookOpen,      roles: ROLE_GROUPS.ACADEMICO_LECTURA },
       { name: 'Docentes',   path: '/docentes',   icon: BadgeCheck,    roles: ROLE_GROUPS.ACADEMICO_LECTURA },
       { name: 'Rendimiento', path: '/rendimiento', icon: BarChart3,   roles: ROLE_GROUPS.ACADEMICO_ANALITICA },
-      { name: 'Consejo de Evaluación', path: '/consejo-evaluacion', icon: ClipboardCheck, roles: ROLE_GROUPS.ACADEMICO_GESTION },
+      { name: 'Consejo de Evaluación', path: '/consejo-evaluacion', icon: ClipboardCheck, roles: ROLE_GROUPS.CONSEJO_GESTION },
       { name: 'Períodos escolares', path: '/configuracion/periodos-escolares', icon: CalendarRange, roles: ROLE_GROUPS.ACADEMICO_GESTION },
     ],
   },

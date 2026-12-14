@@ -157,9 +157,16 @@ export const ROLE_GROUPS = {
     ROLES.ADMINISTRADOR, ROLES.COORDINADOR,
   ],
 
-  // El contrato actual del backend reserva el ciclo de vida de lapsos a
-  // dirección y sistemas.
-  LAPSOS_GESTION: [ROLES.DIRECTOR, ROLES.SISTEMAS],
+  // Gestión de lapsos (creación, edición, cierre y reapertura) — coincide con
+  // academico/views.py::ROLES_LAPSOS_GESTION.
+  LAPSOS_GESTION: [ROLES.DIRECTOR, ROLES.SISTEMAS, ROLES.COORDINADOR, ROLES.SECRETARIA],
+
+  // Acceso total al Consejo de Evaluación y ajustes de notas — coincide con
+  // consejo_evaluacion/permissions.py::ROLES_CONSEJO_GESTION.
+  CONSEJO_GESTION: [
+    ROLES.DIRECTOR, ROLES.DIRECTIVO_RED, ROLES.SISTEMAS,
+    ROLES.ADMINISTRADOR, ROLES.COORDINADOR, ROLES.SECRETARIA,
+  ],
 
   // Docente: solo banco de estudiantes, representantes e inscripciones
   DOCENTE: [ROLES.DOCENTE],

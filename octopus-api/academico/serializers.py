@@ -102,8 +102,17 @@ class MateriaSerializer(serializers.ModelSerializer):
             'docente_nombre',
             'activa', 'horas_academicas', 'sede', 'periodo_id', 'seccion_id', 'grado_id',
             # Plan de Evaluación (sistema nuevo) — editables solo por admin/control de estudios
-            'tipo_evaluacion', 'aporta_a_todas_las_materias', 'cuenta_para_promedio',
+            'tipo_evaluacion', 'aporta_a_todas_las_materias', 'puntos_aporte_externo', 'cuenta_para_promedio',
         ]
+        # Desactivamos los UniqueTogetherValidator auto-generados por DRF para
+        # UniqueConstraint condicionales: DRF fuerza required=True en sede/periodo_id/
+        # seccion_id antes de validate(), rompiendo el alta cuando se deriva el
+        # contexto desde seccion_id o desde grado_seccion. La unicidad se valida
+        # explícitamente en validate().
+        validators = []
+        extra_kwargs = {
+            'grado_seccion': {'required': False, 'allow_blank': True},
+        }
 
     def get_docente_username(self, obj):
         if obj.docente:
@@ -112,6 +121,27 @@ class MateriaSerializer(serializers.ModelSerializer):
 
     def get_docente_nombre(self, obj):
         return obj.docente.nombre_completo if obj.docente else None
+
+    def validate_puntos_aporte_externo(self, value):
+        if value is None:
+            return None
+        if value <= 0 or value > 20:
+            raise serializers.ValidationError('Los puntos de aporte externo deben ser mayores que 0 y hasta 20.')
+        return value
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        tipo = attrs.get('tipo_evaluacion', getattr(self.instance, 'tipo_evaluacion', 'numerica'))
+        aporta = attrs.get(
+            'aporta_a_todas_las_materias',
+            getattr(self.instance, 'aporta_a_todas_las_materias', False),
+        )
+        if tipo != 'numerica':
+            attrs['aporta_a_todas_las_materias'] = False
+            attrs['puntos_aporte_externo'] = None
+        elif not aporta:
+            attrs['puntos_aporte_externo'] = None
+        return attrs
 
     def validate_docente_id(self, value):
         # Solo se puede asignar como docente a un usuario cuyo perfil tenga rol 'docente'.
@@ -137,6 +167,29 @@ class MateriaSerializer(serializers.ModelSerializer):
             attrs['grado_seccion'] = grado.nombre
             attrs['periodo'] = grado.periodo
             attrs['sede'] = grado.periodo.sede
+            periodo = grado.periodo
+            sede = grado.periodo.sede
+        else:
+            grado_txt = (attrs.get('grado_seccion', getattr(self.instance, 'grado_seccion', '')) or '').strip()
+            if not grado_txt:
+                raise serializers.ValidationError({'grado_seccion': 'Debes indicar el grado / sección.'})
+            attrs['grado_seccion'] = grado_txt
+
+        nombre = (attrs.get('nombre', getattr(self.instance, 'nombre', '')) or '').strip()
+        if nombre:
+            duplicadas = Materia.objects.all()
+            if self.instance:
+                duplicadas = duplicadas.exclude(pk=self.instance.pk)
+            if grado and sede and periodo:
+                existe = duplicadas.filter(sede=sede, periodo=periodo, grado=grado, nombre=nombre).exists()
+            elif not grado:
+                existe = duplicadas.filter(grado__isnull=True, nombre=nombre, grado_seccion=attrs.get('grado_seccion', '')).exists()
+            else:
+                existe = False
+            if existe:
+                raise serializers.ValidationError({
+                    'nombre': 'Ya existe una materia con ese nombre en este grado.',
+                })
         return attrs
 
 
@@ -557,7 +610,7 @@ class MateriaDocenteSerializer(serializers.ModelSerializer):
 
     class Meta:
         model  = Materia
-        fields = ['id', 'nombre', 'codigo', 'grado_seccion', 'cantidad_alumnos', 'porcentaje_aprobados']
+        fields = ['id', 'nombre', 'codigo', 'grado_seccion', 'tipo_evaluacion', 'cantidad_alumnos', 'porcentaje_aprobados']
 
     def get_cantidad_alumnos(self, obj):
         if not obj.grado_seccion:

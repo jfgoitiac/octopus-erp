@@ -1,10 +1,12 @@
 from django.contrib import admin
 from simple_history.admin import SimpleHistoryAdmin
+from .calificaciones import tiene_notas_legacy_con_valor
 from .models import (
     Nota, Asistencia, Materia, Lapso, HorarioClase, IncidenteDisciplinario, MaterialEstudio, EventoCalendario,
+    ConfiguracionCalificacion,
     PlanEvaluacion, BloqueEvaluacion, ItemEvaluacion, NotaItemEvaluacion, Docente,
     PeriodoEscolar, GradoSeccion, IncidenciaMigracionAcademica,
-    DiaCalendarioEscolar, JornadaAsistencia,
+    DiaCalendarioEscolar, JornadaAsistencia, ConfiguracionCalificacion,
 )
 
 
@@ -113,6 +115,31 @@ class PlanEvaluacionAdmin(admin.ModelAdmin):
     list_filter = ('lapso', 'materia__grado_seccion')
     inlines = [BloqueEvaluacionInline]
 
+    def save_related(self, request, form, formsets, change):
+        super().save_related(request, form, formsets, change)
+        plan = form.instance
+        if not tiene_notas_legacy_con_valor(plan.materia, plan.lapso):
+            ConfiguracionCalificacion.objects.update_or_create(
+                materia=plan.materia,
+                lapso=plan.lapso,
+                defaults={'motor': 'plan', 'origen': 'admin_plan'},
+            )
+
+    def delete_model(self, request, obj):
+        materia_id, lapso_id = obj.materia_id, obj.lapso_id
+        super().delete_model(request, obj)
+        ConfiguracionCalificacion.objects.filter(
+            materia_id=materia_id, lapso_id=lapso_id, motor='plan',
+        ).update(motor=None)
+
+    def delete_queryset(self, request, queryset):
+        pares = list(queryset.values_list('materia_id', 'lapso_id'))
+        super().delete_queryset(request, queryset)
+        for materia_id, lapso_id in pares:
+            ConfiguracionCalificacion.objects.filter(
+                materia_id=materia_id, lapso_id=lapso_id, motor='plan',
+            ).update(motor=None)
+
 
 class ItemEvaluacionInline(admin.TabularInline):
     model = ItemEvaluacion
@@ -135,3 +162,10 @@ class ItemEvaluacionAdmin(admin.ModelAdmin):
 class NotaItemEvaluacionAdmin(admin.ModelAdmin):
     list_display = ('alumno', 'item', 'valor_numerico', 'valor_letra')
     search_fields = ('alumno__nombre', 'alumno__apellido')
+
+
+@admin.register(ConfiguracionCalificacion)
+class ConfiguracionCalificacionAdmin(admin.ModelAdmin):
+    list_display = ('materia', 'lapso', 'motor', 'origen', 'actualizado_en')
+    list_filter = ('motor', 'origen', 'lapso')
+    search_fields = ('materia__nombre', 'materia__grado_seccion')
