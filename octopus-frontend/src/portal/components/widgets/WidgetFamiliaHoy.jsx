@@ -1,11 +1,38 @@
 import { Link } from 'react-router-dom';
-import { Bell, CheckCircle2, ChevronRight, CircleDollarSign, TrendingDown, XCircle } from 'lucide-react';
+import { AlertTriangle, Bell, CheckCircle2, ChevronRight, CircleDollarSign, RefreshCw, TrendingDown, XCircle } from 'lucide-react';
 
 /**
  * Lista corta de "qué hacer primero". Cada fila es una acción concreta; si no
  * hay nada pendiente se dice explícitamente que todo está en orden.
  */
-const WidgetFamiliaHoy = ({ hayPorReportar = false, rechazados = [], avisos = 0, alertas = [], alumnoActivo, onPagar, className = '' }) => {
+const WidgetFamiliaHoy = ({
+  hayPorReportar = false, rechazados = [], avisos = 0, alertas = [],
+  alumnoActivo, onPagar, className = '', error = false, onReintentar = null,
+}) => {
+  if (error) {
+    return (
+      <section className={`portal-card overflow-hidden h-full ${className}`} role="alert" aria-labelledby="familia-hoy">
+        <div className="px-5 pt-5 pb-2 sm:px-6 sm:pt-6">
+          <h2 id="familia-hoy" className="portal-section-title text-lg sm:text-xl">Para hoy</h2>
+        </div>
+        <div className="px-5 pb-6 pt-3 text-center sm:px-6">
+          <AlertTriangle size={26} className="mx-auto text-[var(--red)]" aria-hidden="true" />
+          <p className="mt-2 text-sm font-medium text-[var(--portal-ink)]">No se pudieron consultar tus pendientes</p>
+          <p className="mt-1 text-xs text-[var(--portal-muted)]">Intenta actualizar para verificar pagos y avisos.</p>
+          {onReintentar && (
+            <button
+              type="button"
+              onClick={onReintentar}
+              className="mt-3 inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-[var(--portal-line)] px-4 text-sm font-medium text-[var(--portal-ink)] hover:bg-[var(--portal-canvas)]"
+            >
+              <RefreshCw size={14} aria-hidden="true" /> Reintentar
+            </button>
+          )}
+        </div>
+      </section>
+    );
+  }
+
   const items = [];
   if (rechazados.length > 0) {
     const r = rechazados[0];

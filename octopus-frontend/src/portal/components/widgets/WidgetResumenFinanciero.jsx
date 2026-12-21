@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle, Clock, RefreshCw } from 'lucide-react';
 import SkeletonCard from '../SkeletonCard';
 import MontoRef, { NotaTasaBcv } from '../MontoRef';
 import { fmtMonto } from '../../utils/montos';
@@ -26,14 +26,44 @@ const AccionMensualidad = ({ mensualidad, comprobante, onPagar }) => {
 // El backend entrega la deuda familiar y el desglose por alumno. Este widget
 // muestra el consolidado o filtra el detalle cuando el representante elige
 // uno de sus hijos.
-const WidgetResumenFinanciero = ({ resumen, tieneDeuda, tieneDeudaFamiliar = false, loading, onPagar, variosAlumnos = false, alumnoId = null, comprobantePorMensualidad = {} }) => {
+const WidgetResumenFinanciero = ({
+  resumen, tieneDeuda, tieneDeudaFamiliar = false, loading, onPagar,
+  variosAlumnos = false, alumnoId = null, comprobantePorMensualidad = {},
+  composicionSaldo = null, comprobantesPendientes = null, tasaBcv = null,
+  saldoFamiliarVes = null, error = false, onReintentar = null,
+}) => {
   if (loading) {
-    return <SkeletonCard lines={3} />;
+    return <SkeletonCard lines={4} />;
+  }
+
+  if (error && !resumen) {
+    return (
+      <section className="portal-card p-5 sm:p-6 h-full" role="alert" aria-labelledby="resumen-financiero-error">
+        <div className="flex items-center gap-2 text-[var(--red)]">
+          <AlertTriangle size={18} className="shrink-0" aria-hidden="true" />
+          <h3 id="resumen-financiero-error" className="portal-section-title text-lg sm:text-xl !text-[var(--red)]">
+            No se pudo cargar tu estado financiero
+          </h3>
+        </div>
+        <p className="mt-2 text-sm text-[var(--portal-muted)]">
+          No mostramos saldos mientras no podamos confirmar la información actualizada con el colegio.
+        </p>
+        {onReintentar && (
+          <button
+            type="button"
+            onClick={onReintentar}
+            className="mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[var(--portal-hero)] px-4 text-sm font-semibold text-white"
+          >
+            <RefreshCw size={15} aria-hidden="true" /> Reintentar
+          </button>
+        )}
+      </section>
+    );
   }
 
   if (!resumen) return null;
 
-  const tasaBcv = resumen.tasa_bcv;
+  const tasaEfectiva = tasaBcv || resumen.tasa_bcv;
   const mensualidades = (resumen.mensualidades_vencidas || []).filter(
     (mensualidad) => alumnoId === null || String(mensualidad.alumno_id) === String(alumnoId),
   );
@@ -50,6 +80,13 @@ const WidgetResumenFinanciero = ({ resumen, tieneDeuda, tieneDeudaFamiliar = fal
     grupos.get(clave).push(mensualidad);
     return grupos;
   }, new Map());
+
+  const deudaVencida = Number(composicionSaldo?.deuda_vencida_usd ?? 0);
+  const deudaPorVencer = Number(composicionSaldo?.deuda_por_vencer_usd ?? 0);
+  const cuotasEspeciales = Number(composicionSaldo?.cuotas_especiales_usd ?? 0);
+  const totalFamiliar = Number(composicionSaldo?.total_saldo_familiar_usd ?? resumen.total_deuda_usd ?? 0);
+  const mostrarComposicion = Boolean(composicionSaldo) && alumnoId === null;
+  const mostrarPendientesAviso = Number(comprobantesPendientes?.cantidad || 0) > 0;
 
   const renderMensualidad = (m) => (
     <li key={m.id} className="flex items-center justify-between gap-3 bg-[var(--portal-canvas)] rounded-[var(--portal-radius-sm)] px-4 py-3.5">
@@ -77,7 +114,7 @@ const WidgetResumenFinanciero = ({ resumen, tieneDeuda, tieneDeudaFamiliar = fal
         )}
       </div>
       <div className="flex flex-col items-end gap-1.5 flex-shrink-0">
-        <MontoRef usd={m.monto_total ?? m.monto_usd} tasaBcv={tasaBcv} />
+        <MontoRef usd={m.monto_total ?? m.monto_usd} tasaBcv={tasaEfectiva} />
         <AccionMensualidad mensualidad={m} comprobante={comprobantePorMensualidad[m.id]} onPagar={onPagar} />
       </div>
     </li>
@@ -99,6 +136,87 @@ const WidgetResumenFinanciero = ({ resumen, tieneDeuda, tieneDeudaFamiliar = fal
               : 'Solvente: al día con los pagos'}
         </h3>
       </div>
+
+      {/* Aviso explícito de comprobantes en revisión que aún no descuentan del saldo */}
+      {mostrarPendientesAviso && (
+        <div
+          role="status"
+          className="mb-4 rounded-[var(--portal-radius-sm)] border border-[var(--yellow)]/40 bg-[var(--yellow-light)] px-4 py-3 text-xs text-[var(--jet-mid)]"
+        >
+          <div className="flex items-start gap-2.5">
+            <Clock size={16} className="mt-0.5 shrink-0 text-[var(--yellow)]" aria-hidden="true" />
+            <div className="min-w-0 space-y-1">
+              <p className="font-semibold text-[var(--portal-ink)]">
+                {comprobantesPendientes.cantidad} comprobante{comprobantesPendientes.cantidad === 1 ? '' : 's'} en revisión · REF. {fmtMonto(comprobantesPendientes.monto_total_usd)}
+              </p>
+              <p className="leading-relaxed">
+                {comprobantesPendientes.nota || 'Estos pagos están en revisión y aún no se descuentan de tu saldo hasta ser aprobados.'}
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Composición del saldo familiar: deuda vencida priorizada primero */}
+      {mostrarComposicion && (
+        <div className="mb-5 rounded-[var(--portal-radius-sm)] border border-[var(--portal-line)] bg-[var(--portal-canvas)] p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <p className="text-xs font-semibold uppercase tracking-wide text-[var(--portal-muted)]">
+              Composición del saldo familiar
+            </p>
+            <MontoRef
+              usd={totalFamiliar}
+              tasaBcv={tasaEfectiva}
+              ves={saldoFamiliarVes}
+              size="sm"
+              align="right"
+            />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div
+              className={`rounded-xl px-3 py-2.5 border ${
+                deudaVencida > 0
+                  ? 'border-[var(--red)]/40 bg-[var(--red-light)]'
+                  : 'border-[var(--portal-line)] bg-[var(--portal-surface)]'
+              }`}
+            >
+              <p className={`text-[11px] font-semibold uppercase tracking-wide ${deudaVencida > 0 ? 'text-[var(--red)]' : 'text-[var(--portal-muted)]'}`}>
+                Deuda vencida
+              </p>
+              <p className={`mt-1 text-base font-bold ${deudaVencida > 0 ? 'text-[var(--red)]' : 'text-[var(--portal-ink)]'}`}>
+                REF. {fmtMonto(deudaVencida)}
+              </p>
+              {deudaVencida > 0 && (
+                <p className="mt-0.5 text-[11px] font-medium text-[var(--red)]">Prioridad de pago</p>
+              )}
+            </div>
+
+            <div className="rounded-xl border border-[var(--portal-line)] bg-[var(--portal-surface)] px-3 py-2.5">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--portal-muted)]">
+                Por vencer
+              </p>
+              <p className="mt-1 text-base font-bold text-[var(--portal-ink)]">
+                REF. {fmtMonto(deudaPorVencer)}
+              </p>
+              <p className="mt-0.5 text-[11px] text-[var(--portal-muted)]">Aún en plazo</p>
+            </div>
+
+            <div className="rounded-xl border border-[var(--portal-line)] bg-[var(--portal-surface)] px-3 py-2.5">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--portal-muted)]">
+                Cuotas especiales
+              </p>
+              <p className="mt-1 text-base font-bold text-[var(--portal-ink)]">
+                REF. {fmtMonto(cuotasEspeciales)}
+              </p>
+              <p className="mt-0.5 text-[11px] text-[var(--portal-muted)]">
+                {Array.isArray(composicionSaldo?.cuotas_especiales_detalle) && composicionSaldo.cuotas_especiales_detalle.length > 0
+                  ? `${composicionSaldo.cuotas_especiales_detalle.length} concepto${composicionSaldo.cuotas_especiales_detalle.length === 1 ? '' : 's'}`
+                  : 'Otros cargos'}
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
 
       {!tieneDeuda && alumnoId !== null && tieneDeudaFamiliar && (
         <p className="mb-4 text-sm text-[var(--portal-muted)]">
@@ -145,7 +263,7 @@ const WidgetResumenFinanciero = ({ resumen, tieneDeuda, tieneDeudaFamiliar = fal
                 </p>
                 {c.tipo === 'recargo_convenio' && <p className="mt-1 text-xs text-[var(--portal-muted)]">Generada el {fmtFecha(c.fecha_programada)} · Incluida en tu saldo pendiente.</p>}
               </div>
-              <MontoRef usd={c.monto_usd} tasaBcv={tasaBcv} className="flex-shrink-0" />
+              <MontoRef usd={c.monto_usd} tasaBcv={tasaEfectiva} className="flex-shrink-0" />
             </div>
           ))}
           <p className="text-xs text-[var(--jet-mid)] pt-1">
@@ -154,7 +272,7 @@ const WidgetResumenFinanciero = ({ resumen, tieneDeuda, tieneDeudaFamiliar = fal
         </div>
       )}
 
-      {tieneDeuda && <NotaTasaBcv tasaBcv={tasaBcv} className="mt-3" />}
+      {(tieneDeuda || mostrarComposicion) && <NotaTasaBcv tasaBcv={tasaEfectiva} className="mt-3" />}
     </section>
   );
 };
