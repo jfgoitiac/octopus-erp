@@ -230,7 +230,7 @@ const CobranzaDashboard = () => {
             type="button"
             onClick={handleRecargarStats}
             disabled={statsState.retrying}
-            className="btn btn-secondary w-full sm:w-auto min-h-[44px] shrink-0"
+            className="btn btn-secondary w-full sm:w-auto !min-h-[44px] shrink-0"
           >
             {statsState.retrying ? <Loader2 size={15} className="animate-spin" /> : <RefreshCw size={15} />}
             Reintentar
@@ -260,7 +260,7 @@ const CobranzaDashboard = () => {
           <button
             type="button"
             onClick={handleRecargarStats}
-            className="btn btn-primary w-full sm:w-auto min-h-[44px] shrink-0"
+            className="btn btn-primary w-full sm:w-auto !min-h-[44px] shrink-0"
           >
             <RefreshCw size={15} aria-hidden="true" />
             Reintentar
@@ -359,7 +359,7 @@ const CobranzaDashboard = () => {
               <button
                 type="submit"
                 disabled={searchState.status === 'loading' || !searchTerm.trim()}
-                className="btn btn-primary w-full sm:w-auto min-h-[44px] whitespace-nowrap"
+                className="btn btn-primary w-full sm:w-auto !min-h-[44px] whitespace-nowrap"
               >
                 {searchState.status === 'loading' ? (
                   <Loader2 size={16} className="animate-spin" aria-hidden="true" />
@@ -402,7 +402,7 @@ const CobranzaDashboard = () => {
               <button
                 type="button"
                 onClick={() => ejecutarBusqueda(searchState.lastQuery || searchTerm)}
-                className="btn btn-secondary w-full sm:w-auto min-h-[44px] shrink-0"
+                className="btn btn-secondary w-full sm:w-auto !min-h-[44px] shrink-0"
               >
                 Reintentar
               </button>

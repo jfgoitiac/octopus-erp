@@ -37,7 +37,7 @@ const PanelTarjeta = ({ icono: Icono, titulo, subtitulo, contador, enlace, child
       {enlace && (
         <Link
           to={enlace.to}
-          className="inline-flex min-h-[40px] w-full items-center justify-center gap-1 rounded-lg px-3 text-sm transition-colors hover:bg-[var(--pb-light)] sm:min-h-0 sm:w-auto sm:py-1.5"
+          className="inline-flex min-h-[44px] w-full items-center justify-center gap-1 rounded-lg px-3 text-sm transition-colors hover:bg-[var(--pb-light)] sm:w-auto sm:py-1.5"
           style={{ color: 'var(--pb-mid)', fontWeight: 'var(--fw-medium)' }}
         >
           {enlace.texto}

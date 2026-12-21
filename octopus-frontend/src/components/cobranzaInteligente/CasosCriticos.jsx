@@ -46,7 +46,7 @@ export default function CasosCriticos() {
                         <AlertCircle size={18} className="shrink-0 mt-0.5" style={{ color: 'var(--red)' }} />
                         <p className="min-w-0">No se pudieron cargar los casos críticos. {error}</p>
                     </div>
-                    <button type="button" onClick={recargar} disabled={refreshing} className="btn btn-secondary btn-sm w-full sm:w-auto min-h-[44px]">
+                    <button type="button" onClick={recargar} disabled={refreshing} className="btn btn-secondary btn-sm w-full sm:w-auto !min-h-[44px]">
                         <RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} />Reintentar
                     </button>
                 </div>
@@ -55,7 +55,7 @@ export default function CasosCriticos() {
                 <div role="status" className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-xl p-2.5 text-xs"
                     style={{ background: 'var(--yellow-light, #fef9c3)', border: '1px solid var(--yellow, #eab308)', color: 'var(--jet)' }}>
                     <span>Mostrando los últimos casos críticos válidos; falló la última actualización.</span>
-                    <button type="button" onClick={recargar} disabled={refreshing} className="btn btn-secondary btn-sm w-full sm:w-auto">
+                    <button type="button" onClick={recargar} disabled={refreshing} className="btn btn-secondary btn-sm w-full sm:w-auto !min-h-[44px]">
                         <RefreshCw size={13} className={refreshing ? 'animate-spin' : ''} />Reintentar
                     </button>
                 </div>

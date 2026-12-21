@@ -43,27 +43,30 @@ const WidgetCalendario = ({ className = '' }) => {
       <div className="flex items-center justify-between mb-3">
         <div className="flex items-center gap-1.5">
           <button
+            type="button"
             onClick={() => setMesActual(m => subMonths(m, 1))}
             aria-label="Mes anterior"
-            className="p-2.5 -m-1 text-[var(--ash)] hover:text-[var(--jet-mid)]"
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-[var(--ash)] hover:text-[var(--jet-mid)] hover:bg-[var(--surface-sunken)] transition-colors"
           >
             <ChevronLeft size={16} />
           </button>
-          <p className="text-sm font-semibold text-[var(--jet)] capitalize min-w-32 text-center">
+          <p className="text-sm font-semibold text-[var(--jet)] capitalize min-w-28 text-center">
             {format(mesActual, 'MMMM yyyy', { locale: es })}
           </p>
           <button
+            type="button"
             onClick={() => setMesActual(m => addMonths(m, 1))}
             aria-label="Mes siguiente"
-            className="p-2.5 -m-1 text-[var(--ash)] hover:text-[var(--jet-mid)]"
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-[var(--ash)] hover:text-[var(--jet-mid)] hover:bg-[var(--surface-sunken)] transition-colors"
           >
             <ChevronRight size={16} />
           </button>
         </div>
         <button
+          type="button"
           onClick={() => setModalAbierto(true)}
           aria-label="Agregar evento"
-          className="w-10 h-10 rounded-xl bg-[var(--docente-primary)]/10 text-[var(--docente-primary)] flex items-center justify-center hover:bg-[var(--docente-primary)]/20 transition-colors"
+          className="w-11 h-11 min-h-[44px] min-w-[44px] rounded-xl bg-[var(--docente-primary)]/10 text-[var(--docente-primary)] flex items-center justify-center hover:bg-[var(--docente-primary)]/20 transition-colors"
         >
           <Plus size={18} />
         </button>
@@ -84,10 +87,11 @@ const WidgetCalendario = ({ className = '' }) => {
           return (
             <button
               key={iso}
+              type="button"
               onClick={() => setDiaSeleccionado(iso)}
               aria-label={format(dia, "d 'de' MMMM", { locale: es }) + (tieneEventos ? ', con eventos' : '')}
               aria-pressed={esSeleccionado}
-              className="relative flex flex-col items-center justify-center min-h-[40px]"
+              className="relative flex flex-col items-center justify-center min-h-[44px]"
             >
               <span
                 className={`text-xs h-8 w-8 flex items-center justify-center rounded-full transition-colors ${
@@ -142,9 +146,10 @@ const WidgetCalendario = ({ className = '' }) => {
                   <GraduationCap size={13} className="text-[var(--yellow)] flex-shrink-0" aria-label="Evaluación del plan" />
                 ) : (
                   <button
+                    type="button"
                     onClick={() => eliminarEvento(ev.id)}
                     aria-label="Eliminar evento"
-                    className="text-[var(--ash)] hover:text-[var(--red)] flex-shrink-0 p-2.5 -m-2"
+                    className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-[var(--ash)] hover:text-[var(--red)] flex-shrink-0 -mr-2"
                   >
                     <Trash2 size={15} />
                   </button>

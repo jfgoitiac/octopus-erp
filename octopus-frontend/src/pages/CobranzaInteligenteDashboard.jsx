@@ -302,7 +302,7 @@ function LineaBase({ sedeId, onGuardada }) {
                 ))}
             </div>
             <button type="button" onClick={guardar} disabled={guardando || valores.cobrado_al_vencimiento_pct === ''}
-                className="btn btn-primary w-full sm:w-auto min-h-[44px] mt-3">
+                className="btn btn-primary w-full sm:w-auto !min-h-[44px] mt-3">
                 Guardar línea base
             </button>
         </Card>
@@ -364,21 +364,21 @@ const CobranzaInteligenteDashboard = () => {
                 </div>
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:flex-wrap">
                     <select value={etiquetaMes} onChange={e => setMesElegido(e.target.value)} aria-label="Mes"
-                        className="input w-full sm:w-44 min-h-[44px]" disabled={!lineas.length}>
+                        className="input w-full sm:w-44 !min-h-[44px]" disabled={!lineas.length}>
                         {lineas.map(l => <option key={l.etiqueta} value={l.etiqueta}>{l.etiqueta}</option>)}
                     </select>
                     {veResultados && (
-                        <button type="button" className="btn btn-secondary w-full sm:w-auto min-h-[44px] whitespace-nowrap"
+                        <button type="button" className="btn btn-secondary w-full sm:w-auto !min-h-[44px] whitespace-nowrap"
                             disabled={inteligente.loading || inteligente.refreshing}
                             onClick={inteligente.recargar}>
                             <RefreshCw size={15} className={inteligente.refreshing ? 'animate-spin' : ''} aria-hidden="true" />
                             Actualizar
                         </button>
                     )}
-                    <button type="button" className="btn btn-secondary w-full sm:w-auto min-h-[44px] whitespace-nowrap" onClick={() => navigate('/cobranza/inteligente/gestion')}>
+                    <button type="button" className="btn btn-secondary w-full sm:w-auto !min-h-[44px] whitespace-nowrap" onClick={() => navigate('/cobranza/inteligente/gestion')}>
                         <Sparkles size={16} />Bandeja de gestión
                     </button>
-                    <button type="button" className="btn btn-primary w-full sm:w-auto min-h-[44px] whitespace-nowrap" style={{ boxShadow: 'var(--glow-pb)' }}
+                    <button type="button" className="btn btn-primary w-full sm:w-auto !min-h-[44px] whitespace-nowrap" style={{ boxShadow: 'var(--glow-pb)' }}
                         onClick={() => navigate('/cobranza')}>
                         <Plus size={16} />Registrar pago
                     </button>
@@ -405,7 +405,7 @@ const CobranzaInteligenteDashboard = () => {
                         </p>
                     </div>
                     <button type="button" onClick={inteligente.recargar} disabled={inteligente.refreshing}
-                        className="btn btn-secondary w-full sm:w-auto min-h-[44px] shrink-0">
+                        className="btn btn-secondary w-full sm:w-auto !min-h-[44px] shrink-0">
                         <RefreshCw size={15} className={inteligente.refreshing ? 'animate-spin' : ''} aria-hidden="true" />
                         Reintentar
                     </button>
@@ -426,7 +426,7 @@ const CobranzaInteligenteDashboard = () => {
                             </p>
                         </div>
                     </div>
-                    <button type="button" onClick={retry} className="btn btn-primary w-full sm:w-auto min-h-[44px] shrink-0">
+                    <button type="button" onClick={retry} className="btn btn-primary w-full sm:w-auto !min-h-[44px] shrink-0">
                         <RefreshCw size={15} aria-hidden="true" />Reintentar
                     </button>
                 </div>
@@ -488,7 +488,7 @@ const CobranzaInteligenteDashboard = () => {
                         {!inteligente.loading && inteligente.error && !d && (
                             <div role="alert" className="py-4 text-center space-y-3">
                                 <p className="text-sm" style={{ color: 'var(--red)' }}>{inteligente.error}</p>
-                                <button type="button" onClick={inteligente.recargar} className="btn btn-secondary btn-sm min-h-[44px]">
+                                <button type="button" onClick={inteligente.recargar} className="btn btn-secondary btn-sm !min-h-[44px]">
                                     <RefreshCw size={14} aria-hidden="true" />Reintentar
                                 </button>
                             </div>
@@ -523,7 +523,7 @@ const CobranzaInteligenteDashboard = () => {
                         </div>
                     </div>
                     <button type="button" onClick={inteligente.recargar} disabled={inteligente.refreshing}
-                        className="btn btn-primary w-full sm:w-auto min-h-[44px] shrink-0">
+                        className="btn btn-primary w-full sm:w-auto !min-h-[44px] shrink-0">
                         <RefreshCw size={15} className={inteligente.refreshing ? 'animate-spin' : ''} aria-hidden="true" />
                         Reintentar
                     </button>

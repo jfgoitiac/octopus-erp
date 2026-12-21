@@ -98,6 +98,10 @@ const PeriodosEscolares        = lazy(() => import('./pages/PeriodosEscolares'))
 // ── Módulo Comunicación ────────────────────────────────────────────────────────
 const Comunicacion             = lazy(() => import('./pages/Comunicacion'));
 
+// ── Módulo Multi-sede ──────────────────────────────────────────────────────────
+const MultiSedeDashboard       = lazy(() => import('./pages/MultiSedeDashboard'));
+const SedeDetalle              = lazy(() => import('./pages/SedeDetalle'));
+
 // ── Portal Docente (login unificado con el resto del staff — ver /login) ──────
 const DocenteDashboard         = lazy(() => import('./portal-docente/pages/DocenteDashboard'));
 const DocenteMaterias          = lazy(() => import('./portal-docente/pages/DocenteMaterias'));
@@ -556,6 +560,18 @@ function App() {
               <Route path="comunicacion" element={
                 <ProtectedRoute allowedRoles={[ROLES.DIRECTOR, ROLES.ADMINISTRADOR]}>
                   <Comunicacion />
+                </ProtectedRoute>
+              } />
+
+              {/* Módulo Multi-sede */}
+              <Route path="multisede" element={
+                <ProtectedRoute allowedRoles={[ROLES.DIRECTIVO_RED, ROLES.DIRECTOR, ROLES.SISTEMAS]}>
+                  <MultiSedeDashboard />
+                </ProtectedRoute>
+              } />
+              <Route path="multisede/:sedeId" element={
+                <ProtectedRoute allowedRoles={[ROLES.DIRECTIVO_RED, ROLES.DIRECTOR, ROLES.SISTEMAS]}>
+                  <SedeDetalle />
                 </ProtectedRoute>
               } />
               {/* 404 dentro del panel */}
