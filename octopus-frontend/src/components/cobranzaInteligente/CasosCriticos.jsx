@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Flame, MessagesSquare, ArrowRight, UserCheck, PartyPopper } from 'lucide-react';
+import { Flame, MessagesSquare, ArrowRight, UserCheck, PartyPopper, AlertCircle, RefreshCw } from 'lucide-react';
 import InitialsAvatar from '../shared/InitialsAvatar';
 import AccionSugerida from './AccionSugerida';
 import { nivel } from './prioridad';
@@ -12,7 +12,7 @@ const MAXIMO = 5;
 
 /** Los casos de mayor prioridad de la bandeja, con su acción sugerida a un clic. */
 export default function CasosCriticos() {
-    const { data, loading, apagada, recargar } = useCargaInteligente(getBandejaInteligente);
+    const { data, loading, apagada, error, stale, refreshing, recargar } = useCargaInteligente(getBandejaInteligente);
     const { ejecutar, modales } = useAccionesCaso(recargar);
     if (apagada) return null;
     const casos = data?.results.slice(0, MAXIMO) ?? [];
@@ -37,6 +37,27 @@ export default function CasosCriticos() {
             {loading && (
                 <div className="space-y-3" aria-hidden="true">
                     {[1, 2, 3].map(i => <div key={i} className="skeleton h-16 !rounded-xl" />)}
+                </div>
+            )}
+            {!loading && error && !data && (
+                <div role="alert" className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-xl p-3 text-sm"
+                    style={{ background: 'var(--red-light)', border: '1px solid var(--red)', color: 'var(--jet)' }}>
+                    <div className="flex items-start gap-2 min-w-0">
+                        <AlertCircle size={18} className="shrink-0 mt-0.5" style={{ color: 'var(--red)' }} />
+                        <p className="min-w-0">No se pudieron cargar los casos críticos. {error}</p>
+                    </div>
+                    <button type="button" onClick={recargar} disabled={refreshing} className="btn btn-secondary btn-sm w-full sm:w-auto min-h-[44px]">
+                        <RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} />Reintentar
+                    </button>
+                </div>
+            )}
+            {stale && data && (
+                <div role="status" className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-xl p-2.5 text-xs"
+                    style={{ background: 'var(--yellow-light, #fef9c3)', border: '1px solid var(--yellow, #eab308)', color: 'var(--jet)' }}>
+                    <span>Mostrando los últimos casos críticos válidos; falló la última actualización.</span>
+                    <button type="button" onClick={recargar} disabled={refreshing} className="btn btn-secondary btn-sm w-full sm:w-auto">
+                        <RefreshCw size={13} className={refreshing ? 'animate-spin' : ''} />Reintentar
+                    </button>
                 </div>
             )}
             {data && !casos.length && (
