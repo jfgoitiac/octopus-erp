@@ -21,8 +21,8 @@ const SEVERIDAD_PILL = {
 
 const severidadPill = (val) => SEVERIDAD_PILL[val] || SEVERIDAD_PILL.L;
 
-const WidgetIncidentes = ({ incidentes, className = '' }) => (
-  <SectionCard title="Incidentes recientes" to="/portal-docente/incidentes" className={className}>
+const WidgetIncidentes = ({ incidentes, className = '', stale = false, onReintentar = null, calculadoEn = null }) => (
+  <SectionCard title="Incidentes recientes" to="/portal-docente/incidentes" className={className} stale={stale} onReintentar={onReintentar} calculadoEn={calculadoEn}>
     {incidentes.length === 0 ? (
       <EmptyRow icon={AlertTriangle} text="No hay incidentes registrados." subtext="Cuando registres uno, aparecerá en este listado." />
     ) : (

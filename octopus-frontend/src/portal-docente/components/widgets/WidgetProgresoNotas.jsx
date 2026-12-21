@@ -1,8 +1,8 @@
 import { Link } from 'react-router-dom';
 import { ClipboardCheck } from 'lucide-react';
-import { EmptyRow } from './shared';
+import { EmptyRow, WidgetStaleBanner, WidgetSyncFooter } from './shared';
 
-const WidgetProgresoNotas = ({ progreso, lapsoActivo, className = '' }) => (
+const WidgetProgresoNotas = ({ progreso, lapsoActivo, className = '', stale = false, onReintentar = null, calculadoEn = null }) => (
   <div className={`bg-[var(--surface)] rounded-2xl border border-[var(--border)] overflow-hidden ${className}`}>
     <div className="flex items-center justify-between px-4 pt-4 pb-2">
       <h2 className="text-sm font-semibold text-[var(--jet)]">Progreso de notas</h2>
@@ -10,6 +10,7 @@ const WidgetProgresoNotas = ({ progreso, lapsoActivo, className = '' }) => (
         <span className="text-xs text-[var(--ash)]">{lapsoActivo.nombre}</span>
       )}
     </div>
+    {stale && <WidgetStaleBanner onReintentar={onReintentar} />}
 
     {!lapsoActivo ? (
       <EmptyRow icon={ClipboardCheck} text="No hay un lapso activo configurado." subtext="Contacta a la administración del colegio." />
@@ -43,6 +44,7 @@ const WidgetProgresoNotas = ({ progreso, lapsoActivo, className = '' }) => (
         })}
       </div>
     )}
+    <WidgetSyncFooter calculadoEn={calculadoEn} />
   </div>
 );
 
