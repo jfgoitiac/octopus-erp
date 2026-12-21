@@ -808,3 +808,22 @@ incumplidos desde `EventoCiclo(convenio_incumplido)`; los cancelados sin evidenc
   pasan ESLint dirigido. Corregir el inventario global requiere una fase
   transversal porque cambia patrones de carga en Cantina, Inscripciones,
   Reportes, Portal y Portal Docente.
+
+
+---
+
+## Mejora integral de dashboards y contrato de métricas — 2026-12-21
+
+### Contrato común de trazabilidad (`meta` y `calculado_en`)
+- Los endpoints de dashboards (`GET /api/cobranza/stats/`, `calcular_dashboard` de Cobranza Inteligente, `GET /api/multisede/dashboard/`, `GET /api/multisede/sedes/<id>/dashboard/`, `GET /api/portal/dashboard/` y vistas dict del Portal Docente) incluyen de forma aditiva y retrocompatible:
+  - `calculado_en`: ISO-8601 generado con `timezone.localtime()` de Django.
+  - `meta`: `{ calculado_en, timezone, periodo, sede, universo, fuentes, calidad }`.
+  - En endpoints docentes que retornan lista JSON directa (`[...]`), se conserva el contrato de lista y se expone el header `X-Calculado-En`.
+- `GET /api/cobranza/stats/` filtra `inactivos` (retirados) por sede con el mismo alcance que `total_activos`, expone explícitamente `total_cobrables` (`solventes + morosos`) y `total_becados`, y calcula los pagos del día sobre rango local `[inicio_dia_local, fin_dia_local)` en timezone de Django.
+- `GET /api/multisede/dashboard/` usa una `fecha_corte` común única para todas las sedes y agrega métricas comparables reales (`alumnos_cobrables`, `alumnos_becados`, `porcentaje_morosidad`, `recaudacion_por_alumno_usd`, `pagos_mes_anterior`, `variacion_pagos_pct`). En `DashboardSedeView` se corrigió el bug de contar `morosos_qs` después del slice `[:20]`.
+- `GET /api/portal/dashboard/` expone `comprobantes_pendientes_resumen` (`afecta_saldo: False`), `composicion_saldo_familiar` (priorizando deuda vencida), `tasa_bcv`, `tasa_bcv_fecha` y `saldo_familiar_ves`.
+- Nuevo módulo `dashboard_auditoria` (`FeedbackDashboard`, `POST/GET /api/dashboard-auditoria/feedback/`) con permisos diferenciados por rol y aislamiento por sede.
+
+### Deuda técnica fuera de alcance detectada
+- **[DEUDA BAJA — `dashboard_auditoria`]**: El modelo `FeedbackDashboard` incluye campos `estado`, `revisado_en` y `revisado_por`, listos para un flujo de gestión/resolución (`PATCH /api/dashboard-auditoria/feedback/<id>/`), aún no expuesto en la API porque la fase actual solo requiere registro (`POST`) y consulta auditada (`GET`).
+- **[DEUDA BAJA — `cantina/auditoria`]**: Los endpoints de auditoría de cantina siguen exponiendo su campo histórico `generado_en`; en una pasada futura pueden estandarizarse para incluir también el bloque `meta` completo además de `generado_en`.

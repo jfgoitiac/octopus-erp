@@ -703,3 +703,21 @@ el usuario; el resto sigue solo anotado.
 - [DEUDA TRANSITORIA] `src/hooks/useNotas.js`, `getNotasGrado`/`saveNotas` en `src/api/academico.service.js` y `src/portal-docente/api/academico.service.js`, así como los endpoints backend `POST /api/academico/notas/` y `POST /api/academico/docente/plan-evaluacion/notas/` se mantienen como adaptadores compatibles durante al menos una versión estable. Retirarlos una vez verificados todos los clientes.
 - [DEUDA MEDIA] El motor legacy (`Nota` con `evaluacion_1..4`) se conserva temporalmente para materias que no han migrado a `PlanEvaluacion`. No ampliar este motor; planificar la migración guiada en una entrega posterior.
 - [DEUDA BAJA] En esta primera entrega secretaría no puede modificar la estructura del plan de evaluación (`POST/PATCH /api/academico/docente/plan-evaluacion/`). Revisar con dirección académica si en una fase futura se habilita con aprobación explícita.
+
+
+---
+
+## Mejora integral de dashboards y contrato de métricas — 2026-12-21
+
+### Contrato común de trazabilidad (`meta` y `calculado_en`)
+- Todos los dashboards en alcance (`/dashboard`, `/cobranza/dashboard`, `/cobranza/inteligente`, `/portal`, `/portal-docente`, `/multisede`, `/auditoria-cantina/panel`) consumen `calculado_en` y `meta` reales del backend (formateados con `date-fns` en locale `es` mediante `src/utils/dashboardMetrics.js`), sin usar relojes locales engañosos del navegador.
+- Componentes compartidos en `src/components/dashboard/`: `DashboardStatePanel.jsx` (`loading`, `error`, `empty`, `stale`) y `DashboardMetaBar.jsx` (sede, período, universo, fuentes, calidad y fecha de cálculo).
+- Las acciones de feedback del dashboard administrativo (`Confirmar observación`, `Reportar para revisión`, `Solicitar revisión humana`) persisten contra `POST /api/dashboard-auditoria/feedback/` y solo muestran confirmación tras respuesta exitosa del servidor.
+- El modo mock de auditoría de cantina (`VITE_AUDITORIA_MOCK=true`) bloquea la compilación de producción en `vite.config.js` y lanza error fail-closed en runtime en `auditoriaApi.js`; en desarrollo muestra un banner visible "Datos simulados".
+- Se registró en `src/App.jsx` la ruta `/multisede` (`MultiSedeDashboard`) y `/multisede/:sedeId` (`SedeDetalle`) con lazy loading, que antes faltaban pese a estar referenciadas en `FIRST_ACCESSIBLE_ROUTE['directivo_red']`.
+
+### Deuda técnica fuera de alcance detectada
+- **[PREEXISTENTE — LINT]**: `npm run lint` reporta 155 errores preexistentes en archivos ajenos a dashboards (principalmente `react-hooks/set-state-in-effect` introducido al actualizar ESLint/react-hooks). Todos los archivos tocados o creados en esta mejora tienen **0 errores y 0 warnings**.
+- **[PREEXISTENTE — TESTS]**: `src/pages/Boletin.test.jsx` (2 fallos por falta de `construirDatosFirmaDirector` en su mock) y `src/utils/boletinPdf.test.js` (1 fallo en spy `jsPDF.API.text`) fallaban ya en la línea base de `origin/main` (`ad9db647`); quedan fuera de alcance de dashboards.
+- **[DEUDA MEDIA — CSS]**: En `src/index.css`, las clases `.btn` y `.btn-sm` están declaradas fuera de `@layer`, por lo que su `min-height` (40px / 32px) vence a utilidades Tailwind como `min-h-[44px]` salvo que se use `!min-h-[44px]`. Conviene envolverlas en `@layer components` en una refactorización dedicada de estilos globales.
+- **[DEUDA BAJA — UI FEEDBACK]**: Existe el endpoint `GET /api/dashboard-auditoria/feedback/` para `director`/`sistemas`/`directivo_red`, pero aún no hay una vista administrativa dedicada para listar y cambiar estado (`revisado`/`resuelto`) de los feedbacks registrados desde `/dashboard`.
