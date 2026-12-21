@@ -9,7 +9,21 @@
 import cantinaApiClient from '../../api/cantinaApiClient';
 import * as mocks from './mocks';
 
-const USAR_MOCKS = import.meta.env.VITE_AUDITORIA_MOCK === 'true';
+export function resolverModoMock(env = import.meta.env) {
+  const mockSolicitado = env?.VITE_AUDITORIA_MOCK === 'true';
+  const esDesarrollo = Boolean(env?.DEV) && !env?.PROD;
+
+  if (mockSolicitado && !esDesarrollo) {
+    throw new Error(
+      'PROHIBIDO: VITE_AUDITORIA_MOCK=true no está permitido fuera de desarrollo.'
+    );
+  }
+
+  return mockSolicitado && esDesarrollo;
+}
+
+export const ES_MODO_MOCK = resolverModoMock();
+const USAR_MOCKS = ES_MODO_MOCK;
 const BASE = 'auditoria/';
 
 const mock = (data) =>
