@@ -17,6 +17,7 @@ Aproximaciones declaradas (ver NOTAS_TECNICAS.md):
 from datetime import datetime, timedelta
 from decimal import Decimal
 
+from django.conf import settings
 from django.db.models import Count, Q, Sum
 from django.utils import timezone
 
@@ -98,6 +99,15 @@ def _efectividad(sedes, hoy):
         'cobrado_al_vencimiento_pct': _pct(acum['venc'][1], acum['venc'][0]),
         'mora_7_pct': mora(7), 'mora_15_pct': mora(15), 'mora_30_pct': mora(30),
         'base_meses': 3,
+        'facturado_elegible_vencimiento_usd': str(acum['venc'][0].quantize(Decimal('0.01'))),
+        'cobrado_al_vencimiento_usd': str(acum['venc'][1].quantize(Decimal('0.01'))),
+        'denominador_disponible': acum['venc'][0] > 0,
+        'denominadores_disponibles': {
+            'vencimiento': acum['venc'][0] > 0,
+            'mora_7': acum[7][0] > 0,
+            'mora_15': acum[15][0] > 0,
+            'mora_30': acum[30][0] > 0,
+        },
     }
 
 
@@ -204,8 +214,13 @@ def estado_motor(ahora=None):
 
 
 def calcular_dashboard(sedes, hoy=None, ahora=None):
-    hoy = hoy or timezone.localdate()
     ahora = ahora or timezone.now()
+    if timezone.is_aware(ahora):
+        ahora_local = timezone.localtime(ahora)
+    else:
+        ahora_local = timezone.localtime(timezone.make_aware(ahora))
+    hoy = hoy or ahora_local.date()
+    calculado_en = ahora_local.isoformat()
     ciclos = CicloCobranza.objects.filter(q_sedes(sedes, 'mensualidad__alumno__'))
     # Mismo universo que Morosos y la bandeja: deuda viva de alumnos activos no
     # becados. Un pago que no pasó por save() o un retiro no esperan a la tarea diaria.
@@ -257,13 +272,78 @@ def calcular_dashboard(sedes, hoy=None, ahora=None):
         EnvioCobranza.objects.filter(creado_en__gte=ahora - timedelta(days=7))
         .filter(q_sedes(sedes, 'regla__')).values('estado').annotate(n=Count('id'))
     )
+    from multisede.models import Sede
+    sede_ids_reales = sorted(s for s in sedes if s is not None)
+    sedes_objs = list(Sede.objects.filter(id__in=sede_ids_reales).values('id', 'nombre'))
+    total_sedes_activas = Sede.objects.filter(activa=True).count()
+    num_sedes = len(sedes_objs) if sedes_objs else (1 if None in sedes else 0)
+    if total_sedes_activas <= 1 and num_sedes <= 1:
+        alcance_sede = 'unica'
+        sede_id = sedes_objs[0]['id'] if sedes_objs else None
+        sede_nombre = sedes_objs[0]['nombre'] if sedes_objs else None
+    elif len(sedes_objs) >= total_sedes_activas and total_sedes_activas > 1:
+        alcance_sede = 'red'
+        sede_id = None
+        sede_nombre = 'Todas las sedes'
+    else:
+        alcance_sede = 'filtrada'
+        sede_id = sedes_objs[0]['id'] if len(sedes_objs) == 1 else None
+        sede_nombre = (
+            sedes_objs[0]['nombre']
+            if len(sedes_objs) == 1
+            else (', '.join(s['nombre'] for s in sedes_objs) if sedes_objs else None)
+        )
+
+    motor = estado_motor(ahora)
+    meses_ef = _meses_atras(hoy, 3)
+    mes_inicio_ef, anio_inicio_ef = meses_ef[-1]
+    advertencias = []
+    if not efectividad['denominador_disponible']:
+        advertencias.append('Sin facturación elegible vencida en los últimos 3 meses para calcular efectividad.')
+    if not motor['activo']:
+        advertencias.append('Motor de tareas programadas de Cobranza Inteligente sin ejecución reciente.')
+
+    meta = {
+        'calculado_en': calculado_en,
+        'timezone': settings.TIME_ZONE,
+        'periodo': {
+            'tipo': 'mes',
+            'etiqueta': hoy.strftime('%Y-%m'),
+            'desde': hoy.replace(day=1).isoformat(),
+            'hasta': hoy.isoformat(),
+            'efectividad_ventana_meses': 3,
+            'efectividad_desde': f'{anio_inicio_ef:04d}-{mes_inicio_ef:02d}-01',
+        },
+        'sede': {
+            'alcance': alcance_sede,
+            'id': sede_id,
+            'nombre': sede_nombre,
+            'sedes_incluidas': num_sedes,
+        },
+        'universo': 'Ciclos y mensualidades de alumnos activos no becados en sedes con Cobranza Inteligente',
+        'fuentes': [
+            'cobranza.CicloCobranza',
+            'cobranza.Mensualidad',
+            'cobranza.EventoCiclo',
+            'cobranza.EnvioCobranza',
+            'cobranza.LineaBaseCobranza',
+        ],
+        'calidad': {
+            'estado': 'advertencia' if advertencias else 'ok',
+            'advertencias': advertencias,
+        },
+    }
+
     return {
         'fecha': hoy,
+        'calculado_en': calculado_en,
+        'meta': meta,
         'total_penalidades_convenio_usd': str(total_penalidades),
         'penalidades_convenio': penalidades,
         'cartera_mes': {
             'facturado_usd': str(facturado), 'cobrado_usd': str(cobrado),
             'pendiente_usd': str(facturado - cobrado), 'cobrado_pct': _pct(cobrado, facturado),
+            'denominador_disponible': facturado > 0,
         },
         'efectividad': efectividad,
         'comparacion_linea_base': _comparacion(efectividad, _linea_base(sedes)),
@@ -280,5 +360,5 @@ def calcular_dashboard(sedes, hoy=None, ahora=None):
         'envios_7_dias': {e['estado']: e['n'] for e in envios},
         'recuperado': _recuperado(sedes, hoy),
         'modulo': _modulo(sedes),
-        'motor': estado_motor(ahora),
+        'motor': motor,
     }

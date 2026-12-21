@@ -11,8 +11,9 @@ from django.utils.dateparse import parse_date
 import logging
 import json
 import uuid
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
+from django.conf import settings
 from .tasks import sincronizar_tasa_con_blindaje
 from django.db.models import Max, Min, Q, Sum
 from .models import BancoInstitucional, ClasificacionPagoManual, CuotaInscripcion, CuotaProyectoInversion, CuotaSolvencia, ConciliacionBancaria, LoteRevisionCaja, Mensualidad, MetaBanco, ParametroGlobal, Pago, ReglaRecargoPago, SolvenciaRepresentante, TasaCambio, TipoCargoEspecial, TransferenciaInterna
@@ -193,24 +194,33 @@ class DashboardStatsView(APIView):
 
     def get(self, request):
         from secretaria.models import Alumno, ConfiguracionGrado
+        from multisede.models import Sede
         from django.db.models import Sum, Count
 
         from .mora import annotate_en_mora
 
-        activos   = filtrar_por_sede(request.user, Alumno.objects.filter(activo=True), campo='sede')
+        ahora_local = timezone.localtime()
+        hoy = ahora_local.date()
+
+        activos = filtrar_por_sede(request.user, Alumno.objects.filter(activo=True), campo='sede')
         # Conteos en vivo con el criterio canónico de mora (coincide con la lista
         # de morosos y el módulo de alumnos, sin depender de la tarea Celery).
-        activos_mora = annotate_en_mora(activos.exclude(estatus_financiero='becado'))
-        morosos   = activos_mora.filter(en_mora=True).count()
+        activos_mora = annotate_en_mora(activos.exclude(estatus_financiero='becado'), hoy=hoy)
+        morosos = activos_mora.filter(en_mora=True).count()
         solventes = activos_mora.filter(en_mora=False).count()
-        becados   = activos.filter(estatus_financiero='becado').count()
+        becados = activos.filter(estatus_financiero='becado').count()
+        total_cobrables = solventes + morosos
         masculino = activos.filter(genero='masculino').count()
-        femenino  = activos.filter(genero='femenino').count()
+        femenino = activos.filter(genero='femenino').count()
         total_activos = activos.count()
         # Alumno.objects filtra activo=True por defecto; usar el manager completo
-        inactivos = Alumno.todos.filter(activo=False).count()
+        # con exactamente el mismo alcance de sede que total_activos.
+        inactivos = filtrar_por_sede(
+            request.user, Alumno.todos.filter(activo=False), campo='sede'
+        ).count()
 
         tasa_valor = Decimal('0')
+        ultima_tasa = TasaCambio.objects.order_by('-fecha', '-id').first()
         parametro = ParametroGlobal.objects.filter(clave="TASA_BCV_ACTUAL").first()
         if parametro and parametro.valor:
             try:
@@ -218,15 +228,21 @@ class DashboardStatsView(APIView):
             except InvalidOperation:
                 pass
 
-        if tasa_valor <= 0:
-            ultima = TasaCambio.objects.order_by('-id').first()
-            if ultima and ultima.valor_bs > 0:
-                tasa_valor = ultima.valor_bs
+        if tasa_valor <= 0 and ultima_tasa and ultima_tasa.valor_bs > 0:
+            tasa_valor = ultima_tasa.valor_bs
 
-        # Cobranza del día
-        from datetime import date
+        tasa_bcv_fecha = (
+            timezone.localtime(ultima_tasa.fecha).isoformat()
+            if ultima_tasa and ultima_tasa.fecha
+            else None
+        )
+
+        # Cobranza del día usando rango del día local en timezone de Django
+        inicio_dia_local = ahora_local.replace(hour=0, minute=0, second=0, microsecond=0)
+        fin_dia_local = inicio_dia_local + timedelta(days=1)
         pagos_hoy = filtrar_por_sede(request.user, Pago.objects.filter(
-            fecha_pago__date=date.today(),
+            fecha_pago__gte=inicio_dia_local,
+            fecha_pago__lt=fin_dia_local,
             estatus='completado'
         ), campo='sede')
         cobrado_hoy_usd = pagos_hoy.filter(
@@ -247,7 +263,7 @@ class DashboardStatsView(APIView):
         }
         morosos_por_grado = {
             row['grado_seccion']: row['morosos']
-            for row in annotate_en_mora(activos.exclude(estatus_financiero='becado'))
+            for row in annotate_en_mora(activos.exclude(estatus_financiero='becado'), hoy=hoy)
                 .values('grado_seccion')
                 .annotate(morosos=Count('id', filter=Q(en_mora=True)))
         }
@@ -262,8 +278,60 @@ class DashboardStatsView(APIView):
                 'morosos':          morosos_por_grado.get(cfg.grado_seccion, 0),
             })
 
+        sede_ids_permitidas = sedes_permitidas_ids(request.user)
+        sedes_activas = list(Sede.objects.filter(activa=True).values('id', 'nombre'))
+        if sede_ids_permitidas is None:
+            if len(sedes_activas) <= 1:
+                alcance = 'unica'
+                sede_id = sedes_activas[0]['id'] if sedes_activas else None
+                sede_nombre = sedes_activas[0]['nombre'] if sedes_activas else None
+                num_sedes = len(sedes_activas)
+            else:
+                alcance = 'red'
+                sede_id = None
+                sede_nombre = 'Todas las sedes'
+                num_sedes = len(sedes_activas)
+        else:
+            sedes_usuario = list(
+                Sede.objects.filter(id__in=sede_ids_permitidas).values('id', 'nombre')
+            )
+            alcance = 'filtrada'
+            num_sedes = len(sedes_usuario)
+            if num_sedes == 1:
+                sede_id = sedes_usuario[0]['id']
+                sede_nombre = sedes_usuario[0]['nombre']
+            else:
+                sede_id = None
+                sede_nombre = ', '.join(s['nombre'] for s in sedes_usuario) if sedes_usuario else None
+
+        calculado_en = ahora_local.isoformat()
+        meta = {
+            'calculado_en': calculado_en,
+            'timezone': settings.TIME_ZONE,
+            'periodo': {
+                'tipo': 'dia',
+                'etiqueta': hoy.strftime('%Y-%m-%d'),
+                'desde': hoy.isoformat(),
+                'hasta': hoy.isoformat(),
+            },
+            'sede': {
+                'alcance': alcance,
+                'id': sede_id,
+                'nombre': sede_nombre,
+                'sedes_incluidas': num_sedes,
+            },
+            'universo': 'Alumnos activos en sede; solvencia/mora calculada sobre cobrables (excluye becados)',
+            'fuentes': ['secretaria.Alumno', 'cobranza.Mensualidad', 'cobranza.Pago', 'cobranza.TasaBCV'],
+            'calidad': {
+                'estado': 'ok',
+                'advertencias': [],
+            },
+        }
+
         return Response({
             'total_activos':     total_activos,
+            'total_cobrables':   total_cobrables,
+            'total_becados':     becados,
             'inactivos':         inactivos,
             'solventes':         solventes,
             'morosos':           morosos,
@@ -271,10 +339,13 @@ class DashboardStatsView(APIView):
             'masculino':         masculino,
             'femenino':          femenino,
             'tasa_bcv':          tasa_valor,
+            'tasa_bcv_fecha':    tasa_bcv_fecha,
             'cobrado_hoy_usd':   cobrado_hoy_usd,
             'cobrado_hoy_ves':   cobrado_hoy_ves,
             'pagos_hoy_count':   pagos_hoy_count,
             'grados':            grados,
+            'calculado_en':      calculado_en,
+            'meta':              meta,
         })
 
 

@@ -1,4 +1,4 @@
-from django.db.models import Sum
+from django.db.models import Count, Q, Sum
 from django.utils import timezone
 from rest_framework import serializers
 
@@ -42,60 +42,154 @@ class PermisoSedeSerializer(serializers.ModelSerializer):
 # SEDE RESUMEN (para dashboard consolidado)
 # ─────────────────────────────────────────────
 class SedeResumenSerializer(serializers.ModelSerializer):
-    alumnos_activos  = serializers.SerializerMethodField()
-    deuda_total_usd  = serializers.SerializerMethodField()
-    pagos_mes_actual = serializers.SerializerMethodField()
-    morosos          = serializers.SerializerMethodField()
+    alumnos_activos            = serializers.SerializerMethodField()
+    alumnos_cobrables          = serializers.SerializerMethodField()
+    alumnos_becados            = serializers.SerializerMethodField()
+    deuda_total_usd            = serializers.SerializerMethodField()
+    pagos_mes_actual           = serializers.SerializerMethodField()
+    pagos_mes_anterior         = serializers.SerializerMethodField()
+    variacion_pagos_pct        = serializers.SerializerMethodField()
+    morosos                    = serializers.SerializerMethodField()
+    porcentaje_morosidad       = serializers.SerializerMethodField()
+    recaudacion_por_alumno_usd = serializers.SerializerMethodField()
 
     class Meta:
         model = Sede
         fields = [
             'id', 'nombre', 'activa',
-            'alumnos_activos', 'deuda_total_usd',
-            'pagos_mes_actual', 'morosos',
+            'alumnos_activos', 'alumnos_cobrables', 'alumnos_becados',
+            'deuda_total_usd', 'pagos_mes_actual', 'pagos_mes_anterior',
+            'variacion_pagos_pct', 'morosos', 'porcentaje_morosidad',
+            'recaudacion_por_alumno_usd',
         ]
 
     def _total_sedes(self):
         # OJO: dict.get(key, default) evalúa el default siempre, aunque la
         # clave ya exista — con `.get('total_sedes', Sede.objects...count())`
-        # se disparaba la query de conteo en cada llamada (4 veces por sede,
-        # ignorando por completo el valor ya calculado en el contexto).
+        # se disparaba la query de conteo en cada llamada, ignorando el valor
+        # ya calculado en el contexto.
         total = self.context.get('total_sedes')
         if total is None:
             total = Sede.objects.filter(activa=True).count()
         return total
 
-    def get_alumnos_activos(self, obj):
-        from .views import _get_alumnos_de_sede
-        return _get_alumnos_de_sede(obj, self._total_sedes()).count()
+    def _fecha_corte(self):
+        fecha_corte = self.context.get('fecha_corte')
+        if fecha_corte is None:
+            fecha_corte = timezone.localtime()
+        elif timezone.is_aware(fecha_corte):
+            fecha_corte = timezone.localtime(fecha_corte)
+        else:
+            fecha_corte = timezone.localtime(timezone.make_aware(fecha_corte))
+        return fecha_corte
 
-    def get_deuda_total_usd(self, obj):
+    def _metricas(self, obj):
+        cache = getattr(self, '_metricas_cache', None)
+        if cache is None:
+            cache = {}
+            self._metricas_cache = cache
+        if obj.pk in cache:
+            return cache[obj.pk]
+
         from cobranza.models import Mensualidad
-        from .views import _get_alumnos_de_sede
-        alumnos_qs = _get_alumnos_de_sede(obj, self._total_sedes())
-        resultado = Mensualidad.objects.filter(
+        from cobranza.mora import annotate_en_mora
+        from .views import _get_alumnos_de_sede, _get_pagos_de_sede
+
+        total_sedes = self._total_sedes()
+        ahora_local = self._fecha_corte()
+        hoy = ahora_local.date()
+        mes_actual, anio_actual = ahora_local.month, ahora_local.year
+        mes_anterior, anio_anterior = (
+            (12, anio_actual - 1) if mes_actual == 1 else (mes_actual - 1, anio_actual)
+        )
+
+        # Query 1: alumnos_activos, alumnos_becados, alumnos_cobrables y morosos
+        # en una sola consulta usando el criterio canónico de mora.
+        alumnos_qs = _get_alumnos_de_sede(obj, total_sedes)
+        alumno_stats = annotate_en_mora(alumnos_qs, hoy=hoy).aggregate(
+            alumnos_activos=Count('id'),
+            alumnos_becados=Count('id', filter=Q(estatus_financiero='becado')),
+            morosos=Count('id', filter=~Q(estatus_financiero='becado') & Q(en_mora=True)),
+        )
+        alumnos_activos = alumno_stats['alumnos_activos'] or 0
+        alumnos_becados = alumno_stats['alumnos_becados'] or 0
+        alumnos_cobrables = alumnos_activos - alumnos_becados
+        morosos = alumno_stats['morosos'] or 0
+
+        # Query 2: deuda total USD
+        deuda_res = Mensualidad.objects.filter(
             alumno__in=alumnos_qs, pagado=False
         ).aggregate(total=Sum('monto_usd'))
-        total = resultado.get('total')
-        return float(total) if total else 0.0
+        deuda_total_usd = float(deuda_res['total']) if deuda_res['total'] else 0.0
+
+        # Query 3: pagos mes actual
+        pagos_mes_res = _get_pagos_de_sede(
+            obj, total_sedes, mes=mes_actual, anio=anio_actual
+        ).aggregate(total=Sum('monto_usd'))
+        pagos_mes_actual = float(pagos_mes_res['total']) if pagos_mes_res['total'] else 0.0
+
+        # Query 4: pagos mes calendario anterior
+        pagos_ant_res = _get_pagos_de_sede(
+            obj, total_sedes, mes=mes_anterior, anio=anio_anterior
+        ).aggregate(total=Sum('monto_usd'))
+        pagos_mes_anterior = float(pagos_ant_res['total']) if pagos_ant_res['total'] else 0.0
+
+        porcentaje_morosidad = (
+            round(morosos / alumnos_cobrables * 100, 2) if alumnos_cobrables > 0 else None
+        )
+        recaudacion_por_alumno_usd = (
+            round(float(pagos_mes_actual) / alumnos_cobrables, 2) if alumnos_cobrables > 0 else None
+        )
+        variacion_pagos_pct = (
+            round((pagos_mes_actual - pagos_mes_anterior) / pagos_mes_anterior * 100, 2)
+            if pagos_mes_anterior > 0
+            else None
+        )
+
+        metricas = {
+            'alumnos_activos': alumnos_activos,
+            'alumnos_cobrables': alumnos_cobrables,
+            'alumnos_becados': alumnos_becados,
+            'deuda_total_usd': deuda_total_usd,
+            'pagos_mes_actual': pagos_mes_actual,
+            'pagos_mes_anterior': pagos_mes_anterior,
+            'variacion_pagos_pct': variacion_pagos_pct,
+            'morosos': morosos,
+            'porcentaje_morosidad': porcentaje_morosidad,
+            'recaudacion_por_alumno_usd': recaudacion_por_alumno_usd,
+        }
+        cache[obj.pk] = metricas
+        return metricas
+
+    def get_alumnos_activos(self, obj):
+        return self._metricas(obj)['alumnos_activos']
+
+    def get_alumnos_cobrables(self, obj):
+        return self._metricas(obj)['alumnos_cobrables']
+
+    def get_alumnos_becados(self, obj):
+        return self._metricas(obj)['alumnos_becados']
+
+    def get_deuda_total_usd(self, obj):
+        return self._metricas(obj)['deuda_total_usd']
 
     def get_pagos_mes_actual(self, obj):
-        from .views import _get_pagos_de_sede
-        ahora = timezone.now()
-        resultado = _get_pagos_de_sede(
-            obj, self._total_sedes(), mes=ahora.month, anio=ahora.year
-        ).aggregate(total=Sum('monto_usd'))
-        total = resultado.get('total')
-        return float(total) if total else 0.0
+        return self._metricas(obj)['pagos_mes_actual']
+
+    def get_pagos_mes_anterior(self, obj):
+        return self._metricas(obj)['pagos_mes_anterior']
+
+    def get_variacion_pagos_pct(self, obj):
+        return self._metricas(obj)['variacion_pagos_pct']
 
     def get_morosos(self, obj):
-        from .views import _get_alumnos_de_sede
-        from cobranza.mora import annotate_en_mora
-        # Criterio canónico en vivo, igual que la lista de morosos
-        return annotate_en_mora(
-            _get_alumnos_de_sede(obj, self._total_sedes())
-            .exclude(estatus_financiero='becado')
-        ).filter(en_mora=True).count()
+        return self._metricas(obj)['morosos']
+
+    def get_porcentaje_morosidad(self, obj):
+        return self._metricas(obj)['porcentaje_morosidad']
+
+    def get_recaudacion_por_alumno_usd(self, obj):
+        return self._metricas(obj)['recaudacion_por_alumno_usd']
 
 
 # ─────────────────────────────────────────────

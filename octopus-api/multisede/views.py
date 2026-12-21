@@ -1,3 +1,5 @@
+from datetime import datetime
+from django.conf import settings
 from django.db.models import Q, Sum
 from django.utils import timezone
 from rest_framework import permissions
@@ -47,9 +49,18 @@ def _get_pagos_de_sede(sede, total_sedes, mes=None, anio=None):
         qs = Pago.objects.filter(sede=sede, estatus='completado').select_related('alumno')
 
     if mes and anio:
-        qs = qs.filter(fecha_pago__month=mes, fecha_pago__year=anio)
+        tz = timezone.get_current_timezone()
+        inicio = timezone.make_aware(datetime(anio, mes, 1, 0, 0, 0), tz)
+        if mes == 12:
+            fin = timezone.make_aware(datetime(anio + 1, 1, 1, 0, 0, 0), tz)
+        else:
+            fin = timezone.make_aware(datetime(anio, mes + 1, 1, 0, 0, 0), tz)
+        qs = qs.filter(fecha_pago__gte=inicio, fecha_pago__lt=fin)
     elif anio:
-        qs = qs.filter(fecha_pago__year=anio)
+        tz = timezone.get_current_timezone()
+        inicio = timezone.make_aware(datetime(anio, 1, 1, 0, 0, 0), tz)
+        fin = timezone.make_aware(datetime(anio + 1, 1, 1, 0, 0, 0), tz)
+        qs = qs.filter(fecha_pago__gte=inicio, fecha_pago__lt=fin)
     return qs
 
 
@@ -278,33 +289,104 @@ class DashboardConsolidadoView(APIView):
         sedes = _sedes_accesibles(request.user)
         total_sedes = sedes.filter(activa=True).count()
 
-        # Pasar total_sedes al serializer via contexto
+        ahora_local = timezone.localtime()
+        hoy = ahora_local.date()
+        fecha_corte = ahora_local.isoformat()
+
+        # Pasar total_sedes y fecha_corte común al serializer via contexto
         resumen_sedes = SedeResumenSerializer(
-            sedes, many=True, context={'total_sedes': total_sedes}
+            sedes, many=True, context={'total_sedes': total_sedes, 'fecha_corte': ahora_local}
         ).data
 
         # Totales globales: se derivan de resumen_sedes (ya calculado arriba)
-        # en vez de volver a consultar por sede — antes se repetían las mismas
-        # 4 queries de _get_alumnos_de_sede/_get_pagos_de_sede en un loop aparte.
-        total_alumnos   = sum(s['alumnos_activos'] for s in resumen_sedes)
-        total_deuda     = sum(s['deuda_total_usd'] for s in resumen_sedes)
-        total_pagos_mes = sum(s['pagos_mes_actual'] for s in resumen_sedes)
-        total_morosos   = sum(s['morosos'] for s in resumen_sedes)
+        # en vez de volver a consultar por sede.
+        total_alumnos            = sum(s['alumnos_activos'] for s in resumen_sedes)
+        total_cobrables          = sum(s['alumnos_cobrables'] for s in resumen_sedes)
+        total_becados            = sum(s['alumnos_becados'] for s in resumen_sedes)
+        total_deuda              = sum(s['deuda_total_usd'] for s in resumen_sedes)
+        total_pagos_mes          = sum(s['pagos_mes_actual'] for s in resumen_sedes)
+        total_pagos_mes_anterior = sum(s['pagos_mes_anterior'] for s in resumen_sedes)
+        total_morosos            = sum(s['morosos'] for s in resumen_sedes)
+
+        porcentaje_morosidad = (
+            round(total_morosos / total_cobrables * 100, 2) if total_cobrables > 0 else None
+        )
+        recaudacion_por_alumno_usd = (
+            round(float(total_pagos_mes) / total_cobrables, 2) if total_cobrables > 0 else None
+        )
+        variacion_pagos_pct = (
+            round((total_pagos_mes - total_pagos_mes_anterior) / total_pagos_mes_anterior * 100, 2)
+            if total_pagos_mes_anterior > 0
+            else None
+        )
 
         nota_datos_historicos = (total_sedes == 1)
 
         totales = {
-            'alumnos_activos':       total_alumnos,
-            'deuda_total_usd':       float(total_deuda),
-            'pagos_mes_actual':      float(total_pagos_mes),
-            'morosos':               total_morosos,
-            'sedes_activas':         total_sedes,
-            'nota_datos_historicos': nota_datos_historicos,
+            'alumnos_activos':            total_alumnos,
+            'alumnos_cobrables':          total_cobrables,
+            'alumnos_becados':            total_becados,
+            'deuda_total_usd':            float(total_deuda),
+            'pagos_mes_actual':           float(total_pagos_mes),
+            'pagos_mes_anterior':         float(total_pagos_mes_anterior),
+            'variacion_pagos_pct':        variacion_pagos_pct,
+            'morosos':                    total_morosos,
+            'porcentaje_morosidad':       porcentaje_morosidad,
+            'recaudacion_por_alumno_usd': recaudacion_por_alumno_usd,
+            'sedes_activas':              total_sedes,
+            'nota_datos_historicos':      nota_datos_historicos,
+        }
+
+        num_sedes = len(resumen_sedes)
+        if total_sedes <= 1 and num_sedes <= 1:
+            alcance = 'unica'
+            sede_id = resumen_sedes[0]['id'] if num_sedes == 1 else None
+            sede_nombre = resumen_sedes[0]['nombre'] if num_sedes == 1 else None
+        elif num_sedes >= total_sedes and total_sedes > 1:
+            alcance = 'red'
+            sede_id = None
+            sede_nombre = 'Todas las sedes'
+        else:
+            alcance = 'filtrada'
+            sede_id = resumen_sedes[0]['id'] if num_sedes == 1 else None
+            sede_nombre = (
+                resumen_sedes[0]['nombre']
+                if num_sedes == 1
+                else (', '.join(s['nombre'] for s in resumen_sedes) if num_sedes else None)
+            )
+
+        meta = {
+            'calculado_en': fecha_corte,
+            'timezone': settings.TIME_ZONE,
+            'periodo': {
+                'tipo': 'mes',
+                'etiqueta': hoy.strftime('%Y-%m'),
+                'desde': hoy.replace(day=1).isoformat(),
+                'hasta': hoy.isoformat(),
+            },
+            'sede': {
+                'alcance': alcance,
+                'id': sede_id,
+                'nombre': sede_nombre,
+                'sedes_incluidas': num_sedes,
+            },
+            'universo': 'Alumnos activos por sede; morosidad y recaudación por alumno calculadas sobre cobrables (excluye becados)',
+            'fuentes': ['multisede.Sede', 'secretaria.Alumno', 'cobranza.Mensualidad', 'cobranza.Pago'],
+            'calidad': {
+                'estado': 'ok',
+                'advertencias': (
+                    ['Modo sede única: incluye registros históricos sin sede asignada.']
+                    if nota_datos_historicos else []
+                ),
+            },
         }
 
         return Response({
-            'sedes':   resumen_sedes,
-            'totales': totales,
+            'sedes':        resumen_sedes,
+            'totales':      totales,
+            'fecha_corte':  fecha_corte,
+            'calculado_en': fecha_corte,
+            'meta':         meta,
         })
 
 
@@ -328,8 +410,12 @@ class DashboardSedeView(APIView):
         except Sede.DoesNotExist:
             return Response({'detail': 'Sede no encontrada.'}, status=status.HTTP_404_NOT_FOUND)
 
-        ahora = timezone.now()
-        hoy   = ahora.date()
+        ahora_local = timezone.localtime()
+        hoy = ahora_local.date()
+        fecha_corte = ahora_local.isoformat()
+        mes_anterior, anio_anterior = (
+            (12, ahora_local.year - 1) if ahora_local.month == 1 else (ahora_local.month - 1, ahora_local.year)
+        )
 
         # Determinar total de sedes activas para aplicar lógica de datos históricos
         total_sedes = Sede.objects.filter(activa=True).count()
@@ -338,13 +424,19 @@ class DashboardSedeView(APIView):
         # Métricas generales usando helpers que respetan registros sin sede
         alumnos_qs      = _get_alumnos_de_sede(sede, total_sedes)
         alumnos_activos = alumnos_qs.count()
+        alumnos_becados = alumnos_qs.filter(estatus_financiero='becado').count()
+        alumnos_cobrables = alumnos_activos - alumnos_becados
 
         deuda_total = Mensualidad.objects.filter(
             alumno__in=alumnos_qs, pagado=False
         ).aggregate(total=Sum('monto_usd'))['total'] or 0
 
         pagos_mes = _get_pagos_de_sede(
-            sede, total_sedes, mes=ahora.month, anio=ahora.year
+            sede, total_sedes, mes=ahora_local.month, anio=ahora_local.year
+        ).aggregate(total=Sum('monto_usd'))['total'] or 0
+
+        pagos_mes_anterior = _get_pagos_de_sede(
+            sede, total_sedes, mes=mes_anterior, anio=anio_anterior
         ).aggregate(total=Sum('monto_usd'))['total'] or 0
 
         # Últimos 5 pagos
@@ -370,14 +462,28 @@ class DashboardSedeView(APIView):
             .order_by('grado_seccion')
         )
 
-        # Morosos con nombre — criterio canónico EN VIVO (cobranza/mora.py),
-        # no el campo persistido que depende de la corrida nocturna de Celery
+        # Morosos con nombre — criterio canónico EN VIVO (cobranza/mora.py).
+        # Calcular total_morosos ANTES del slice [:20] para no truncar el conteo.
         from cobranza.mora import annotate_en_mora
-        morosos_qs = annotate_en_mora(
-            alumnos_qs.exclude(estatus_financiero='becado')
-        ).filter(en_mora=True).values(
-            'id', 'nombre', 'apellido', 'grado_seccion'
-        )[:20]
+        morosos_base_qs = annotate_en_mora(
+            alumnos_qs.exclude(estatus_financiero='becado'), hoy=hoy
+        ).filter(en_mora=True)
+        total_morosos = morosos_base_qs.count()
+        morosos_detalle = list(
+            morosos_base_qs.values('id', 'nombre', 'apellido', 'grado_seccion')[:20]
+        )
+
+        porcentaje_morosidad = (
+            round(total_morosos / alumnos_cobrables * 100, 2) if alumnos_cobrables > 0 else None
+        )
+        recaudacion_por_alumno_usd = (
+            round(float(pagos_mes) / alumnos_cobrables, 2) if alumnos_cobrables > 0 else None
+        )
+        variacion_pagos_pct = (
+            round((float(pagos_mes) - float(pagos_mes_anterior)) / float(pagos_mes_anterior) * 100, 2)
+            if pagos_mes_anterior > 0
+            else None
+        )
 
         # Porcentaje de asistencia hoy — incluir asistencias de alumnos sin sede si corresponde
         if nota_datos_historicos:
@@ -388,19 +494,54 @@ class DashboardSedeView(APIView):
         presentes_hoy = Asistencia.objects.filter(asistencia_filter, fecha=hoy, presente=True).count()
         pct_asistencia = round((presentes_hoy / total_hoy * 100), 1) if total_hoy > 0 else None
 
+        meta = {
+            'calculado_en': fecha_corte,
+            'timezone': settings.TIME_ZONE,
+            'periodo': {
+                'tipo': 'mes',
+                'etiqueta': hoy.strftime('%Y-%m'),
+                'desde': hoy.replace(day=1).isoformat(),
+                'hasta': hoy.isoformat(),
+            },
+            'sede': {
+                'alcance': 'unica' if total_sedes == 1 else 'filtrada',
+                'id': sede.id,
+                'nombre': sede.nombre,
+                'sedes_incluidas': 1,
+            },
+            'universo': 'Alumnos activos en la sede; morosidad y recaudación por alumno calculadas sobre cobrables (excluye becados)',
+            'fuentes': ['multisede.Sede', 'secretaria.Alumno', 'cobranza.Mensualidad', 'cobranza.Pago', 'academico.Asistencia'],
+            'calidad': {
+                'estado': 'ok',
+                'advertencias': (
+                    ['Modo sede única: incluye registros históricos sin sede asignada.']
+                    if nota_datos_historicos else []
+                ),
+            },
+        }
+
         return Response({
             'sede': SedeSerializer(sede).data,
             'metricas': {
-                'alumnos_activos':           alumnos_activos,
-                'deuda_total_usd':           float(deuda_total),
-                'pagos_mes_actual':          float(pagos_mes),
-                'morosos':                   morosos_qs.count(),
-                'porcentaje_asistencia_hoy': pct_asistencia,
+                'alumnos_activos':            alumnos_activos,
+                'alumnos_cobrables':          alumnos_cobrables,
+                'alumnos_becados':            alumnos_becados,
+                'deuda_total_usd':            float(deuda_total),
+                'pagos_mes_actual':           float(pagos_mes),
+                'pagos_mes_anterior':         float(pagos_mes_anterior),
+                'variacion_pagos_pct':        variacion_pagos_pct,
+                'morosos':                    total_morosos,
+                'porcentaje_morosidad':       porcentaje_morosidad,
+                'recaudacion_por_alumno_usd': recaudacion_por_alumno_usd,
+                'porcentaje_asistencia_hoy':  pct_asistencia,
             },
             'ultimos_pagos':         pagos_data,
             'alumnos_por_grado':     list(por_grado),
-            'morosos_detalle':       list(morosos_qs),
+            'morosos_detalle':       morosos_detalle,
             'nota_datos_historicos': nota_datos_historicos,
+            'fecha_corte':           fecha_corte,
+            'calculado_en':          fecha_corte,
+            'meta':                  meta,
         })
 
 
