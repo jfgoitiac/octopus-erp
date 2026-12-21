@@ -2,6 +2,7 @@ from collections import defaultdict
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
+from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import Max, Q
@@ -889,7 +890,7 @@ class LapsosView(APIView):
             qs = qs.filter(Q(periodo__sede_id=sede) | Q(periodo__isnull=True))
         if activo is not None:
             qs = qs.filter(activo=(activo.lower() == 'true'))
-        return Response(LapsoSerializer(qs, many=True).data)
+        return _response_lista_con_timestamp(LapsoSerializer(qs, many=True).data)
 
     def post(self, request):
         """Crea un lapso. Roles permitidos: director, sistemas, coordinador, secretaria."""
@@ -1007,7 +1008,7 @@ class NotasGradoView(APIView):
                     'resultado': canonico,
                 })
 
-        return Response(resultado)
+        return _response_lista_con_timestamp(resultado)
 
     def post(self, request):
         """
@@ -3413,7 +3414,7 @@ class IncidentesListCreateView(APIView):
         if filterset.is_valid():
             qs = filterset.qs
 
-        return Response(IncidenteDisciplinarioSerializer(qs, many=True).data)
+        return _response_lista_con_timestamp(IncidenteDisciplinarioSerializer(qs, many=True).data)
 
     def post(self, request):
         """Roles permitidos: docente (solo alumnos de su sección), secretaria+."""
@@ -3464,6 +3465,60 @@ class IncidenteDetailView(APIView):
         return Response(IncidenteDisciplinarioSerializer(incidente).data)
 
 
+def _meta_docente_dashboard(request, universo, fuentes, periodo_etiqueta=None, advertencias=None):
+    """Construye (calculado_en, meta) consistente para respuestas dict del dashboard docente."""
+    ahora_local = timezone.localtime()
+    hoy = timezone.localdate()
+    ids_sede = sedes_academicas_ids(request.user)
+    if ids_sede is None:
+        sede_info = {
+            'alcance': 'todas',
+            'id': None,
+            'nombre': None,
+            'sedes_incluidas': None,
+        }
+    elif len(ids_sede) == 1:
+        sede_info = {
+            'alcance': 'unica',
+            'id': ids_sede[0],
+            'nombre': None,
+            'sedes_incluidas': 1,
+        }
+    else:
+        sede_info = {
+            'alcance': 'filtrada',
+            'id': None,
+            'nombre': None,
+            'sedes_incluidas': len(ids_sede),
+        }
+    lista_advertencias = list(advertencias or [])
+    calculado_en = ahora_local.isoformat()
+    return calculado_en, {
+        'calculado_en': calculado_en,
+        'timezone': settings.TIME_ZONE,
+        'periodo': {
+            'tipo': 'corte_actual',
+            'etiqueta': periodo_etiqueta or hoy.strftime('%Y-%m-%d'),
+            'desde': None,
+            'hasta': hoy.isoformat(),
+        },
+        'sede': sede_info,
+        'universo': universo,
+        'fuentes': list(fuentes),
+        'calidad': {
+            'estado': 'ok' if not lista_advertencias else 'con_advertencias',
+            'advertencias': lista_advertencias,
+        },
+    }
+
+
+def _response_lista_con_timestamp(data):
+    """Mantiene contrato de lista directa y expone timestamp en header X-Calculado-En."""
+    response = Response(data)
+    response['X-Calculado-En'] = timezone.localtime().isoformat()
+    return response
+
+
 # ─────────────────────────────────────────────
 # PORTAL DOCENTE — MIS MATERIAS
 # ─────────────────────────────────────────────
@@ -3478,7 +3533,7 @@ class DocenteMisMateriasView(APIView):
         if _get_rol(request) != 'docente':
             return Response({'error': 'Solo docentes pueden consultar sus materias.'}, status=status.HTTP_403_FORBIDDEN)
         materias = Materia.objects.filter(docente=request.user, activa=True)
-        return Response(MateriaDocenteSerializer(materias, many=True).data)
+        return _response_lista_con_timestamp(MateriaDocenteSerializer(materias, many=True).data)
 
 
 # ─────────────────────────────────────────────
@@ -3499,11 +3554,11 @@ class DocenteProximasEvaluacionesView(APIView):
             return Response({'error': 'Solo docentes pueden consultar sus evaluaciones.'}, status=status.HTTP_403_FORBIDDEN)
 
         try:
-            limite = int(request.query_params.get('limite', 5))
+            limite = max(0, int(request.query_params.get('limite', 5)))
         except (TypeError, ValueError):
             limite = 5
 
-        hoy = date.today()
+        hoy = timezone.localdate()
         items = (
             ItemEvaluacion.objects
             .filter(
@@ -3526,7 +3581,7 @@ class DocenteProximasEvaluacionesView(APIView):
             }
             for item in items
         ]
-        return Response(data)
+        return _response_lista_con_timestamp(data)
 
 
 # ─────────────────────────────────────────────
@@ -3546,7 +3601,7 @@ class DocenteMiHorarioView(APIView):
             return Response({'error': 'Solo docentes pueden consultar su horario.'}, status=status.HTTP_403_FORBIDDEN)
 
         try:
-            limite = int(request.query_params.get('limite', 5))
+            limite = max(0, int(request.query_params.get('limite', 5)))
         except (TypeError, ValueError):
             limite = 5
 
@@ -3568,7 +3623,7 @@ class DocenteMiHorarioView(APIView):
             return (delta_dias, h.hora_inicio)
 
         proximos = sorted(horarios, key=posicion_en_semana)[:limite]
-        return Response(HorarioClaseSerializer(proximos, many=True).data)
+        return _response_lista_con_timestamp(HorarioClaseSerializer(proximos, many=True).data)
 
 
 # ─────────────────────────────────────────────
@@ -3584,7 +3639,7 @@ class AlertasRiesgoDocenteView(APIView):
     def get(self, request):
         if _get_rol(request) != 'docente':
             return Response({'error': 'Solo docentes pueden consultar sus alertas.'}, status=status.HTTP_403_FORBIDDEN)
-        return Response(calcular_alertas_riesgo_docente(request.user))
+        return _response_lista_con_timestamp(calcular_alertas_riesgo_docente(request.user))
 
 
 # ─────────────────────────────────────────────
@@ -3603,11 +3658,24 @@ class RadarCierreLapsoView(APIView):
             return Response({'error': 'Solo docentes pueden consultar el radar de cierre.'}, status=status.HTTP_403_FORBIDDEN)
 
         try:
-            dias_anticipacion = int(request.query_params.get('dias_anticipacion', 5))
+            dias_anticipacion = max(0, int(request.query_params.get('dias_anticipacion', 5)))
         except (TypeError, ValueError):
             dias_anticipacion = 5
 
-        return Response(calcular_radar_cierre_lapso(request.user, dias_anticipacion))
+        payload = dict(calcular_radar_cierre_lapso(request.user, dias_anticipacion))
+        advertencias = []
+        if payload.get('lapso') is None:
+            advertencias.append('No hay lapso activo configurado en el período escolar actual.')
+        calculado_en, meta = _meta_docente_dashboard(
+            request,
+            universo='Materias activas e ítems de evaluación del docente autenticado',
+            fuentes=['academico.Materia', 'academico.Lapso', 'academico.PlanEvaluacion', 'academico.ItemEvaluacion'],
+            periodo_etiqueta=payload.get('lapso'),
+            advertencias=advertencias,
+        )
+        payload['calculado_en'] = calculado_en
+        payload['meta'] = meta
+        return Response(payload)
 
 
 # ─────────────────────────────────────────────
@@ -3642,7 +3710,16 @@ class ComparacionMateriaView(APIView):
         except Lapso.DoesNotExist:
             return Response({'error': 'Lapso no encontrado.'}, status=status.HTTP_404_NOT_FOUND)
 
-        return Response(calcular_comparacion_materia(materia, lapso))
+        payload = dict(calcular_comparacion_materia(materia, lapso))
+        calculado_en, meta = _meta_docente_dashboard(
+            request,
+            universo='Estudiantes evaluados de la materia y otras secciones equivalentes',
+            fuentes=['academico.Materia', 'academico.Lapso', 'academico.Nota'],
+            periodo_etiqueta=str(lapso),
+        )
+        payload['calculado_en'] = calculado_en
+        payload['meta'] = meta
+        return Response(payload)
 
 
 # ─────────────────────────────────────────────
@@ -3661,7 +3738,15 @@ class DocenteMiPerfilView(APIView):
     def get(self, request):
         if _get_rol(request) != 'docente':
             return Response({'error': 'Solo docentes pueden consultar este perfil.'}, status=status.HTTP_403_FORBIDDEN)
-        return Response(PerfilDocenteSerializer(request.user).data)
+        payload = dict(PerfilDocenteSerializer(request.user).data)
+        calculado_en, meta = _meta_docente_dashboard(
+            request,
+            universo='Perfil del docente autenticado',
+            fuentes=['auth.User', 'authentication.PerfilUsuario'],
+        )
+        payload['calculado_en'] = calculado_en
+        payload['meta'] = meta
+        return Response(payload)
 
     def patch(self, request):
         if _get_rol(request) != 'docente':
@@ -3747,7 +3832,7 @@ class EventosCalendarioView(APIView):
                 })
 
         data.sort(key=lambda e: (str(e['fecha']), e['hora'] or ''))
-        return Response(data)
+        return _response_lista_con_timestamp(data)
 
     def post(self, request):
         serializer = EventoCalendarioSerializer(data=request.data)
@@ -4764,7 +4849,15 @@ class CalificacionesView(APIView):
         lapso_id = request.query_params.get('lapso_id')
         try:
             materia, lapso = resolver_materia_y_lapso(request.user, materia_id, lapso_id)
-            data = obtener_calificaciones(request.user, materia, lapso)
+            data = dict(obtener_calificaciones(request.user, materia, lapso))
+            calculado_en, meta = _meta_docente_dashboard(
+                request,
+                universo='Calificaciones de estudiantes en la materia y lapso consultados',
+                fuentes=['academico.Materia', 'academico.Lapso', 'academico.Nota', 'academico.NotaItemEvaluacion'],
+                periodo_etiqueta=str(lapso),
+            )
+            data['calculado_en'] = calculado_en
+            data['meta'] = meta
             return Response(data, status=status.HTTP_200_OK)
         except ErrorCalificacion as exc:
             return Response(exc.to_dict(), status=exc.status_code)

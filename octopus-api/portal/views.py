@@ -261,11 +261,12 @@ class PortalDashboardView(APIView):
         )
 
         representante = _get_representante(request)
+        ahora_local = timezone.localtime()
         # Estatus EN VIVO (criterio canónico) para que el portal coincida con
         # los módulos de alumnos y morosos sin esperar la corrida nocturna.
         alumnos = list(annotate_en_mora(Alumno.objects.filter(
             representante=representante, activo=True
-        )))
+        ).select_related('sede')))
         for a in alumnos:
             a.estatus_financiero = estatus_financiero_actual(a)
 
@@ -310,6 +311,12 @@ class PortalDashboardView(APIView):
 
         # Calcular resumen financiero consolidado de todos los alumnos
         total_deuda_usd = Decimal('0.00')
+        deuda_vencida_mensualidades_usd = Decimal('0.00')
+        deuda_por_vencer_usd = Decimal('0.00')
+        total_inscripcion_usd = Decimal('0.00')
+        total_solvencia_usd = Decimal('0.00')
+        total_proyecto_inversion_usd = Decimal('0.00')
+        monto_total_por_mensualidad = {}
         mensualidades_vencidas = []
         proximos_vencimientos = []
         otros_conceptos_pendientes = []
@@ -334,8 +341,15 @@ class PortalDashboardView(APIView):
             # cuota del mes que todavía no vence va a próximos vencimientos.
             vencidas = [m for m in pendientes if fecha_vencimiento_mensualidad(m) <= hoy]
 
-            # Próximas 2 cuotas sin pagar que aún no vencen
-            futuras = [m for m in pendientes if fecha_vencimiento_mensualidad(m) > hoy][:2]
+            # Cuotas sin pagar que aún no vencen (se acumula el total por vencer
+            # y se exponen las próximas 2 en proximos_vencimientos).
+            todas_futuras = [m for m in pendientes if fecha_vencimiento_mensualidad(m) > hoy]
+            for m in todas_futuras:
+                deuda_por_vencer_usd += max(
+                    Decimal('0.00'),
+                    (m.monto_usd or Decimal('0.00')) - (m.monto_pagado or Decimal('0.00')),
+                )
+            futuras = todas_futuras[:2]
 
             serializer_context = {'cache_reglas': cache_reglas_recargo}
             vencidas_data = MensualidadSerializer(vencidas, many=True, context=serializer_context).data
@@ -350,7 +364,10 @@ class PortalDashboardView(APIView):
                 # e incluye el recargo/descuento prospectivo (ver
                 # MensualidadSerializer.get_monto_total), para que el resumen
                 # financiero del portal coincida con lo que se cobraría en caja.
-                total_deuda_usd += Decimal(str(item['monto_total']))
+                monto_item = Decimal(str(item['monto_total']))
+                total_deuda_usd += monto_item
+                deuda_vencida_mensualidades_usd += monto_item
+                monto_total_por_mensualidad[item['id']] = monto_item
             for item in futuras_data:
                 item['alumno_nombre'] = alumno_nombre
                 item['alumno_id'] = alumno.id
@@ -363,6 +380,7 @@ class PortalDashboardView(APIView):
             for c in inscripcion_por_alumno.get(alumno.id, []):
                 saldo_inscripcion = max(Decimal('0.00'), c.saldo)
                 total_deuda_usd += saldo_inscripcion
+                total_inscripcion_usd += saldo_inscripcion
                 otros_conceptos_pendientes.append({
                     'id': c.id,
                     'tipo': 'inscripcion',
@@ -379,6 +397,7 @@ class PortalDashboardView(APIView):
             for c in solvencia_por_alumno.get(alumno.id, []):
                 saldo = max(Decimal('0.00'), c.monto_usd - c.monto_pagado)
                 total_deuda_usd += saldo
+                total_solvencia_usd += saldo
                 otros_conceptos_pendientes.append({
                     'id': c.id,
                     'tipo': 'solvencia',
@@ -402,6 +421,7 @@ class PortalDashboardView(APIView):
         for p in proyectos_inversion:
             saldo = max(Decimal('0.00'), p.monto_usd - p.monto_pagado)
             total_deuda_usd += saldo
+            total_proyecto_inversion_usd += saldo
             otros_conceptos_pendientes.append({
                 'id': p.id,
                 'tipo': 'proyecto_inversion',
@@ -436,14 +456,73 @@ class PortalDashboardView(APIView):
                 'penalidades_convenio_usd': str(importe),
             })
 
+        # Comprobantes en revisión: se reportan explícitamente sin descontarlos
+        # del saldo familiar hasta que administración los apruebe.
+        comprobantes_pendientes = list(
+            ComprobantePago.objects.filter(
+                Q(mensualidad__alumno__representante=representante)
+                | Q(mensualidades__alumno__representante=representante),
+                estatus='pendiente',
+            ).distinct().select_related('mensualidad').prefetch_related('mensualidades')
+        )
+        mensualidades_en_revision_vistas = set()
+        monto_comprobantes_pendientes = Decimal('0.00')
+        for comp in comprobantes_pendientes:
+            for m in comp.mensualidades_incluidas():
+                if m.id in mensualidades_en_revision_vistas:
+                    continue
+                mensualidades_en_revision_vistas.add(m.id)
+                if m.id in monto_total_por_mensualidad:
+                    monto_comprobantes_pendientes += monto_total_por_mensualidad[m.id]
+                else:
+                    monto_comprobantes_pendientes += max(
+                        Decimal('0.00'),
+                        (m.monto_usd or Decimal('0.00')) - (m.monto_pagado or Decimal('0.00')),
+                    )
+
+        comprobantes_pendientes_resumen = {
+            'cantidad': len(comprobantes_pendientes),
+            'monto_total_usd': float(monto_comprobantes_pendientes.quantize(Decimal('0.01'))),
+            'afecta_saldo': False,
+            'nota': (
+                'Los comprobantes en revisión aún no se descuentan del saldo '
+                'hasta ser aprobados por administración.'
+            ),
+        }
+
+        cuotas_especiales_usd = (
+            total_inscripcion_usd
+            + total_solvencia_usd
+            + total_proyecto_inversion_usd
+            + total_penalidades
+        )
+        composicion_saldo_familiar = {
+            'deuda_vencida_usd': float(deuda_vencida_mensualidades_usd.quantize(Decimal('0.01'))),
+            'deuda_por_vencer_usd': float(deuda_por_vencer_usd.quantize(Decimal('0.01'))),
+            'cuotas_especiales_usd': float(cuotas_especiales_usd.quantize(Decimal('0.01'))),
+            'cuotas_especiales_detalle': {
+                'inscripcion_usd': float(total_inscripcion_usd.quantize(Decimal('0.01'))),
+                'solvencia_usd': float(total_solvencia_usd.quantize(Decimal('0.01'))),
+                'proyecto_inversion_usd': float(total_proyecto_inversion_usd.quantize(Decimal('0.01'))),
+                'penalidades_convenio_usd': float(total_penalidades.quantize(Decimal('0.01'))),
+            },
+            'total_saldo_familiar_usd': float(total_deuda_usd.quantize(Decimal('0.01'))),
+        }
+
         # Tasa BCV vigente (la misma que usa caja al cobrar): el portal muestra
         # los montos como REF. en dólares y su equivalente en bolívares.
         from cobranza.models import TasaCambio
         tasa = TasaCambio.objects.order_by('-fecha').first()
-        tasa_bcv = {
+        tasa_bcv_obj = {
             'valor': str(tasa.valor_bs),
             'fecha': tasa.fecha.isoformat(),
         } if tasa else None
+        tasa_bcv_valor = float(tasa.valor_bs) if tasa else None
+        tasa_bcv_fecha = tasa.fecha.isoformat() if tasa else None
+        saldo_familiar_ves = (
+            float((total_deuda_usd * tasa.valor_bs).quantize(Decimal('0.01')))
+            if tasa else None
+        )
 
         # Últimas 3 operaciones de pago confirmadas de todos los alumnos del
         # representante (consolidadas por operacion_uuid para no duplicar pagos mixtos).
@@ -459,6 +538,53 @@ class PortalDashboardView(APIView):
         )
         resumenes_ultimos = resumenes_operaciones_pagos(ultimos_pagos)
 
+        sedes_map = {}
+        for a in alumnos:
+            if a.sede_id is not None and a.sede is not None:
+                sedes_map[a.sede_id] = a.sede.nombre
+        num_sedes = len(sedes_map)
+        if num_sedes == 1:
+            sede_id, sede_nombre = next(iter(sedes_map.items()))
+            sede_alcance = 'unica'
+        elif num_sedes > 1:
+            sede_id, sede_nombre = None, None
+            sede_alcance = 'filtrada'
+        else:
+            sede_id, sede_nombre = None, None
+            sede_alcance = 'unica'
+
+        advertencias = []
+        if tasa is None:
+            advertencias.append('No hay tasa BCV registrada; saldo_familiar_ves no disponible.')
+
+        meta = {
+            'calculado_en': ahora_local.isoformat(),
+            'timezone': settings.TIME_ZONE,
+            'periodo': {
+                'tipo': 'corte_actual',
+                'etiqueta': hoy.strftime('%Y-%m-%d'),
+                'desde': None,
+                'hasta': hoy.isoformat(),
+            },
+            'sede': {
+                'alcance': sede_alcance,
+                'id': sede_id,
+                'nombre': sede_nombre,
+                'sedes_incluidas': num_sedes,
+            },
+            'universo': 'Alumnos activos vinculados al representante autenticado',
+            'fuentes': [
+                'portal.ComprobantePago',
+                'cobranza.Mensualidad',
+                'cobranza.TasaBCV',
+                'secretaria.Alumno',
+            ],
+            'calidad': {
+                'estado': 'ok' if not advertencias else 'con_advertencias',
+                'advertencias': advertencias,
+            },
+        }
+
         response = Response({
             'representante': {
                 'nombre': representante.nombre,
@@ -473,15 +599,26 @@ class PortalDashboardView(APIView):
                 'total_penalidades_convenio_usd': str(total_penalidades),
                 'penalidades_convenio': penalidades,
                 'deuda_por_alumno': deuda_por_alumno,
-                'tasa_bcv': tasa_bcv,
+                'tasa_bcv': tasa_bcv_obj,
+                'tasa_bcv_fecha': tasa_bcv_fecha,
+                'saldo_familiar_ves': saldo_familiar_ves,
+                'comprobantes_pendientes_resumen': comprobantes_pendientes_resumen,
+                'composicion_saldo_familiar': composicion_saldo_familiar,
                 'mensualidades_vencidas': mensualidades_vencidas,
                 'proximos_vencimientos': proximos_vencimientos,
                 'otros_conceptos_pendientes': otros_conceptos_pendientes,
             },
+            'tasa_bcv': tasa_bcv_valor,
+            'tasa_bcv_fecha': tasa_bcv_fecha,
+            'saldo_familiar_ves': saldo_familiar_ves,
+            'comprobantes_pendientes_resumen': comprobantes_pendientes_resumen,
+            'composicion_saldo_familiar': composicion_saldo_familiar,
             'ultimos_pagos': PagoHistorialSerializer(
                 ultimos_pagos, many=True,
                 context={'resumenes_operacion': resumenes_ultimos},
             ).data,
+            'calculado_en': ahora_local.isoformat(),
+            'meta': meta,
         })
         response['Cache-Control'] = 'no-store'
         return response
