@@ -15,7 +15,10 @@ export default function CasosCriticos() {
     const { data, loading, apagada, error, stale, refreshing, recargar } = useCargaInteligente(getBandejaInteligente);
     const { ejecutar, modales } = useAccionesCaso(recargar);
     if (apagada) return null;
-    const casos = data?.results.slice(0, MAXIMO) ?? [];
+    // La bandeja es un contrato externo: una respuesta parcial nunca debe
+    // derribar el árbol completo de React después de quitar el skeleton.
+    const resultados = Array.isArray(data?.results) ? data.results : [];
+    const casos = resultados.slice(0, MAXIMO);
 
     return (
         <section className="rounded-[var(--radius-card)] p-4 sm:p-5"

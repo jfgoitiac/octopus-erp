@@ -24,7 +24,7 @@ vi.mock('../api/cobranza.service', () => ({
     crearConvenioInteligente: vi.fn(),
     guardarLineaBaseInteligente: vi.fn(),
 }));
-vi.mock('../context/SedeContext', () => ({ useSede: () => ({ sedeActiva: null, sedes: [] }) }));
+vi.mock('../context/SedeContextValue', () => ({ useSede: () => ({ sedeActiva: null, sedes: [] }) }));
 vi.mock('../components/GradoSelect', () => ({ default: () => <select aria-label="Filtrar por grado" /> }));
 vi.mock('react-toastify', () => ({
     toast: {
@@ -129,6 +129,22 @@ describe('CobranzaInteligenteDashboard', () => {
         montar('director');
         expect(await screen.findByText('Gestión inteligente')).toBeInTheDocument();
         expect(screen.queryByText('Los recordatorios automáticos no están saliendo')).not.toBeInTheDocument();
+    });
+
+    it('no deja la aplicación en blanco si el dashboard llega parcialmente poblado', async () => {
+        m.dashboard.mockResolvedValue({ data: { motor: { activo: false, ultima_ejecucion: 'fecha-invalida' } } });
+        montar('director');
+        expect(await screen.findByText('Gestión inteligente')).toBeInTheDocument();
+        expect(screen.getByText('Los recordatorios automáticos no están saliendo')).toBeInTheDocument();
+        expect(screen.getByText(/No se ha ejecutado nunca en este servidor/)).toBeInTheDocument();
+        expect(screen.getByText('Casos por atender')).toBeInTheDocument();
+    });
+
+    it('no deja la aplicación en blanco si la bandeja omite results', async () => {
+        m.bandeja.mockResolvedValue({ data: { count: 0 } });
+        montar('director');
+        expect(await screen.findByText('Nada requiere atención hoy.')).toBeInTheDocument();
+        expect(screen.getByText('Cobranza')).toBeInTheDocument();
     });
 
     it('la acción sugerida de un caso crítico abre su modal', async () => {

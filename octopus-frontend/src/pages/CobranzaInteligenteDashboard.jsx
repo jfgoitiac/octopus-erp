@@ -25,6 +25,26 @@ import { es } from 'date-fns/locale';
 const ROLES_RESULTADOS = [ROLES.DIRECTOR, ROLES.ADMINISTRADOR, ROLES.SISTEMAS];
 const sinResultados = () => Promise.resolve({ data: null });
 const RESUMEN_VACIO = { total_filas: 0, pagados: 0, parciales: 0, pendientes: 0, monto_cobrado_usd: 0, monto_pendiente_usd: 0 };
+const DASHBOARD_VACIO = {
+    efectividad: { cobrado_al_vencimiento_pct: null, mora_15_pct: null, base_meses: 0 },
+    comparacion_linea_base: null,
+    distribucion_por_etapa: {},
+    ventana_preventiva_dias: 30,
+    bandeja: { casos_abiertos: 0, casos_mas_de_15_dias: 0 },
+    pagos_por_conciliar: 0,
+    envios_7_dias: {},
+    recuperado: { atribuido_usd: 0, total_recuperado_usd: 0, casos_atribuidos: 0, casos_totales: 0 },
+};
+
+const normalizarDashboard = (datos) => datos ? {
+    ...DASHBOARD_VACIO,
+    ...datos,
+    efectividad: { ...DASHBOARD_VACIO.efectividad, ...(datos.efectividad ?? {}) },
+    distribucion_por_etapa: datos.distribucion_por_etapa ?? {},
+    bandeja: { ...DASHBOARD_VACIO.bandeja, ...(datos.bandeja ?? {}) },
+    envios_7_dias: datos.envios_7_dias ?? {},
+    recuperado: { ...DASHBOARD_VACIO.recuperado, ...(datos.recuperado ?? {}) },
+} : null;
 
 /* Mismas claves que CicloCobranza.estado en el backend (no las etapas de las reglas de envío). */
 const ETAPAS = [
@@ -191,8 +211,9 @@ function CarteraPorEtapa({ distribucion, ventanaDias = 30 }) {
 
 /* Sin Celery Beat no se crea ni sale ningún recordatorio: se avisa en vez de mostrar ceros. */
 function MotorDetenido({ motor }) {
-    const ultima = motor.ultima_ejecucion
-        ? `Última ejecución: ${format(new Date(motor.ultima_ejecucion), "d 'de' MMMM, h:mm a", { locale: es })}.`
+    const fechaUltima = motor.ultima_ejecucion ? new Date(motor.ultima_ejecucion) : null;
+    const ultima = fechaUltima && !Number.isNaN(fechaUltima.getTime())
+        ? `Última ejecución: ${format(fechaUltima, "d 'de' MMMM, h:mm a", { locale: es })}.`
         : 'No se ha ejecutado nunca en este servidor.';
     return (
         <div role="alert" className="flex gap-3 rounded-[var(--radius-card)] p-3 sm:p-4 text-sm"
@@ -320,7 +341,7 @@ const CobranzaInteligenteDashboard = () => {
     const configuraModulo = [ROLES.DIRECTOR, ROLES.SISTEMAS].includes(rol);
     const inteligente = useCargaInteligente(veResultados ? getDashboardInteligente : sinResultados);
     const { sedeId } = inteligente;
-    const d = inteligente.data;
+    const d = useMemo(() => normalizarDashboard(inteligente.data), [inteligente.data]);
 
     // autoRefresh: KPIs, barras y tabla se ponen al día solos cuando alguien paga.
     const { lineas, totales, loading, error, retry } = useResumenPorConcepto({ concepto: 'mensualidad', sede: sedeId, autoRefresh: true });
