@@ -24,7 +24,7 @@ vi.mock('../api/cobranza.service', () => ({
     crearConvenioInteligente: vi.fn(),
     guardarLineaBaseInteligente: vi.fn(),
 }));
-vi.mock('../context/SedeContextValue', () => ({ useSede: () => ({ sedeActiva: null, sedes: [] }) }));
+vi.mock('../context/SedeContext', () => ({ useSede: () => ({ sedeActiva: null, sedes: [] }) }));
 vi.mock('../components/GradoSelect', () => ({ default: () => <select aria-label="Filtrar por grado" /> }));
 vi.mock('react-toastify', () => ({
     toast: {
@@ -209,6 +209,25 @@ describe('CobranzaInteligenteDashboard', () => {
         montar('director');
         expect((await screen.findAllByText('Sin base suficiente')).length).toBe(3);
         expect(screen.getByText(/Cobertura parcial/i)).toBeInTheDocument();
+    });
+
+    it('renderiza los metadatos estructurados del backend sin provocar React error #31', async () => {
+        m.dashboard.mockResolvedValueOnce({
+            data: {
+                ...dashboard,
+                meta: {
+                    periodo: {
+                        tipo: 'mes', etiqueta: '2026-12', desde: '2026-12-01', hasta: '2026-12-22',
+                        efectividad_ventana_meses: 3, efectividad_desde: '2026-09-01',
+                    },
+                    sede: { alcance: 'sede', id: 4, nombre: 'Sede Norte', sedes_incluidas: 1 },
+                },
+            },
+        });
+        montar('director');
+        expect(await screen.findByText('2026-12')).toBeInTheDocument();
+        expect(screen.getByText('Sede Norte')).toBeInTheDocument();
+        expect(screen.getByText('Gestión inteligente')).toBeInTheDocument();
     });
 
     it('en una recarga fallida conserva los datos válidos, muestra aviso stale y notifica con toast.error', async () => {

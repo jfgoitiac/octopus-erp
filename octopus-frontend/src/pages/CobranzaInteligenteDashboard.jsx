@@ -70,6 +70,22 @@ const formatearCalculadoEn = (valor) => {
     }
 };
 
+const textoMetaPeriodo = (periodo) => {
+    if (!periodo) return null;
+    if (typeof periodo !== 'object') return String(periodo);
+    if (periodo.etiqueta) return String(periodo.etiqueta);
+    if (periodo.desde && periodo.hasta) return `${periodo.desde} – ${periodo.hasta}`;
+    return null;
+};
+
+const textoMetaSede = (sede) => {
+    if (!sede) return null;
+    if (typeof sede !== 'object') return String(sede);
+    if (sede.nombre) return String(sede.nombre);
+    if (sede.alcance === 'consolidado' || Number(sede.sedes_incluidas) > 1) return 'Todas las sedes';
+    return null;
+};
+
 /* Mes del año escolar a mostrar por defecto: el actual, o el último ya transcurrido. */
 const mesPorDefecto = (lineas) => {
     const hoy = new Date();
@@ -369,8 +385,10 @@ const CobranzaInteligenteDashboard = () => {
     const hayBaseFacturada = facturado > 0 && d?.cartera_mes?.denominador_disponible !== false;
 
     const calculadoEn = formatearCalculadoEn(d?.calculado_en || d?.meta?.calculado_en);
-    const metaSede = d?.meta?.sede || sedeCtx?.sedeActiva?.nombre || (sedeCtx?.sedes?.length > 1 ? 'Todas las sedes' : null);
-    const metaPeriodo = d?.meta?.periodo || etiquetaMes || null;
+    const metaSede = textoMetaSede(d?.meta?.sede)
+        || sedeCtx?.sedeActiva?.nombre
+        || (sedeCtx?.sedes?.length > 1 ? 'Todas las sedes' : null);
+    const metaPeriodo = textoMetaPeriodo(d?.meta?.periodo) || etiquetaMes || null;
     const metaUniverso = d?.meta?.universo || null;
 
     return (
