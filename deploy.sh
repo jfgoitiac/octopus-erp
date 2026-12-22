@@ -13,6 +13,7 @@ SERVICE="${SERVICE:-$PROD_SERVICE_DEFAULT}"
 BRANCH="${BRANCH:-main}"
 BACKEND="$REPO/octopus-api"
 FRONTEND="$REPO/octopus-frontend"
+FRONTEND_BUILD="$FRONTEND/dist-build"
 VENV="$BACKEND/venv/bin"
 
 # ── Guardas de aislamiento staging/producción ─────────────────────
@@ -79,13 +80,18 @@ cd "$FRONTEND"
 npm ci --silent
 
 echo "▶ Compilando frontend..."
-npm run build
+# Nunca compilar dentro de dist/: Vite vacía outDir al comenzar y Nginx sirve
+# esa carpeta en vivo. Eso dejaba ventanas donde los chunks no existían y,
+# después del deploy, rompía pestañas abiertas que aún referenciaban el hash
+# anterior. El build se prepara fuera del directorio publicado.
+rm -rf "$FRONTEND_BUILD"
+npm run build -- --outDir "$FRONTEND_BUILD"
 
 # Comprobación de humo: el build debe incluir los módulos recientes. Se busca
 # el texto de la sección del menú en los bundles; si falta, el dist/ no es el
 # del código recién descargado (build viejo, caché o rama equivocada).
 echo "▶ Verificando que el build incluya el módulo Auditoría Cantina..."
-if ! grep -rqs "Auditoría Cantina" "$FRONTEND/dist/assets"; then
+if ! grep -rqs "Auditoría Cantina" "$FRONTEND_BUILD/assets"; then
     echo "✗ ERROR: el build no contiene 'Auditoría Cantina'. Revisa la rama ($BRANCH) y el build." >&2
     exit 1
 fi
@@ -96,7 +102,7 @@ echo "   ✓ Build verificado"
 # un dist viejo aunque el `git pull` o la instalación se hayan completado.
 echo "▶ Verificando lector móvil de Cantina..."
 for texto in "Escanear producto con cámara" "Escanear tarjeta con cámara"; do
-    if ! grep -rqs "$texto" "$FRONTEND/dist/assets"; then
+    if ! grep -rqs "$texto" "$FRONTEND_BUILD/assets"; then
         echo "✗ ERROR: el build no contiene '$texto'. Revisa la rama ($BRANCH) y el build." >&2
         exit 1
     fi
@@ -169,8 +175,23 @@ verificar_servicio_activo "$SERVICE-celery-beat" "Celery Beat"
 echo "▶ Verificando Redis, Worker y Beat (solo lectura, no reinicia nada)..."
 "$VENV/python" "$BACKEND/manage.py" verificar_celery
 
-# ── 4. Recargar Nginx (el frontend ya está compilado) ─────────────
+# ── 4. Publicar frontend y recargar Nginx ─────────────────────────
 echo ""
+echo "▶ Publicando frontend de forma atómica..."
+mkdir -p "$FRONTEND/dist/assets"
+# Los assets llevan hash y son inmutables. Se agregan los nuevos sin borrar
+# los anteriores para que una pestaña abierta durante el deploy pueda terminar
+# de cargar sus imports dinámicos. index.html se mueve al final: nunca puede
+# apuntar a un chunk que todavía no haya sido publicado.
+cp -a "$FRONTEND_BUILD/assets/." "$FRONTEND/dist/assets/"
+find "$FRONTEND_BUILD" -mindepth 1 -maxdepth 1 \
+    ! -name assets ! -name index.html \
+    -exec cp -a {} "$FRONTEND/dist/" \;
+cp "$FRONTEND_BUILD/index.html" "$FRONTEND/dist/.index.html.new"
+mv -f "$FRONTEND/dist/.index.html.new" "$FRONTEND/dist/index.html"
+rm -rf "$FRONTEND_BUILD"
+echo "   ✓ Frontend publicado sin invalidar chunks anteriores"
+
 echo "▶ Recargando Nginx..."
 sudo systemctl reload nginx
 verificar_servicio_activo nginx "Nginx"
