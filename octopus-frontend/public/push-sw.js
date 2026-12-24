@@ -14,6 +14,20 @@ const ICONO = '/icons/icon-192.png';
 const URL_POR_DEFECTO = '/portal';
 const MENSAJE_REFRESH_FINANZAS = 'PORTAL_REFRESH_FINANZAS';
 
+// Una página antigua todavía puede enviar SKIP_WAITING desde su botón
+// «Recargar». La activación afectaría a todas las pestañas del origen.
+// Esperar a que se cierren permite terminar cobros en la versión activa.
+self.addEventListener('message', (event) => {
+  if (event.data?.type === 'SKIP_WAITING') event.stopImmediatePropagation();
+});
+
+// Workbox elimina las entradas obsoletas de su precache al activarse.
+// Retirar también la antigua caché de chunks: el fallback de Nginx podía
+// haber guardado HTML 200 bajo la URL de un JS que ya no existía.
+self.addEventListener('activate', (event) => {
+  event.waitUntil(caches.delete('app-assets-on-demand'));
+});
+
 async function avisarVentanasRefresh(url) {
   const ventanas = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
   ventanas.forEach((cliente) => {

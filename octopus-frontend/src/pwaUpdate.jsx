@@ -18,46 +18,25 @@ export async function iniciarActualizacionAutomatica() {
     return;
   }
 
-  const actualizar = registerSW({
+  registerSW({
     immediate: true,
     onRegisteredSW(swUrl, registration) {
-      // El navegador solo revisa el sw.js por su cuenta cada ~24h y nada más
-      // en navegaciones completas — en una SPA sin recargas eso significa
-      // que una actualización puede tardar horas/días en notarse. Forzamos
-      // un chequeo cada 5 minutos para que el aviso de "nueva versión" salga
-      // casi apenas termina el deploy.
       if (!registration) return;
-      setInterval(() => {
+      const buscarActualizacion = () => {
         registration.update().catch(() => {
           // Si no hay conexión, el siguiente intervalo volverá a intentar.
         });
-      }, 5 * 60 * 1000);
+      };
+      buscarActualizacion();
+      setInterval(buscarActualizacion, 5 * 60 * 1000);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') buscarActualizacion();
+      });
     },
     onNeedRefresh() {
       toast.info(
-        ({ closeToast }) => (
-          <div>
-            <p style={{ margin: 0 }}>Hay una nueva versión disponible.</p>
-            <button
-              onClick={() => {
-                closeToast();
-                actualizar(true);
-              }}
-              style={{
-                marginTop: 8,
-                padding: '4px 12px',
-                border: 'none',
-                borderRadius: 4,
-                background: '#0fa3b1',
-                color: '#fff',
-                cursor: 'pointer',
-              }}
-            >
-              Recargar
-            </button>
-          </div>
-        ),
-        { autoClose: false, closeOnClick: false },
+        'Hay una nueva versión. Al terminar tus operaciones, cierra todas las pestañas de Octopus y vuelve a abrirlo.',
+        { toastId: 'octopus-version-disponible', autoClose: false, closeOnClick: false },
       );
     },
   });
