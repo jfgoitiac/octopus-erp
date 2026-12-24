@@ -28,7 +28,9 @@ export async function iniciarActualizacionAutomatica() {
       // casi apenas termina el deploy.
       if (!registration) return;
       setInterval(() => {
-        registration.update();
+        registration.update().catch(() => {
+          // Si no hay conexión, el siguiente intervalo volverá a intentar.
+        });
       }, 5 * 60 * 1000);
     },
     onNeedRefresh() {

@@ -46,16 +46,15 @@ export default defineConfig({
         // Handlers de 'push'/'notificationclick' (public/push-sw.js): generateSW
         // no los incluye, sin esto el push llega pero no se muestra.
         importScripts: ['push-sw.js'],
-        // El precache anterior descargaba todos los chunks de todas las áreas
-        // (~6 MB) durante la primera visita. Solo se precachea el shell; los
-        // chunks realmente usados se guardan al navegar mediante la regla de
-        // assets de abajo.
-        globPatterns: ['index.html', '**/*.{ico,svg}'],
+        // La entrada versionada cambia el worker cuando cambia la aplicación.
+        // Los módulos de cada área se almacenan a medida que se usan.
+        globPatterns: ['assets/index-*.js', '**/*.{ico,svg}'],
+        // Las navegaciones deben consultar el HTML vigente en el servidor.
+        navigateFallback: null,
         // Imágenes de perfil/logo del colegio (ej. favicon.png fuente, logos
         // subidos) pueden pesar varios MB -- se sirven vía runtime caching
         // (regla de imágenes abajo) en vez de precachearse en la instalación.
         globIgnores: ['**/*.png'],
-        navigateFallbackDenylist: [/^\/admin/, /^\/api/],
         runtimeCaching: [
           {
             // Configuración pública de marca. Las respuestas autenticadas NO
