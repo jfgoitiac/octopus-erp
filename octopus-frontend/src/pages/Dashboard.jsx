@@ -393,11 +393,9 @@ const Dashboard = () => {
                     </div>
                 </div>
 
-                {/* ── Banda 3: Resumen secundario (Solvencia por grado + Inscripciones compactas) ── */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-                    <SolvenciaGradoBlock />
-                    <InscripcionesBlock />
-                </div>
+                {/* ── Banda 3: Resumen secundario a ancho completo ── */}
+                <SolvenciaGradoBlock />
+                <InscripcionesBlock />
 
                 {/* ── Banda 4: Recargos compacto (solo visible cuando hay regla activa) ── */}
                 <RecargosBlock />

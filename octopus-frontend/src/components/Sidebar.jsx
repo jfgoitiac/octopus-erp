@@ -2,11 +2,9 @@ import { useContext, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { AuthContext } from '../context/AuthContext';
-import { useSede } from '../context/SedeContext';
 import { ROLE_GROUPS } from '../constants/roles';
 import { useConfiguracion } from '../hooks/useConfiguracion';
 import { useSidebarPrefs } from '../hooks/useSidebarPrefs';
-import SedeSwitcher from './SedeSwitcher';
 import logoColegioFallback from '../assets/logo-colegio.png';
 import useResumenAlertas from '../cantina/auditoria/useResumenAlertas';
 import ContadorAlertas from '../cantina/auditoria/components/ContadorAlertas';
@@ -172,7 +170,6 @@ const SidebarNavItem = ({ item, isActive, animationDelay, isFavorito, onToggleFa
 
 const Sidebar = ({ open = false, onClose = () => {} }) => {
   const { user, loading } = useContext(AuthContext);
-  const sedeCtx = useSede();
   const { config } = useConfiguracion();
   const location = useLocation();
   const { favoritos, gruposColapsados, toggleFavorito, toggleGrupo, esFavorito } = useSidebarPrefs(user?.username);
@@ -259,17 +256,6 @@ const Sidebar = ({ open = false, onClose = () => {} }) => {
           <X size={16} />
         </button>
       </div>
-
-      {/* Selector de sede — visible si hay sedes disponibles */}
-      {sedeCtx && sedeCtx.sedes?.length > 0 && (
-        <div className="pt-2 flex-shrink-0">
-          <SedeSwitcher
-            sedes={sedeCtx.sedes}
-            sedeActiva={sedeCtx.sedeActiva}
-            onCambiar={sedeCtx.cambiarSede}
-          />
-        </div>
-      )}
 
       {/* Navegación — única zona que scrollea */}
       <nav className="flex-1 min-h-0 overflow-y-auto px-2.5 pb-2 custom-scrollbar">
