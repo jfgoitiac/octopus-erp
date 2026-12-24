@@ -18,22 +18,22 @@ const PERIODOS = [
 ];
 
 const colorAvance = (pct) => {
-    if (pct >= 70) return '#16a34a';
-    if (pct >= 40) return '#d97706';
-    return '#4f6ef7';
+    if (pct >= 70) return '#15803d';
+    if (pct >= 40) return '#b45309';
+    return 'var(--pb)';
 };
 
 const RecargosSkeleton = () => (
     <Card titulo="Cobro de recargos" className="anim-scale-in">
-        <div className="space-y-4 animate-pulse">
+        <div className="space-y-3 animate-pulse">
             <div className="h-4 w-56 rounded" style={{ background: 'var(--border)' }} />
-            <div className="h-3 w-full rounded-full" style={{ background: 'var(--border)' }} />
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="h-2.5 w-full rounded-full" style={{ background: 'var(--border)' }} />
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
                 {[0, 1, 2, 3].map((i) => (
                     <div
                         key={i}
-                        className="h-20 rounded-xl"
-                        style={{ background: 'var(--bg)', border: '0.5px solid var(--border)' }}
+                        className="h-16 rounded-xl"
+                        style={{ background: 'var(--bg)', border: '1px solid var(--border)' }}
                     />
                 ))}
             </div>
@@ -52,7 +52,7 @@ const describirRegla = (regla) => {
     let vigencia = '';
     if (regla.vigente_desde) {
         try {
-            vigencia = ` · vigente desde ${format(parseISO(regla.vigente_desde), "d MMM yyyy", { locale: es })}`;
+            vigencia = ` · vigente desde ${format(parseISO(regla.vigente_desde), 'd MMM yyyy', { locale: es })}`;
         } catch {
             vigencia = '';
         }
@@ -62,19 +62,19 @@ const describirRegla = (regla) => {
 
 const MiniStat = ({ icon: Icon, label, value, sub, color, bg }) => (
     <div
-        className="flex items-start gap-3 rounded-xl p-3 sm:p-3.5"
-        style={{ background: 'var(--bg)', border: '0.5px solid var(--border)' }}
+        className="flex items-start gap-2.5 rounded-xl p-2.5 sm:p-3"
+        style={{ background: 'var(--bg)', border: '1px solid var(--border)' }}
     >
-        <div className="p-2 rounded-lg shrink-0" style={{ background: bg, color }}>
-            <Icon size={15} />
+        <div className="p-1.5 rounded-lg shrink-0" style={{ background: bg, color }} aria-hidden="true">
+            <Icon size={14} />
         </div>
         <div className="min-w-0">
-            <p className="text-[11px] truncate" style={{ color: 'var(--ash)' }}>{label}</p>
-            <p className="text-base sm:text-lg font-semibold tabular-nums leading-tight mt-0.5" style={{ color: 'var(--jet)' }}>
+            <p className="text-[11px] font-medium truncate" style={{ color: 'var(--jet-mid)' }}>{label}</p>
+            <p className="text-sm sm:text-base font-semibold tabular-nums leading-tight mt-0.5" style={{ color: 'var(--jet)' }}>
                 {value}
             </p>
             {sub && (
-                <p className="text-[11px] mt-0.5 truncate" style={{ color: 'var(--ash)' }}>
+                <p className="text-[11px] mt-0.5 truncate tabular-nums" style={{ color: 'var(--jet-mid)' }}>
                     {sub}
                 </p>
             )}
@@ -83,9 +83,10 @@ const MiniStat = ({ icon: Icon, label, value, sub, color, bg }) => (
 );
 
 const RecargosBlock = () => {
-    const { user } = useContext(AuthContext);
+    const { user } = useContext(AuthContext) || {};
     const rol = (user?.rol || '').toLowerCase().trim();
     const visible = ROLE_GROUPS.SOLVENCIA_DASHBOARD.includes(rol);
+    const canMorosos = ROLE_GROUPS.MORA.includes(rol);
     const navigate = useNavigate();
 
     const [periodo, setPeriodo] = useState('mes');
@@ -99,10 +100,10 @@ const RecargosBlock = () => {
 
     if (error) {
         return (
-            <Card titulo="Cobro de recargos" className="anim-scale-in card-lift">
+            <Card titulo="Cobro de recargos" className="anim-scale-in">
                 <div className="flex flex-col items-center gap-3 py-6">
-                    <AlertTriangle size={24} style={{ color: '#dc2626' }} />
-                    <p className="text-sm text-center" style={{ color: 'var(--ash)' }}>
+                    <AlertTriangle size={24} style={{ color: 'var(--red)' }} aria-hidden="true" />
+                    <p className="text-sm text-center" style={{ color: 'var(--jet-mid)' }}>
                         No se pudo cargar el resumen de recargos.
                     </p>
                     <button
@@ -127,7 +128,7 @@ const RecargosBlock = () => {
 
     return (
         <Card
-            className="anim-scale-in card-lift"
+            className="anim-scale-in"
             titulo="Cobro de recargos"
             subtitulo={subtituloRegla || periodoEtiqueta}
             accion={
@@ -136,7 +137,7 @@ const RecargosBlock = () => {
                         role="group"
                         aria-label="Período de recargos"
                         className="inline-flex rounded-lg p-0.5 w-full sm:w-auto"
-                        style={{ background: 'var(--bg)', border: '0.5px solid var(--border-md)' }}
+                        style={{ background: 'var(--bg)', border: '1px solid var(--border-md)' }}
                     >
                         {PERIODOS.map((p) => {
                             const selected = periodo === p.id;
@@ -149,7 +150,7 @@ const RecargosBlock = () => {
                                     className="flex-1 sm:flex-initial px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors min-h-[32px]"
                                     style={{
                                         background: selected ? 'var(--pb)' : 'transparent',
-                                        color: selected ? '#fff' : 'var(--ash)',
+                                        color: selected ? '#fff' : 'var(--jet-mid)',
                                     }}
                                 >
                                     {p.label}
@@ -157,37 +158,38 @@ const RecargosBlock = () => {
                             );
                         })}
                     </div>
-                    <button
-                        type="button"
-                        onClick={() => navigate('/morosos')}
-                        className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium min-h-[34px] w-full sm:w-auto"
-                        style={{ border: '0.5px solid var(--border-md)', color: 'var(--pb)' }}
-                    >
-                        Ver morosos
-                        <ArrowRight size={13} />
-                    </button>
+                    {canMorosos && (
+                        <button
+                            type="button"
+                            onClick={() => navigate('/morosos')}
+                            className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium min-h-[34px] w-full sm:w-auto"
+                            style={{ border: '1px solid var(--border-md)', color: 'var(--pb-mid)' }}
+                        >
+                            Ver morosos
+                            <ArrowRight size={13} />
+                        </button>
+                    )}
                 </div>
             }
         >
-            <div className={`space-y-4 transition-opacity ${loading ? 'opacity-60' : 'opacity-100'}`}>
-                {/* Progreso principal: "cuánto se ha recolectado de tanto" */}
+            <div className={`space-y-3 transition-opacity ${loading ? 'opacity-60' : 'opacity-100'}`}>
                 <div
-                    className="rounded-xl p-3.5 sm:p-4"
-                    style={{ background: 'var(--bg)', border: '0.5px solid var(--border)' }}
+                    className="rounded-xl p-3"
+                    style={{ background: 'var(--bg)', border: '1px solid var(--border)' }}
                 >
                     <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between">
-                        <p className="text-sm sm:text-base font-semibold tabular-nums" style={{ color: 'var(--jet)' }}>
-                            <span style={{ color: '#16a34a' }}>${fmt(resumen.recolectado_usd, 2)}</span>
-                            <span className="font-normal text-xs sm:text-sm mx-1.5" style={{ color: 'var(--ash)' }}>
+                        <p className="text-sm font-semibold tabular-nums" style={{ color: 'var(--jet)' }}>
+                            <span style={{ color: '#15803d' }}>${fmt(resumen.recolectado_usd, 2)}</span>
+                            <span className="font-normal text-xs mx-1.5" style={{ color: 'var(--jet-mid)' }}>
                                 recolectados de
                             </span>
                             <span>${fmt(resumen.total_esperado_usd, 2)}</span>
-                            <span className="font-normal text-xs sm:text-sm ml-1" style={{ color: 'var(--ash)' }}>
+                            <span className="font-normal text-xs ml-1" style={{ color: 'var(--jet-mid)' }}>
                                 esperados ({periodoEtiqueta})
                             </span>
                         </p>
                         <span
-                            className="text-xs sm:text-sm font-bold tabular-nums"
+                            className="text-xs font-bold tabular-nums"
                             style={{ color: barColor }}
                         >
                             {pct.toFixed(1)}% recaudado
@@ -195,7 +197,7 @@ const RecargosBlock = () => {
                     </div>
 
                     <div
-                        className="w-full h-2.5 rounded-full overflow-hidden mt-2.5"
+                        className="w-full h-2 rounded-full overflow-hidden mt-2"
                         style={{ background: 'var(--border)' }}
                         role="progressbar"
                         aria-valuenow={pct}
@@ -209,7 +211,7 @@ const RecargosBlock = () => {
                         />
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 mt-2 text-[11px]" style={{ color: 'var(--ash)' }}>
+                    <div className="flex flex-wrap items-center justify-between gap-2 mt-1.5 text-[11px] tabular-nums" style={{ color: 'var(--jet-mid)' }}>
                         <span>
                             Pendiente por cobrar:{' '}
                             <strong style={{ color: 'var(--jet)' }}>${fmt(resumen.pendiente_usd, 2)}</strong>
@@ -221,30 +223,29 @@ const RecargosBlock = () => {
                     </div>
                 </div>
 
-                {/* Tarjetas de métricas detalladas */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
                     <MiniStat
                         icon={BadgeDollarSign}
                         label="Recolectado"
                         value={`$${fmt(resumen.recolectado_usd, 2)}`}
                         sub={`${resumen.alumnos_cobrados} alumno${resumen.alumnos_cobrados === 1 ? '' : 's'} · ${resumen.cantidad_cobrados} cobro${resumen.cantidad_cobrados === 1 ? '' : 's'}`}
-                        color="#16a34a"
-                        bg="#dcfce7"
+                        color="#15803d"
+                        bg="var(--green-light)"
                     />
                     <MiniStat
                         icon={Clock}
-                        label="Pendiente por cobrar"
+                        label="Pendiente"
                         value={`$${fmt(resumen.pendiente_usd, 2)}`}
                         sub={`${resumen.alumnos_pendientes} alumno${resumen.alumnos_pendientes === 1 ? '' : 's'} · ${resumen.cantidad_pendientes} cuota${resumen.cantidad_pendientes === 1 ? '' : 's'}`}
-                        color="#d97706"
-                        bg="#fef3c7"
+                        color="#b45309"
+                        bg="var(--yellow-light)"
                     />
                     <MiniStat
                         icon={Target}
                         label="Total devengado"
                         value={`$${fmt(resumen.total_esperado_usd, 2)}`}
-                        sub={`${pct.toFixed(1)}% de efectividad`}
-                        color="#4f6ef7"
+                        sub={`${pct.toFixed(1)}% efectividad`}
+                        color="var(--pb-mid)"
                         bg="var(--pb-light)"
                     />
                     <MiniStat
@@ -252,8 +253,8 @@ const RecargosBlock = () => {
                         label="Cobrado hoy"
                         value={`$${fmt(resumen.cobrado_hoy_usd, 2)}`}
                         sub={`${resumen.cantidad_cobrados_hoy} recargo${resumen.cantidad_cobrados_hoy === 1 ? '' : 's'} hoy`}
-                        color="#7c3aed"
-                        bg="#ede9fe"
+                        color="var(--violet)"
+                        bg="var(--violet-light)"
                     />
                 </div>
             </div>

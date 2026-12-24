@@ -1,270 +1,406 @@
-import { useRef, useMemo, useEffect, useState, memo } from 'react';
-import { format } from 'date-fns';
+import { useContext, useMemo } from 'react';
+import { format, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useNavigate } from 'react-router-dom';
-import { toast } from 'react-toastify';
 import {
-    Users, AlertTriangle, TrendingUp, BookOpen,
-    DollarSign, Wallet, CheckCircle, UserMinus, Award, RefreshCw, Sparkles,
-    Download, Flag, Check, UserRoundCheck, Filter,
+    Users, AlertTriangle, CheckCircle2, Wallet, RefreshCw, Plus,
+    ArrowRight, TrendingUp, TrendingDown, FileCheck2, AlertCircle,
 } from 'lucide-react';
+import { AuthContext } from '../context/AuthContext';
+import { ROLES, ROLE_GROUPS } from '../constants/roles';
 import { useDashboardStats } from '../hooks/useDashboardStats';
 import KpiCard from '../components/dashboard/KpiCard';
-import DonutChart from '../components/dashboard/DonutChart';
 import DashboardSkeleton from '../components/dashboard/DashboardSkeleton';
+import PendientesOperativosBlock from '../components/dashboard/PendientesOperativosBlock';
+import TendenciaDashboardBlock from '../components/dashboard/TendenciaDashboardBlock';
 import InscripcionesBlock from '../components/dashboard/InscripcionesBlock';
 import SolvenciaGradoBlock from '../components/dashboard/SolvenciaGradoBlock';
 import RecargosBlock from '../components/dashboard/RecargosBlock';
-import MorosidadChartBlock from '../components/dashboard/MorosidadChartBlock';
 import { fmt } from '../utils/format';
 import { PageHeader } from '../components/ui/PageHeader';
-import { Card } from '../components/ui/Card';
 
-// ─── pequeños helpers de UI locales ──────────────────────────────────────────
+const formatBcvFecha = (rawFecha) => {
+    if (!rawFecha) return 'Fecha sin confirmar';
+    try {
+        return format(parseISO(String(rawFecha)), 'd MMM yyyy', { locale: es });
+    } catch {
+        return 'Fecha sin confirmar';
+    }
+};
 
-const Legend = memo(({ items }) => (
-    <div className="flex flex-wrap gap-x-4 gap-y-1.5 mt-3 justify-center">
-        {items.map(item => (
-            // Stable key on label — avoids DOM destruction when value updates
-            <div key={item.label} className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ background: item.color }} />
-                <span className="text-[11px]" style={{ color: 'var(--ash)' }}>{item.label}</span>
-                <span className="text-[11px] font-medium" style={{ color: 'var(--jet)' }}>{item.value}</span>
-            </div>
-        ))}
-    </div>
-));
-Legend.displayName = 'Legend';
-
-const Provenance = ({ updatedAt, compact = false }) => (
-    <details className={compact ? 'text-[10px]' : 'text-xs'}>
-        <summary className="cursor-pointer list-none underline underline-offset-2" style={{ color: 'var(--ash)' }}>
-            Origen y método
-        </summary>
-        <div className="mt-2 rounded-lg p-2.5 leading-relaxed" style={{ background: 'var(--bg)', color: 'var(--ash)', border: '0.5px solid var(--border)' }}>
-            Fuente: <strong style={{ color: 'var(--jet)' }}>Cobranza y registro académico</strong><br />
-            Actualizado: <strong style={{ color: 'var(--jet)' }}>{updatedAt}</strong><br />
-            Método: <strong style={{ color: 'var(--jet)' }}>reglas analíticas v1.0</strong> (sin IA generativa).
-        </div>
-    </details>
-);
-
-const ChartHeader = ({ updatedAt, action }) => (
-    <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
-        <span className="text-[10px]" style={{ color: 'var(--ash)' }}>Datos actualizados {updatedAt}</span>
-        <div className="flex items-center gap-2">
-            {action}
-            <Provenance updatedAt={updatedAt} compact />
-        </div>
-    </div>
-);
-
-// Hover handled via direct DOM mutation — avoids a React re-render per mouse event.
-const CobranzaFila = memo(({ icon: Icon, label, value, color, bg }) => {
-    const rowRef    = useRef(null);
-    const timerRef  = useRef(null);
-
-    useEffect(() => () => clearTimeout(timerRef.current), []);
-
-    const activate   = () => { if (rowRef.current) rowRef.current.style.boxShadow = `0 4px 16px ${color}20`; };
-    const deactivate = () => { if (rowRef.current) rowRef.current.style.boxShadow = ''; };
-    const onTouchStart = () => { clearTimeout(timerRef.current); activate(); };
-    const onTouchEnd   = () => { timerRef.current = setTimeout(deactivate, 200); };
-
-    return (
-        <div
-            ref={rowRef}
-            className="flex items-center gap-3 rounded-lg px-3 py-3"
-            style={{
-                background: 'var(--bg)',
-                border: '0.5px solid var(--border)',
-                transition: 'box-shadow 0.2s ease',
-            }}
-            onMouseEnter={activate}
-            onMouseLeave={deactivate}
-            onTouchStart={onTouchStart}
-            onTouchEnd={onTouchEnd}
-        >
-            <div className="p-2 rounded-lg flex-shrink-0" style={{ background: bg, color }}>
-                <Icon size={15} />
-            </div>
-            <div>
-                <p className="text-[10px]" style={{ color: 'var(--ash)' }}>{label}</p>
-                <p className="text-sm font-semibold" style={{ color: 'var(--jet)' }}>{value}</p>
-            </div>
-        </div>
-    );
-});
-CobranzaFila.displayName = 'CobranzaFila';
-
-// ─── componente principal ─────────────────────────────────────────────────────
+const colorSolvencia = (pct) => {
+    if (pct >= 80) return '#15803d';
+    if (pct >= 50) return '#b45309';
+    return 'var(--red)';
+};
 
 const Dashboard = () => {
-    const { raw: s, loading, error, retry, financialData, genderData, totalGender, kpi } =
-        useDashboardStats();
+    const { user } = useContext(AuthContext) || {};
+    const rol = (user?.rol || '').toLowerCase().trim();
     const navigate = useNavigate();
-    const [feedback, setFeedback] = useState(null);
-    const [showHumanReview, setShowHumanReview] = useState(false);
 
-    // date-fns format with locale is non-trivial; compute once per mount, not every render
-    const today = useMemo(
-        () => format(new Date(), "d 'de' MMMM 'de' yyyy", { locale: es }),
-        []
-    );
-    const updatedAt = useMemo(
-        () => format(new Date(), "d MMM yyyy, HH:mm", { locale: es }),
-        [s]
-    );
+    const {
+        hasData,
+        loading,
+        refreshing,
+        error,
+        refreshError,
+        consultadoEn,
+        retry,
+        sedeActiva,
+        periodoEscolar,
+        tasaBcvFecha,
+        tasaBcvFuente,
+        recaudacionMes,
+        cartera,
+        pendientesOperativos,
+        topGradosMora,
+        nums,
+        kpi,
+    } = useDashboardStats();
 
-    const registerFeedback = (type) => {
-        const entry = { type, createdAt: new Date().toISOString(), screen: 'dashboard' };
-        const history = JSON.parse(localStorage.getItem('octopus.dashboard.feedback') || '[]');
-        localStorage.setItem('octopus.dashboard.feedback', JSON.stringify([...history, entry].slice(-50)));
-        setFeedback(type);
-        toast.success(type === 'confirmada' ? 'Observación confirmada y registrada.' : 'Observación reportada para revisión.');
-    };
+    const canRegistrarPago = ROLE_GROUPS.CAJA.includes(rol);
+    const canMorosos = ROLE_GROUPS.MORA.includes(rol);
+    const canRevisarComprobantes = [
+        ROLES.DIRECTOR,
+        ROLES.SISTEMAS,
+        ROLES.ADMINISTRADOR,
+        ROLES.COBRANZA,
+    ].includes(rol);
 
-    const exportSummary = () => {
-        const rows = [
-            ['Métrica', 'Valor'], ['Alumnos activos', kpi.totalActivos], ['Solventes', kpi.solventes],
-            ['En mora', kpi.morosos], ['Cobrado hoy USD', kpi.cobradoHoyUsd], ['Cobrado hoy VES', kpi.cobradoHoyVes],
-        ];
-        const blob = new Blob([rows.map(row => row.join(',')).join('\n')], { type: 'text/csv;charset=utf-8' });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url; link.download = 'resumen-dashboard.csv'; link.click();
-        URL.revokeObjectURL(url);
-    };
+    const consultadoTxt = useMemo(() => {
+        if (!consultadoEn) return null;
+        try {
+            return `Consultado ${format(consultadoEn, 'HH:mm', { locale: es })}`;
+        } catch {
+            return null;
+        }
+    }, [consultadoEn]);
 
-    if (loading) return <DashboardSkeleton />;
+    const subtituloHeader = useMemo(() => {
+        const parts = [];
+        if (periodoEscolar) parts.push(`Período ${periodoEscolar}`);
+        parts.push(sedeActiva?.nombre || 'Todas las sedes');
+        if (consultadoTxt) parts.push(consultadoTxt);
+        return parts.join(' · ');
+    }, [periodoEscolar, sedeActiva?.nombre, consultadoTxt]);
 
-    if (error) return (
-        <div className="flex flex-col items-center gap-4 p-20">
-            <AlertTriangle size={36} style={{ color: '#dc2626' }} />
-            <p className="text-sm" style={{ color: 'var(--ash)' }}>
-                No fue posible actualizar los datos. No se generó ninguna sugerencia para evitar conclusiones poco confiables.
-            </p>
-            <div className="flex flex-wrap justify-center gap-2">
-                <button onClick={retry} className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium min-h-[44px]" style={{ background: 'var(--pb)', color: '#fff' }}><RefreshCw size={14} />Probar consulta alternativa</button>
-                <button onClick={() => setShowHumanReview(true)} className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium min-h-[44px]" style={{ border: '0.5px solid var(--border-md)', color: 'var(--jet)' }}><UserRoundCheck size={14} />Solicitar revisión humana</button>
+    const bcvFechaLabel = useMemo(() => formatBcvFecha(tasaBcvFecha), [tasaBcvFecha]);
+
+    if (loading && !hasData) return <DashboardSkeleton />;
+
+    if (error && !hasData) {
+        return (
+            <div className="flex flex-col items-center justify-center gap-4 py-16 px-4 text-center">
+                <AlertTriangle size={36} style={{ color: 'var(--red)' }} aria-hidden="true" />
+                <div className="max-w-md space-y-1">
+                    <p className="text-base font-semibold" style={{ color: 'var(--jet)' }}>
+                        No se pudo cargar el panel de control
+                    </p>
+                    <p className="text-sm" style={{ color: 'var(--jet-mid)' }}>
+                        Verifica tu conexión e intenta nuevamente.
+                    </p>
+                </div>
+                <button
+                    type="button"
+                    onClick={retry}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium min-h-[44px]"
+                    style={{ background: 'var(--pb)', color: '#fff' }}
+                >
+                    <RefreshCw size={15} />
+                    Reintentar
+                </button>
             </div>
-            {showHumanReview && <p className="text-xs" style={{ color: '#166534' }}>Solicitud registrada para revisión humana.</p>}
-        </div>
-    );
+        );
+    }
+
+    const solvenciaColor = colorSolvencia(nums.porcentajeSolvencia);
+
+    const comprobantesUrgentes = pendientesOperativos?.comprobantesPorRevisar ?? 0;
+    const mora30Urgente = cartera?.moraMayor30dAlumnos ?? 0;
+
+    const accionPrioritaria = comprobantesUrgentes > 0
+        ? {
+            icon: FileCheck2,
+            bg: 'var(--yellow-light)',
+            border: 'rgba(180, 83, 9, 0.25)',
+            color: '#92400e',
+            text: `${fmt(comprobantesUrgentes)} comprobante${comprobantesUrgentes === 1 ? '' : 's'} por revisar${
+                pendientesOperativos?.comprobantesMontoUsd != null
+                    ? ` ($${fmt(pendientesOperativos.comprobantesMontoUsd, 2)})`
+                    : ''
+            }`,
+            ctaLabel: 'Revisar',
+            canClick: canRevisarComprobantes,
+            to: '/comprobantes/revision',
+        }
+        : mora30Urgente > 0
+            ? {
+                icon: AlertCircle,
+                bg: 'var(--red-light)',
+                border: 'rgba(158, 43, 37, 0.25)',
+                color: 'var(--red)',
+                text: `${fmt(mora30Urgente)} alumno${mora30Urgente === 1 ? '' : 's'} con mora mayor a 30 días${
+                    cartera?.moraMayor30dUsd != null
+                        ? ` ($${fmt(cartera.moraMayor30dUsd, 2)})`
+                        : ''
+                }`,
+                ctaLabel: 'Ver morosos',
+                canClick: canMorosos,
+                to: '/morosos',
+            }
+            : null;
+
+    const variacionCaja = recaudacionMes?.variacionCajaPct;
+    const recaudacionValue = recaudacionMes?.cobradoDevengoUsd != null
+        ? `$${fmt(recaudacionMes.cobradoDevengoUsd, 2)}`
+        : kpi.cobradoHoyUsd;
+    const recaudacionSub = recaudacionMes?.exigibleUsd != null
+        ? `de $${fmt(recaudacionMes.exigibleUsd, 2)} exigibles`
+        : 'Recaudación registrada hoy';
+
+    const carteraValue = cartera?.vencidaUsd != null
+        ? `$${fmt(cartera.vencidaUsd, 2)}`
+        : `${kpi.morosos} alumnos`;
+    const carteraSub = cartera?.vencidaAlumnos != null
+        ? `${fmt(cartera.vencidaAlumnos)} alumno${cartera.vencidaAlumnos === 1 ? '' : 's'}${
+            cartera.vencidaCuotas != null ? ` · ${fmt(cartera.vencidaCuotas)} cuotas` : ''
+        }`
+        : 'Alumnos en mora';
 
     return (
         <div>
             <PageHeader
                 titulo="Panel de control"
-                descripcion={today}
+                descripcion={subtituloHeader}
                 acciones={
-                    <div className="flex gap-2 w-full sm:w-auto">
-                        <button onClick={exportSummary} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium min-h-[44px] justify-center" style={{ background: 'var(--porcelain)', border: '0.5px solid var(--border-md)', color: 'var(--ash)' }}><Download size={12} />Exportar</button>
-                        <button onClick={retry} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-opacity hover:opacity-80 min-h-[44px] justify-center" style={{ background: 'var(--porcelain)', border: '0.5px solid var(--border-md)', color: 'var(--ash)' }}><RefreshCw size={12} />Actualizar</button>
+                    <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 w-full sm:w-auto">
+                        <button
+                            type="button"
+                            onClick={retry}
+                            disabled={refreshing}
+                            aria-label="Actualizar datos del panel"
+                            className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium min-h-[40px] transition-opacity hover:opacity-85 disabled:opacity-60"
+                            style={{
+                                background: 'var(--surface)',
+                                border: '1px solid var(--border-md)',
+                                color: 'var(--jet)',
+                            }}
+                        >
+                            <RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} aria-hidden="true" />
+                            {refreshing ? 'Actualizando...' : 'Actualizar'}
+                        </button>
+                        {canRegistrarPago && (
+                            <button
+                                type="button"
+                                onClick={() => navigate('/cobranza')}
+                                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold min-h-[40px] transition-opacity hover:opacity-90"
+                                style={{ background: 'var(--pb)', color: '#fff' }}
+                            >
+                                <Plus size={15} aria-hidden="true" />
+                                Registrar pago
+                            </button>
+                        )}
                     </div>
                 }
             />
 
-            <div className="flex flex-col gap-5">
-            <Card className="anim-scale-in dashboard-insight-new" padding="normal">
-                <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                    <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2 mb-1"><Sparkles size={15} style={{ color: 'var(--pb)' }} /><span className="text-sm font-semibold" style={{ color: 'var(--jet)' }}>Lectura asistida</span></div>
-                        <p className="text-sm" style={{ color: 'var(--ash)' }}>
-                            {s.morosos > 0 ? `Los datos disponibles sugieren revisar ${kpi.morosos} cuentas en mora antes de priorizar la cobranza de hoy.` : 'Los datos disponibles no muestran cuentas en mora para priorizar hoy.'}
-                        </p>
-                        <div className="mt-2"><Provenance updatedAt={updatedAt} /></div>
+            <div className="flex flex-col gap-4 sm:gap-5">
+                {/* Banner discreto cuando falla un refresco pero conservamos datos válidos */}
+                {refreshError && (
+                    <div
+                        role="status"
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-xs"
+                        style={{
+                            background: 'var(--yellow-light)',
+                            border: '1px solid rgba(180, 83, 9, 0.25)',
+                            color: '#92400e',
+                        }}
+                    >
+                        <span className="inline-flex items-center gap-2 font-medium">
+                            <AlertTriangle size={14} aria-hidden="true" />
+                            No se pudo actualizar. Mostrando los últimos datos disponibles.
+                        </span>
+                        <button
+                            type="button"
+                            onClick={retry}
+                            className="font-semibold underline underline-offset-2 min-h-[32px] px-1"
+                        >
+                            Reintentar
+                        </button>
                     </div>
-                    <div className="flex flex-wrap gap-2 shrink-0">
-                        <button onClick={() => navigate('/morosos')} className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold" style={{ background: 'var(--pb)', color: '#fff' }}><Filter size={13} />Filtrar mora</button>
-                        <button onClick={() => navigate('/cobranza/dashboard')} className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold" style={{ border: '0.5px solid var(--border-md)', color: 'var(--jet)' }}>Profundizar</button>
-                        <button onClick={() => registerFeedback('confirmada')} aria-label="Confirmar observación" className="inline-flex min-h-[36px] items-center justify-center rounded-lg px-2.5" style={{ border: '0.5px solid var(--border-md)', color: 'var(--ash)' }} title="Confirmar observación"><Check size={14} /></button>
-                        <button onClick={() => registerFeedback('reportada')} aria-label="Reportar observación" className="inline-flex min-h-[36px] items-center justify-center rounded-lg px-2.5" style={{ border: '0.5px solid var(--border-md)', color: 'var(--ash)' }} title="Reportar observación"><Flag size={14} /></button>
+                )}
+
+                {/* Strip compacto de acción urgente para primer viewport (especialmente 360×640) */}
+                {accionPrioritaria && (
+                    <div
+                        className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl px-3.5 py-2.5"
+                        style={{
+                            background: accionPrioritaria.bg,
+                            border: `1px solid ${accionPrioritaria.border}`,
+                            color: accionPrioritaria.color,
+                        }}
+                    >
+                        <div className="flex items-center gap-2 min-w-0">
+                            <accionPrioritaria.icon size={16} className="shrink-0" aria-hidden="true" />
+                            <p className="text-xs sm:text-sm font-medium tabular-nums">
+                                {accionPrioritaria.text}
+                            </p>
+                        </div>
+                        {accionPrioritaria.canClick && (
+                            <button
+                                type="button"
+                                onClick={() => navigate(accionPrioritaria.to)}
+                                className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1.5 rounded-lg min-h-[34px] shrink-0"
+                                style={{ background: 'rgba(255,255,255,0.75)', color: accionPrioritaria.color }}
+                            >
+                                {accionPrioritaria.ctaLabel}
+                                <ArrowRight size={13} aria-hidden="true" />
+                            </button>
+                        )}
+                    </div>
+                )}
+
+                {/* ── Banda 1: 4 KPIs prioritarios ── */}
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                    <KpiCard
+                        icon={Wallet}
+                        label="Recaudación del mes"
+                        value={recaudacionValue}
+                        sub={recaudacionSub}
+                        iconBg="var(--pb-light)"
+                        iconColor="var(--pb-mid)"
+                        delay={0}
+                        badge={
+                            <div className="flex flex-wrap items-center gap-1">
+                                {recaudacionMes?.cumplimientoPct != null && (
+                                    <span
+                                        className="text-[11px] font-semibold px-1.5 py-0.5 rounded-full tabular-nums"
+                                        style={{ background: 'var(--pb-light)', color: 'var(--pb-mid)' }}
+                                    >
+                                        {recaudacionMes.cumplimientoPct.toFixed(0)}%
+                                    </span>
+                                )}
+                                {variacionCaja != null && variacionCaja !== 0 && (
+                                    <span
+                                        className="inline-flex items-center gap-0.5 text-[11px] font-semibold px-1.5 py-0.5 rounded-full tabular-nums"
+                                        style={{
+                                            background: variacionCaja > 0 ? 'var(--green-light)' : 'var(--red-light)',
+                                            color: variacionCaja > 0 ? '#166534' : 'var(--red)',
+                                        }}
+                                        title="Variación de caja vs. mes anterior"
+                                    >
+                                        {variacionCaja > 0 ? <TrendingUp size={10} /> : <TrendingDown size={10} />}
+                                        {variacionCaja > 0 ? '+' : ''}{variacionCaja.toFixed(1)}%
+                                    </span>
+                                )}
+                            </div>
+                        }
+                        footer={
+                            <span className="text-[11px] font-medium tabular-nums" style={{ color: 'var(--jet-mid)' }}>
+                                {nums.pagosHoyCount > 0
+                                    ? `Hoy: ${kpi.cobradoHoyUsd} (${kpi.pagosHoyCount} ${nums.pagosHoyCount === 1 ? 'pago' : 'pagos'})`
+                                    : 'Sin pagos hoy'}
+                            </span>
+                        }
+                    />
+
+                    <KpiCard
+                        icon={AlertTriangle}
+                        label="Cartera vencida"
+                        value={carteraValue}
+                        sub={carteraSub}
+                        iconBg="var(--red-light)"
+                        iconColor="var(--red)"
+                        delay={40}
+                        footer={
+                            canMorosos ? (
+                                <button
+                                    type="button"
+                                    onClick={() => navigate('/morosos')}
+                                    className="inline-flex items-center gap-1 text-[11px] font-semibold underline underline-offset-2"
+                                    style={{ color: 'var(--pb-mid)' }}
+                                >
+                                    Ver morosos
+                                    <ArrowRight size={12} aria-hidden="true" />
+                                </button>
+                            ) : (
+                                <span className="text-[11px]" style={{ color: 'var(--jet-mid)' }}>
+                                    Saldo vencido
+                                </span>
+                            )
+                        }
+                    />
+
+                    <KpiCard
+                        icon={CheckCircle2}
+                        label="Solvencia"
+                        value={kpi.porcentajeSolvencia}
+                        sub={`${kpi.solventes} de ${kpi.baseCobrable} cobrables (excl. becados)`}
+                        iconBg="var(--green-light)"
+                        iconColor="#15803d"
+                        delay={80}
+                        progress={{
+                            value: nums.porcentajeSolvencia,
+                            color: solvenciaColor,
+                            label: 'Porcentaje de solvencia',
+                        }}
+                    />
+
+                    <KpiCard
+                        icon={Users}
+                        label="Matrícula activa"
+                        value={kpi.totalActivos}
+                        sub={`${kpi.becados} becados · ${kpi.inactivos} retirados`}
+                        iconBg="var(--violet-light)"
+                        iconColor="var(--violet)"
+                        delay={120}
+                    />
+                </div>
+
+                {/* Nota contextual discreta de tasa BCV (sin KPI card duplicada) */}
+                <div
+                    className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-xl px-3.5 py-2 text-xs tabular-nums"
+                    style={{ background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--jet-mid)' }}
+                >
+                    <span>
+                        Referencia BCV:{' '}
+                        <strong style={{ color: 'var(--jet)' }}>{kpi.tasaBcv}</strong>
+                        {' · '}
+                        {bcvFechaLabel}
+                        {tasaBcvFuente ? ` (${tasaBcvFuente})` : ''}
+                    </span>
+                    {nums.pagosHoyCount > 0 && (
+                        <span>
+                            Caja hoy en bolívares:{' '}
+                            <strong style={{ color: 'var(--jet)' }}>{kpi.cobradoHoyVes}</strong>
+                        </span>
+                    )}
+                </div>
+
+                {/* ── Banda 2: Pendientes operativos (5 cols) + Tendencia financiera (7 cols) ── */}
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+                    <div className="lg:col-span-5">
+                        <PendientesOperativosBlock
+                            pendientesOperativos={pendientesOperativos}
+                            cartera={cartera}
+                            topGradosMora={topGradosMora}
+                            morososLegacy={nums.morosos}
+                        />
+                    </div>
+                    <div className="lg:col-span-7">
+                        <TendenciaDashboardBlock />
                     </div>
                 </div>
-                {feedback && <p className="mt-3 text-xs" style={{ color: '#166534' }}>Feedback {feedback}: guardado localmente para auditoría.</p>}
-            </Card>
-            {/* ── Row 1: KPI cards ── */}
-            <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
-                <KpiCard icon={Users}         label="Alumnos activos" value={kpi.totalActivos}
-                    sub={`${kpi.inactivos} retirados`}
-                    accent="#4f6ef7" iconBg="var(--pb-light)" iconColor="#4f6ef7" delay={0} />
-                <KpiCard icon={CheckCircle}   label="Solventes"       value={kpi.solventes}
-                    accent="#16a34a" iconBg="#dcfce7" iconColor="#16a34a" delay={60} />
-                <KpiCard icon={AlertTriangle} label="En mora"         value={kpi.morosos}
-                    accent="#dc2626" iconBg="var(--red-light)" iconColor="#dc2626" delay={120} />
-                <KpiCard icon={Award}         label="Becados"         value={kpi.becados}
-                    accent="#7c3aed" iconBg="#ede9fe" iconColor="#7c3aed" delay={180} />
-                <KpiCard icon={UserMinus}     label="Retirados"       value={kpi.inactivos}
-                    accent="#6b7280" iconBg="var(--ash-light)" iconColor="#6b7280" delay={240} />
-                <KpiCard icon={TrendingUp}    label="Tasa BCV"        value={kpi.tasaBcv}
-                    sub={today}
-                    accent="#4f6ef7" iconBg="var(--pb-light)" iconColor="#4f6ef7" delay={300} />
-            </div>
 
-            {/* ── Row 2: inscripciones (independiente del resto de este dashboard) ── */}
-            <InscripcionesBlock />
+                {/* ── Banda 3: Resumen secundario (Solvencia por grado + Inscripciones compactas) ── */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+                    <SolvenciaGradoBlock />
+                    <InscripcionesBlock />
+                </div>
 
-            {/* ── Solvencia por grado: inmediatamente debajo de "Ocupación por
-                 grado" (Card colapsable dentro de InscripcionesBlock, no una
-                 Row propia de este archivo — ver NOTAS_TECNICAS.md). Bloque
-                 autoabastecido, visible solo para
-                 director/administrador/cobranza/sistemas. ── */}
-            <SolvenciaGradoBlock />
-
-            {/* ── Cobro de recargos (solo visible si hay regla de recargo activa) ── */}
-            <RecargosBlock />
-
-            {/* ── Evolución e índice de morosidad (por día, semana o mes) ── */}
-            <MorosidadChartBlock />
-
-            {/* ── Row 3: gráficas + cobranza ── */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-
-                {/* Estado financiero */}
-                <Card titulo="Estado financiero" className="flex flex-col anim-scale-in card-lift">
-                    <ChartHeader updatedAt={updatedAt} action={<button onClick={() => navigate('/morosos')} className="text-[10px] font-semibold underline underline-offset-2" style={{ color: 'var(--pb)' }}>Ver detalle</button>} />
-                    <div className="flex justify-center flex-1 items-center">
-                        <DonutChart data={financialData} size={180} thickness={30} />
-                    </div>
-                    <Legend items={financialData} />
-                </Card>
-
-                {/* Distribución por género */}
-                <Card titulo="Distribución por género" className="flex flex-col anim-scale-in card-lift">
-                    <ChartHeader updatedAt={updatedAt} action={<button onClick={() => navigate('/alumnos')} className="text-[10px] font-semibold underline underline-offset-2" style={{ color: 'var(--pb)' }}>Explorar</button>} />
-                    <div className="flex justify-center my-4">
-                        <DonutChart data={genderData} size={180} thickness={30} label="estudiantes" />
-                    </div>
-                    <div className="flex justify-center gap-6">
-                        {genderData.map(g => {
-                            const pct = totalGender > 0 ? Math.round((g.value / totalGender) * 100) : 0;
-                            return (
-                                <div key={g.label} className="text-center">
-                                    <p className="text-2xl font-semibold" style={{ color: g.color }}>{fmt(g.value)}</p>
-                                    <p className="text-[10px]" style={{ color: 'var(--ash)' }}>{g.label}</p>
-                                    <p className="text-[10px] font-medium" style={{ color: g.color }}>{pct}%</p>
-                                </div>
-                            );
-                        })}
-                    </div>
-                </Card>
-
-                {/* Cobranza hoy */}
-                <Card titulo="Cobranza hoy" className="flex flex-col gap-3 anim-scale-in card-lift">
-                    <ChartHeader updatedAt={updatedAt} action={<button onClick={() => navigate('/cobranza/dashboard')} className="text-[10px] font-semibold underline underline-offset-2" style={{ color: 'var(--pb)' }}>Profundizar</button>} />
-                    <CobranzaFila icon={DollarSign} label="Total USD cobrado" value={kpi.cobradoHoyUsd} color="#16a34a" bg="#dcfce7" />
-                    <CobranzaFila icon={Wallet}     label="Total VES cobrado" value={kpi.cobradoHoyVes} color="#4f6ef7" bg="var(--pb-light)" />
-                    <CobranzaFila icon={BookOpen}   label="Pagos procesados"  value={kpi.pagosHoyCount} color="#7c3aed" bg="#ede9fe" />
-                    {(s.pagos_hoy_count ?? 0) === 0 && (
-                        <div className="rounded-lg p-3 text-center" style={{ background: '#fffbeb', border: '0.5px solid #fde68a' }}>
-                            <p className="text-[11px] font-medium" style={{ color: '#92400e' }}>Datos insuficientes para generar una sugerencia confiable.</p>
-                            <div className="mt-2 flex justify-center gap-2"><button onClick={retry} className="text-[11px] underline" style={{ color: '#92400e' }}>Probar consulta alternativa</button><button onClick={() => setShowHumanReview(true)} className="text-[11px] underline" style={{ color: '#92400e' }}>Solicitar revisión humana</button></div>
-                        </div>
-                    )}
-                    {showHumanReview && <div className="rounded-lg p-2 text-[11px]" style={{ background: 'var(--pb-light)', color: 'var(--pb-mid)' }}><UserRoundCheck size={13} className="inline mr-1" />Solicitud registrada. Un responsable podrá revisar los datos de cobranza.</div>}
-                </Card>
-            </div>
+                {/* ── Banda 4: Recargos compacto (solo visible cuando hay regla activa) ── */}
+                <RecargosBlock />
             </div>
         </div>
     );

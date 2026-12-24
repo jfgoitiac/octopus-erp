@@ -33,7 +33,7 @@ const RANGOS_SEMANA = [
 
 const SelectStyle = {
     background: 'var(--bg)',
-    border: '0.5px solid var(--border-md)',
+    border: '1px solid var(--border-md)',
     borderRadius: '8px',
     color: 'var(--jet)',
     fontSize: '12px',
@@ -42,27 +42,29 @@ const SelectStyle = {
 };
 
 const colorMorosidad = (pct) => {
-    if (pct < 15) return '#16a34a';
-    if (pct < 30) return '#d97706';
-    return '#dc2626';
+    if (pct < 15) return '#15803d';
+    if (pct < 30) return '#b45309';
+    return 'var(--red)';
 };
 
-const MorosidadSkeleton = () => (
-    <Card titulo="Índice de morosidad" className="anim-scale-in">
-        <div className="space-y-4 animate-pulse">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+const MorosidadSkeleton = ({ embedded = false }) => {
+    const inner = (
+        <div className="space-y-3 animate-pulse">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 {[0, 1, 2].map((i) => (
                     <div
                         key={i}
-                        className="h-16 rounded-xl"
-                        style={{ background: 'var(--bg)', border: '0.5px solid var(--border)' }}
+                        className="h-14 rounded-xl"
+                        style={{ background: 'var(--bg)', border: '1px solid var(--border)' }}
                     />
                 ))}
             </div>
-            <div className="h-64 w-full rounded-xl" style={{ background: 'var(--bg)' }} />
+            <div className={embedded ? 'h-56 w-full rounded-xl' : 'h-64 w-full rounded-xl'} style={{ background: 'var(--bg)' }} />
         </div>
-    </Card>
-);
+    );
+    if (embedded) return inner;
+    return <Card titulo="Índice de morosidad" className="anim-scale-in">{inner}</Card>;
+};
 
 const TooltipMorosidad = ({ active, payload, modo }) => {
     if (!active || !payload?.length) return null;
@@ -89,10 +91,11 @@ const TooltipMorosidad = ({ active, payload, modo }) => {
     );
 };
 
-const MorosidadChartBlock = () => {
-    const { user } = useContext(AuthContext);
+const MorosidadChartBlock = ({ embedded = false }) => {
+    const { user } = useContext(AuthContext) || {};
     const rol = (user?.rol || '').toLowerCase().trim();
-    const visible = ROLE_GROUPS.SOLVENCIA_DASHBOARD.includes(rol);
+    const visible = ROLE_GROUPS.SOLVENCIA_DASHBOARD.includes(rol) || (embedded && rol === 'directivo_red');
+    const canMorosos = ROLE_GROUPS.MORA.includes(rol);
     const navigate = useNavigate();
 
     const [granularidad, setGranularidad] = useState('mes');
@@ -136,40 +139,42 @@ const MorosidadChartBlock = () => {
     } = useDashboardMorosidad(queryParams);
 
     if (!visible) return null;
-    if (loading && serie.length === 0) return <MorosidadSkeleton />;
+    if (loading && serie.length === 0) return <MorosidadSkeleton embedded={embedded} />;
 
     if (error) {
-        return (
-            <Card titulo="Índice de morosidad" className="anim-scale-in card-lift">
-                <div className="flex flex-col items-center gap-3 py-8">
-                    <AlertTriangle size={24} style={{ color: '#dc2626' }} />
-                    <p className="text-sm text-center" style={{ color: 'var(--ash)' }}>
-                        No se pudo cargar la evolución del índice de morosidad.
-                    </p>
-                    <button
-                        type="button"
-                        onClick={retry}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium min-h-[40px]"
-                        style={{ background: 'var(--pb)', color: '#fff' }}
-                    >
-                        <RefreshCw size={13} />
-                        Reintentar
-                    </button>
-                </div>
-            </Card>
+        const errorBody = (
+            <div className="flex flex-col items-center gap-3 py-8">
+                <AlertTriangle size={24} style={{ color: 'var(--red)' }} aria-hidden="true" />
+                <p className="text-sm text-center" style={{ color: 'var(--jet-mid)' }}>
+                    No se pudo cargar la evolución del índice de morosidad.
+                </p>
+                <button
+                    type="button"
+                    onClick={retry}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium min-h-[40px]"
+                    style={{ background: 'var(--pb)', color: '#fff' }}
+                >
+                    <RefreshCw size={13} />
+                    Reintentar
+                </button>
+            </div>
         );
+        if (embedded) return errorBody;
+        return <Card titulo="Índice de morosidad" className="anim-scale-in">{errorBody}</Card>;
     }
 
     const colorActual = colorMorosidad(indiceActualPct);
-    const strokeColor = modoMetrica === 'pct' ? colorActual : '#4f6ef7';
+    const strokeColor = modoMetrica === 'pct' ? colorActual : 'var(--pb)';
     const dataKey = modoMetrica === 'pct' ? 'indice_morosidad_pct' : 'monto_vencido_usd';
 
     const renderVariacion = () => {
         if (variacionPp === null || variacionPp === undefined) return null;
         if (variacionPp === 0) {
             return (
-                <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full"
-                    style={{ background: 'var(--border)', color: 'var(--ash)' }}>
+                <span
+                    className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full"
+                    style={{ background: 'var(--border)', color: 'var(--jet-mid)' }}
+                >
                     <Minus size={11} /> Sin cambio
                 </span>
             );
@@ -181,8 +186,8 @@ const MorosidadChartBlock = () => {
             <span
                 className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full tabular-nums"
                 style={{
-                    background: mejoro ? '#dcfce7' : 'var(--red-light)',
-                    color: mejoro ? '#166534' : '#dc2626',
+                    background: mejoro ? 'var(--green-light)' : 'var(--red-light)',
+                    color: mejoro ? '#166534' : 'var(--red)',
                 }}
             >
                 <Icon size={11} />
@@ -197,212 +202,226 @@ const MorosidadChartBlock = () => {
             ? `Cortes semanales (${RANGOS_SEMANA.find((r) => r.id === rangoSemana)?.label ?? ''})`
             : `Evolución diaria (${RANGOS_DIA.find((r) => r.id === rangoDia)?.label ?? ''})`;
 
-    return (
-        <Card
-            className="anim-scale-in card-lift"
-            titulo="Índice de morosidad"
-            subtitulo={subtitulo}
-            accion={
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                    {/* Selector de granularidad: Día / Semana / Mes */}
-                    <div
-                        role="group"
-                        aria-label="Granularidad del índice de morosidad"
-                        className="inline-flex rounded-lg p-0.5 w-full sm:w-auto"
-                        style={{ background: 'var(--bg)', border: '0.5px solid var(--border-md)' }}
-                    >
-                        {GRANULARIDADES.map((g) => {
-                            const selected = granularidad === g.id;
-                            return (
-                                <button
-                                    key={g.id}
-                                    type="button"
-                                    onClick={() => setGranularidad(g.id)}
-                                    aria-pressed={selected}
-                                    className="flex-1 sm:flex-initial px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors min-h-[32px]"
-                                    style={{
-                                        background: selected ? 'var(--pb)' : 'transparent',
-                                        color: selected ? '#fff' : 'var(--ash)',
-                                    }}
-                                >
-                                    {g.label}
-                                </button>
-                            );
-                        })}
-                    </div>
-
-                    {/* Selector de rango según granularidad */}
-                    {granularidad === 'dia' && (
-                        <select
-                            aria-label="Rango de días"
-                            value={rangoDia}
-                            onChange={(e) => setRangoDia(e.target.value)}
-                            style={SelectStyle}
-                            className="w-full sm:w-auto min-h-[34px]"
-                        >
-                            {RANGOS_DIA.map((r) => (
-                                <option key={r.id} value={r.id}>{r.label}</option>
-                            ))}
-                        </select>
-                    )}
-
-                    {granularidad === 'semana' && (
-                        <select
-                            aria-label="Rango de semanas"
-                            value={rangoSemana}
-                            onChange={(e) => setRangoSemana(e.target.value)}
-                            style={SelectStyle}
-                            className="w-full sm:w-auto min-h-[34px]"
-                        >
-                            {RANGOS_SEMANA.map((r) => (
-                                <option key={r.id} value={r.id}>{r.label}</option>
-                            ))}
-                        </select>
-                    )}
-
-                    {/* Toggle % vs USD */}
-                    <div
-                        role="group"
-                        aria-label="Unidad de la gráfica"
-                        className="inline-flex rounded-lg p-0.5 w-full sm:w-auto"
-                        style={{ background: 'var(--bg)', border: '0.5px solid var(--border-md)' }}
-                    >
+    const controls = (
+        <div className="flex flex-wrap items-center gap-2">
+            {/* Selector de granularidad: Día / Semana / Mes */}
+            <div
+                role="group"
+                aria-label="Granularidad del índice de morosidad"
+                className="inline-flex rounded-lg p-0.5 w-full sm:w-auto"
+                style={{ background: 'var(--bg)', border: '1px solid var(--border-md)' }}
+            >
+                {GRANULARIDADES.map((g) => {
+                    const selected = granularidad === g.id;
+                    return (
                         <button
+                            key={g.id}
                             type="button"
-                            onClick={() => setModoMetrica('pct')}
-                            aria-pressed={modoMetrica === 'pct'}
-                            className="flex-1 sm:flex-initial px-2.5 py-1 rounded-md text-xs font-medium min-h-[30px]"
+                            onClick={() => setGranularidad(g.id)}
+                            aria-pressed={selected}
+                            className="flex-1 sm:flex-initial px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors min-h-[32px]"
                             style={{
-                                background: modoMetrica === 'pct' ? 'var(--jet)' : 'transparent',
-                                color: modoMetrica === 'pct' ? '#fff' : 'var(--ash)',
+                                background: selected ? 'var(--pb)' : 'transparent',
+                                color: selected ? '#fff' : 'var(--jet-mid)',
                             }}
                         >
-                            %
+                            {g.label}
                         </button>
-                        <button
-                            type="button"
-                            onClick={() => setModoMetrica('usd')}
-                            aria-pressed={modoMetrica === 'usd'}
-                            className="flex-1 sm:flex-initial px-2.5 py-1 rounded-md text-xs font-medium min-h-[30px]"
-                            style={{
-                                background: modoMetrica === 'usd' ? 'var(--jet)' : 'transparent',
-                                color: modoMetrica === 'usd' ? '#fff' : 'var(--ash)',
-                            }}
-                        >
-                            USD
-                        </button>
-                    </div>
+                    );
+                })}
+            </div>
+
+            {granularidad === 'dia' && (
+                <select
+                    aria-label="Rango de días"
+                    value={rangoDia}
+                    onChange={(e) => setRangoDia(e.target.value)}
+                    style={SelectStyle}
+                    className="w-full sm:w-auto min-h-[34px]"
+                >
+                    {RANGOS_DIA.map((r) => (
+                        <option key={r.id} value={r.id}>{r.label}</option>
+                    ))}
+                </select>
+            )}
+
+            {granularidad === 'semana' && (
+                <select
+                    aria-label="Rango de semanas"
+                    value={rangoSemana}
+                    onChange={(e) => setRangoSemana(e.target.value)}
+                    style={SelectStyle}
+                    className="w-full sm:w-auto min-h-[34px]"
+                >
+                    {RANGOS_SEMANA.map((r) => (
+                        <option key={r.id} value={r.id}>{r.label}</option>
+                    ))}
+                </select>
+            )}
+
+            <div
+                role="group"
+                aria-label="Unidad de la gráfica"
+                className="inline-flex rounded-lg p-0.5 w-full sm:w-auto"
+                style={{ background: 'var(--bg)', border: '1px solid var(--border-md)' }}
+            >
+                <button
+                    type="button"
+                    onClick={() => setModoMetrica('pct')}
+                    aria-pressed={modoMetrica === 'pct'}
+                    className="flex-1 sm:flex-initial px-2.5 py-1 rounded-md text-xs font-medium min-h-[30px]"
+                    style={{
+                        background: modoMetrica === 'pct' ? 'var(--jet)' : 'transparent',
+                        color: modoMetrica === 'pct' ? '#fff' : 'var(--jet-mid)',
+                    }}
+                >
+                    %
+                </button>
+                <button
+                    type="button"
+                    onClick={() => setModoMetrica('usd')}
+                    aria-pressed={modoMetrica === 'usd'}
+                    className="flex-1 sm:flex-initial px-2.5 py-1 rounded-md text-xs font-medium min-h-[30px]"
+                    style={{
+                        background: modoMetrica === 'usd' ? 'var(--jet)' : 'transparent',
+                        color: modoMetrica === 'usd' ? '#fff' : 'var(--jet-mid)',
+                    }}
+                >
+                    USD
+                </button>
+            </div>
+        </div>
+    );
+
+    const body = (
+        <div className={`space-y-3 transition-opacity ${loading ? 'opacity-60' : 'opacity-100'}`}>
+            {embedded && (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    {controls}
                 </div>
-            }
-        >
-            <div className={`space-y-4 transition-opacity ${loading ? 'opacity-60' : 'opacity-100'}`}>
-                {/* KPIs resumen */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <div
-                        className="rounded-xl p-3 sm:p-3.5 flex items-center justify-between gap-2"
-                        style={{ background: 'var(--bg)', border: '0.5px solid var(--border)' }}
-                    >
-                        <div>
-                            <p className="text-[11px]" style={{ color: 'var(--ash)' }}>Índice actual</p>
-                            <p className="text-xl sm:text-2xl font-bold tabular-nums mt-0.5" style={{ color: colorActual }}>
-                                {indiceActualPct.toFixed(1)}%
-                            </p>
-                        </div>
-                        {renderVariacion()}
-                    </div>
+            )}
 
-                    <div
-                        className="rounded-xl p-3 sm:p-3.5"
-                        style={{ background: 'var(--bg)', border: '0.5px solid var(--border)' }}
-                    >
-                        <p className="text-[11px]" style={{ color: 'var(--ash)' }}>
-                            {granularidad === 'mes' ? 'Cuotas en mora (último mes)' : 'Alumnos en mora (corte actual)'}
-                        </p>
-                        <p className="text-lg sm:text-xl font-semibold tabular-nums mt-0.5" style={{ color: 'var(--jet)' }}>
-                            {fmt(enMoraActual)}{' '}
-                            <span className="text-xs font-normal" style={{ color: 'var(--ash)' }}>
-                                de {fmt(totalActual)} exigibles
-                            </span>
+            {/* KPIs resumen */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div
+                    className="rounded-xl p-3 flex items-center justify-between gap-2"
+                    style={{ background: 'var(--bg)', border: '1px solid var(--border)' }}
+                >
+                    <div>
+                        <p className="text-[11px] font-medium" style={{ color: 'var(--jet-mid)' }}>Índice actual</p>
+                        <p className="text-lg sm:text-xl font-bold tabular-nums mt-0.5" style={{ color: colorActual }}>
+                            {indiceActualPct.toFixed(1)}%
                         </p>
                     </div>
+                    {renderVariacion()}
+                </div>
 
-                    <div
-                        className="rounded-xl p-3 sm:p-3.5 flex items-center justify-between gap-2"
-                        style={{ background: 'var(--bg)', border: '0.5px solid var(--border)' }}
-                    >
-                        <div className="min-w-0">
-                            <p className="text-[11px]" style={{ color: 'var(--ash)' }}>Monto vencido</p>
-                            <p className="text-lg sm:text-xl font-semibold tabular-nums mt-0.5 truncate" style={{ color: 'var(--jet)' }}>
-                                ${fmt(montoVencidoActualUsd, 2)}
-                            </p>
-                        </div>
+                <div
+                    className="rounded-xl p-3"
+                    style={{ background: 'var(--bg)', border: '1px solid var(--border)' }}
+                >
+                    <p className="text-[11px] font-medium" style={{ color: 'var(--jet-mid)' }}>
+                        {granularidad === 'mes' ? 'Cuotas en mora (último mes)' : 'Alumnos en mora (corte actual)'}
+                    </p>
+                    <p className="text-base sm:text-lg font-semibold tabular-nums mt-0.5" style={{ color: 'var(--jet)' }}>
+                        {fmt(enMoraActual)}{' '}
+                        <span className="text-xs font-normal" style={{ color: 'var(--jet-mid)' }}>
+                            de {fmt(totalActual)} exigibles
+                        </span>
+                    </p>
+                </div>
+
+                <div
+                    className="rounded-xl p-3 flex items-center justify-between gap-2"
+                    style={{ background: 'var(--bg)', border: '1px solid var(--border)' }}
+                >
+                    <div className="min-w-0">
+                        <p className="text-[11px] font-medium" style={{ color: 'var(--jet-mid)' }}>Monto vencido</p>
+                        <p className="text-base sm:text-lg font-semibold tabular-nums mt-0.5 truncate" style={{ color: 'var(--jet)' }}>
+                            ${fmt(montoVencidoActualUsd, 2)}
+                        </p>
+                    </div>
+                    {canMorosos && (
                         <button
                             type="button"
                             onClick={() => navigate('/morosos')}
                             className="inline-flex items-center gap-1 text-xs font-medium shrink-0 underline underline-offset-2"
-                            style={{ color: 'var(--pb)' }}
+                            style={{ color: 'var(--pb-mid)' }}
                         >
                             Detalle
                             <ArrowRight size={12} />
                         </button>
-                    </div>
+                    )}
                 </div>
-
-                {/* Gráfica temporal */}
-                {serie.length === 0 ? (
-                    <p className="text-sm text-center py-10" style={{ color: 'var(--ash)' }}>
-                        Sin mensualidades registradas en este período para calcular la morosidad.
-                    </p>
-                ) : (
-                    <div className="w-full h-64 sm:h-72">
-                        <ResponsiveContainer width="100%" height="100%">
-                            <AreaChart data={serie} margin={{ top: 10, right: 12, left: -12, bottom: 0 }}>
-                                <defs>
-                                    <linearGradient id="morosidadGrad" x1="0" y1="0" x2="0" y2="1">
-                                        <stop offset="5%" stopColor={strokeColor} stopOpacity={0.28} />
-                                        <stop offset="95%" stopColor={strokeColor} stopOpacity={0.02} />
-                                    </linearGradient>
-                                </defs>
-                                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" />
-                                <XAxis
-                                    dataKey="etiqueta_corta"
-                                    tickLine={false}
-                                    axisLine={false}
-                                    tick={{ fontSize: 11, fill: 'var(--ash)' }}
-                                    interval="preserveStartEnd"
-                                    minTickGap={20}
-                                />
-                                <YAxis
-                                    tickLine={false}
-                                    axisLine={false}
-                                    tick={{ fontSize: 11, fill: 'var(--ash)' }}
-                                    domain={modoMetrica === 'pct' ? [0, (max) => Math.min(100, Math.max(20, Math.ceil(max / 10) * 10 + 10))] : [0, 'auto']}
-                                    tickFormatter={(v) => (modoMetrica === 'pct' ? `${v}%` : `$${fmt(v, 0)}`)}
-                                />
-                                {modoMetrica === 'pct' && (
-                                    <ReferenceLine
-                                        y={15}
-                                        stroke="#16a34a"
-                                        strokeDasharray="4 4"
-                                        strokeOpacity={0.45}
-                                    />
-                                )}
-                                <Tooltip content={<TooltipMorosidad modo={modoMetrica} />} />
-                                <Area
-                                    type="monotone"
-                                    dataKey={dataKey}
-                                    stroke={strokeColor}
-                                    strokeWidth={2.25}
-                                    fill="url(#morosidadGrad)"
-                                    dot={serie.length <= 16 ? { r: 3.5, fill: strokeColor, strokeWidth: 0 } : false}
-                                    activeDot={{ r: 5, fill: strokeColor, stroke: '#fff', strokeWidth: 2 }}
-                                    isAnimationActive={false}
-                                />
-                            </AreaChart>
-                        </ResponsiveContainer>
-                    </div>
-                )}
             </div>
+
+            {/* Gráfica temporal */}
+            {serie.length === 0 ? (
+                <p className="text-sm text-center py-10" style={{ color: 'var(--jet-mid)' }}>
+                    Sin mensualidades registradas en este período para calcular la morosidad.
+                </p>
+            ) : (
+                <div className={embedded ? 'w-full h-52 sm:h-56' : 'w-full h-64 sm:h-72'}>
+                    <ResponsiveContainer width="100%" height="100%">
+                        <AreaChart data={serie} margin={{ top: 10, right: 12, left: -12, bottom: 0 }}>
+                            <defs>
+                                <linearGradient id="morosidadGrad" x1="0" y1="0" x2="0" y2="1">
+                                    <stop offset="5%" stopColor={strokeColor} stopOpacity={0.28} />
+                                    <stop offset="95%" stopColor={strokeColor} stopOpacity={0.02} />
+                                </linearGradient>
+                            </defs>
+                            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" />
+                            <XAxis
+                                dataKey="etiqueta_corta"
+                                tickLine={false}
+                                axisLine={false}
+                                tick={{ fontSize: 11, fill: 'var(--jet-mid)' }}
+                                interval="preserveStartEnd"
+                                minTickGap={20}
+                            />
+                            <YAxis
+                                tickLine={false}
+                                axisLine={false}
+                                tick={{ fontSize: 11, fill: 'var(--jet-mid)' }}
+                                domain={modoMetrica === 'pct' ? [0, (max) => Math.min(100, Math.max(20, Math.ceil(max / 10) * 10 + 10))] : [0, 'auto']}
+                                tickFormatter={(v) => (modoMetrica === 'pct' ? `${v}%` : `$${fmt(v, 0)}`)}
+                            />
+                            {modoMetrica === 'pct' && (
+                                <ReferenceLine
+                                    y={15}
+                                    stroke="#16a34a"
+                                    strokeDasharray="4 4"
+                                    strokeOpacity={0.45}
+                                />
+                            )}
+                            <Tooltip content={<TooltipMorosidad modo={modoMetrica} />} />
+                            <Area
+                                type="monotone"
+                                dataKey={dataKey}
+                                stroke={strokeColor}
+                                strokeWidth={2.25}
+                                fill="url(#morosidadGrad)"
+                                dot={serie.length <= 16 ? { r: 3.5, fill: strokeColor, strokeWidth: 0 } : false}
+                                activeDot={{ r: 5, fill: strokeColor, stroke: '#fff', strokeWidth: 2 }}
+                                isAnimationActive={false}
+                            />
+                        </AreaChart>
+                    </ResponsiveContainer>
+                </div>
+            )}
+        </div>
+    );
+
+    if (embedded) return body;
+
+    return (
+        <Card
+            className="anim-scale-in"
+            titulo="Índice de morosidad"
+            subtitulo={subtitulo}
+            accion={controls}
+        >
+            {body}
         </Card>
     );
 };
