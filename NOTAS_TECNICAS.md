@@ -2,6 +2,24 @@
 
 Deuda técnica detectada durante auditorías y refactorings.
 
+## Renovación de dashboards administrativos
+
+Deuda fuera de alcance confirmada durante la renovación de `/dashboard`,
+`/cobranza/dashboard`, `/multisede` y `/multisede/:sedeId`; solo se anota,
+no se implementa:
+
+1. **`secretaria.ConfiguracionGrado` sin FK a `Sede`**: impide calcular la
+   ocupación por cupo desglosada por sede; hoy la ocupación es global.
+2. **`Pago` sin campo `creado_en`**: la antigüedad de
+   `Pago(estatus='en_revision')` sigue midiéndose desde `fecha_pago` (que puede
+   ser retroactiva).
+3. **Histórico completo de abonos parciales previo a `AplicacionPago`**: las
+   métricas de devengo/caja se apoyan en `AplicacionPago` y no reconstruyen
+   abonos parciales previos sin ese registro.
+4. **Publicación atómica con symlink (`releases/<sha>`) en `deploy.sh`**:
+   pendiente para eliminar la ventana de borrado in-place de `dist/assets/`
+   durante el despliegue del frontend.
+
 ## Auditoría de Cobranza Inteligente (06/11/2026)
 
 Corregido durante esta auditoría: cuotas futuras que inflaban la prioridad,
