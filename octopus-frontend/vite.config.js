@@ -14,8 +14,8 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      registerType: 'autoUpdate',
-      injectRegister: null, // registro manual desde useWebPush.js (virtual:pwa-register)
+      registerType: 'prompt',
+      injectRegister: null, // registro manual desde pwaUpdate.jsx / useWebPush.js (virtual:pwa-register)
       // El manifest NO sale del build: lo genera el backend con el nombre,
       // color e ícono de cada colegio (/api/portal/manifest.webmanifest) y se
       // enlaza en runtime desde src/portal/utils/instalarApp.js.

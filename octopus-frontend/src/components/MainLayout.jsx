@@ -1,5 +1,7 @@
 import { useContext, useState, useEffect, useRef } from 'react';
 import { Outlet, useLocation, useNavigate, Link } from 'react-router-dom';
+import { format } from 'date-fns';
+import { es } from 'date-fns/locale';
 import { RefreshCw, TrendingUp, Menu, LogOut } from 'lucide-react';
 import { toast } from 'react-toastify';
 import Sidebar from './Sidebar';
@@ -14,6 +16,8 @@ import BotonNotificacionesPush from './BotonNotificacionesPush';
 const PAGE_TITLES = {
   '/':                   'Panel de control',
   '/dashboard':          'Panel de control',
+  '/multisede':          'Resumen Multi-Sede',
+  '/sedes':              'Gestión de Sedes',
   '/inscripciones':      'Inscripciones',
   '/cobranza':           'Cobranza',
   '/cobranza/dashboard': 'Dashboard de Cobranza',
@@ -65,21 +69,30 @@ const MainLayout = () => {
   const { user, logout } = useContext(AuthContext);
   const location = useLocation();
   const navigate = useNavigate();
-  const title = PAGE_TITLES[location.pathname] || 'Octopus ERP';
+  const title = PAGE_TITLES[location.pathname]
+    || (location.pathname.startsWith('/multisede/') ? 'Detalle de Sede' : 'Octopus ERP');
   const initials = inicialesUsuario(user);
   const isFullPage = FULL_HEIGHT_PAGES.includes(location.pathname);
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [profileOpen, setProfileOpen] = useState(false);
+  const [sidebarOpenPath, setSidebarOpenPath] = useState(null);
+  const [profileOpenPath, setProfileOpenPath] = useState(null);
+  const sidebarOpen = sidebarOpenPath === location.pathname;
+  const profileOpen = profileOpenPath === location.pathname;
+  const setSidebarOpen = (open) => setSidebarOpenPath(open ? location.pathname : null);
+  const setProfileOpen = (updater) => {
+    setProfileOpenPath((prev) => {
+      const current = prev === location.pathname;
+      const next = typeof updater === 'function' ? updater(current) : updater;
+      return next ? location.pathname : null;
+    });
+  };
   const profileRef = useRef(null);
-
-  useEffect(() => { setSidebarOpen(false); setProfileOpen(false); }, [location.pathname]);
 
   useEffect(() => {
     if (!profileOpen) return;
     const handleClickOutside = (e) => {
-      if (profileRef.current && !profileRef.current.contains(e.target)) setProfileOpen(false);
+      if (profileRef.current && !profileRef.current.contains(e.target)) setProfileOpenPath(null);
     };
-    const handleEscape = (e) => { if (e.key === 'Escape') setProfileOpen(false); };
+    const handleEscape = (e) => { if (e.key === 'Escape') setProfileOpenPath(null); };
     document.addEventListener('mousedown', handleClickOutside);
     document.addEventListener('keydown', handleEscape);
     return () => {
@@ -114,9 +127,7 @@ const MainLayout = () => {
     }
   };
 
-  const today = new Date().toLocaleDateString('es-VE', {
-    weekday: 'short', day: 'numeric', month: 'long', year: 'numeric',
-  });
+  const today = format(new Date(), "EEE, d 'de' MMMM 'de' yyyy", { locale: es });
 
   return (
     <div className="min-h-screen" style={{ background: 'var(--bg)' }}>
@@ -174,7 +185,7 @@ const MainLayout = () => {
               onClick={handleSyncBCV}
               disabled={syncing || loadingTasa}
               title={ultimaActualizacion
-                ? `Actualizado: ${ultimaActualizacion.toLocaleTimeString('es-VE')} · Clic para sincronizar`
+                ? `Actualizado: ${format(ultimaActualizacion, 'HH:mm', { locale: es })} · Clic para sincronizar`
                 : 'Sincronizar tasa BCV'}
               className="flex items-center gap-1.5 px-2.5 md:px-3 h-7 rounded-full text-xs font-medium transition-all disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
               style={{

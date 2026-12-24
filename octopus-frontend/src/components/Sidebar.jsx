@@ -2,9 +2,11 @@ import { useContext, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { AuthContext } from '../context/AuthContext';
+import { useSede } from '../context/SedeContext';
 import { ROLE_GROUPS } from '../constants/roles';
 import { useConfiguracion } from '../hooks/useConfiguracion';
 import { useSidebarPrefs } from '../hooks/useSidebarPrefs';
+import SedeSwitcher from './SedeSwitcher';
 import logoColegioFallback from '../assets/logo-colegio.png';
 import useResumenAlertas from '../cantina/auditoria/useResumenAlertas';
 import ContadorAlertas from '../cantina/auditoria/components/ContadorAlertas';
@@ -15,7 +17,7 @@ import {
   Loader2, Banknote, CreditCard, Monitor, Contact, AlertTriangle, GraduationCap, ReceiptText, GitCompareArrows, FileText,
   BookOpen, CalendarCheck, Clock, Bell, X, BadgeCheck, FileSearch, ShieldAlert, Megaphone,
   Pin, PinOff, ChevronDown, LayoutTemplate, FileOutput, History, FileSignature, MessageCircle, Receipt, Sparkles,
-  Gauge, ClipboardCheck, ScrollText, CalendarRange
+  Gauge, ClipboardCheck, ScrollText, CalendarRange, Building2, PieChart
 } from 'lucide-react';
 
 const TODOS_LOS_ROLES = ['director', 'sistemas', 'administrador', 'cobranza', 'cajero', 'secretaria', 'directivo_red', 'docente', 'coordinador'];
@@ -25,7 +27,8 @@ const navSections = [
   {
     label: 'Principal',
     items: [
-      { name: 'Dashboard',     path: '/dashboard',     icon: LayoutDashboard, roles: ['director','cobranza','administrador'] },
+      { name: 'Dashboard',     path: '/dashboard',     icon: LayoutDashboard, roles: ['director','cobranza','administrador','directivo_red'] },
+      { name: 'Multi-Sede',    path: '/multisede',     match: ['/multisede'], icon: Building2, roles: ROLE_GROUPS.RED_DIRECTIVA },
       { name: 'Alumnos',        path: '/alumnos',        icon: Users,           roles: ['director','administrador','cobranza','secretaria','cajero','coordinador'] },
       { name: 'Morosos',        path: '/morosos',        icon: AlertTriangle,   roles: ['director','administrador','cajero','cobranza'] },
       { name: 'Representantes', path: '/representantes', icon: Contact,         roles: ['director','administrador','secretaria','cajero','cobranza','sistemas'] },
@@ -48,6 +51,7 @@ const navSections = [
   {
     label: 'Finanzas',
     items: [
+      { name: 'Resumen Cobranza', path: '/cobranza/dashboard', icon: PieChart, roles: ['director','cobranza','administrador','directivo_red'] },
       { name: 'Cobranza',      path: '/cobranza',      icon: Calculator,   roles: ['director','cobranza','administrador','cajero'] },
       { name: 'Comprobantes',  path: '/comprobantes',  icon: ReceiptText,  roles: ['director','cobranza','administrador','cajero'] },
       { name: 'Cobranza Inteligente', path: '/cobranza/inteligente', match: ['/cobranza/inteligente'], icon: Sparkles, roles: ['director','cobranza','administrador','cajero','sistemas'] },
@@ -168,6 +172,7 @@ const SidebarNavItem = ({ item, isActive, animationDelay, isFavorito, onToggleFa
 
 const Sidebar = ({ open = false, onClose = () => {} }) => {
   const { user, loading } = useContext(AuthContext);
+  const sedeCtx = useSede();
   const { config } = useConfiguracion();
   const location = useLocation();
   const { favoritos, gruposColapsados, toggleFavorito, toggleGrupo, esFavorito } = useSidebarPrefs(user?.username);
@@ -254,6 +259,17 @@ const Sidebar = ({ open = false, onClose = () => {} }) => {
           <X size={16} />
         </button>
       </div>
+
+      {/* Selector de sede — visible si hay sedes disponibles */}
+      {sedeCtx && sedeCtx.sedes?.length > 0 && (
+        <div className="pt-2 flex-shrink-0">
+          <SedeSwitcher
+            sedes={sedeCtx.sedes}
+            sedeActiva={sedeCtx.sedeActiva}
+            onCambiar={sedeCtx.cambiarSede}
+          />
+        </div>
+      )}
 
       {/* Navegación — única zona que scrollea */}
       <nav className="flex-1 min-h-0 overflow-y-auto px-2.5 pb-2 custom-scrollbar">

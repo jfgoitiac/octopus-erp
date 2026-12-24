@@ -11,6 +11,7 @@ import DocenteLayout from './portal-docente/components/DocenteLayout';
 import CantinaLayout from './cantina/components/CantinaLayout';
 import MainLayout from './components/MainLayout';
 import BrandingHead from './components/BrandingHead';
+import RouteErrorBoundary from './components/ui/RouteErrorBoundary';
 
 // ── Portal de Representantes ──────────────────────────────────────────────────
 const PortalLogin              = lazy(() => import('./portal/pages/PortalLogin'));
@@ -30,6 +31,9 @@ const PortalCantina            = lazy(() => import('./portal/pages/PortalCantina
 // ── Panel administrativo ──────────────────────────────────────────────────────
 const Login                    = lazy(() => import('./pages/Login'));
 const Dashboard                = lazy(() => import('./pages/Dashboard'));
+const MultiSedeDashboard       = lazy(() => import('./pages/MultiSedeDashboard'));
+const SedeDetalle              = lazy(() => import('./pages/SedeDetalle'));
+const GestionSedes             = lazy(() => import('./pages/GestionSedes'));
 const Inscripciones            = lazy(() => import('./pages/Inscripciones'));
 const CobranzaDashboard        = lazy(() => import('./pages/CobranzaDashboard'));
 const Cobranza                 = lazy(() => import('./pages/Cobranza'));
@@ -130,11 +134,11 @@ const NotFound                 = lazy(() => import('./pages/NotFound'));
 
 const SuspenseFallback = () => (
   <div
-    className="flex flex-col gap-3 justify-center items-center h-screen"
+    className="flex flex-col gap-3 justify-center items-center min-h-[100dvh]"
     style={{ background: 'var(--bg)' }}
   >
     <Loader2 className="animate-spin" size={32} style={{ color: 'var(--pb)' }} />
-    <span className="text-sm font-medium" style={{ color: 'var(--ash)' }}>
+    <span className="text-sm font-medium" style={{ color: 'var(--jet-mid)' }}>
       Cargando...
     </span>
   </div>
@@ -145,7 +149,8 @@ function App() {
     <AppProviders>
       <Router>
         <BrandingHead />
-        <Suspense fallback={<SuspenseFallback />}>
+        <RouteErrorBoundary>
+          <Suspense fallback={<SuspenseFallback />}>
           <Routes>
 
             {/* ── Portal de Representantes ── */}
@@ -237,8 +242,25 @@ function App() {
             >
               <Route index element={<Navigate to="/dashboard" replace />} />
               <Route path="dashboard" element={
-                <ProtectedRoute allowedRoles={[ROLES.DIRECTOR, ROLES.ADMINISTRADOR, ROLES.COBRANZA]}>
+                <ProtectedRoute allowedRoles={[ROLES.DIRECTOR, ROLES.ADMINISTRADOR, ROLES.COBRANZA, ROLES.DIRECTIVO_RED]}>
                   <Dashboard />
+                </ProtectedRoute>
+              } />
+
+              {/* Multi-Sede */}
+              <Route path="multisede" element={
+                <ProtectedRoute allowedRoles={ROLE_GROUPS.RED_DIRECTIVA}>
+                  <MultiSedeDashboard />
+                </ProtectedRoute>
+              } />
+              <Route path="multisede/:sedeId" element={
+                <ProtectedRoute allowedRoles={ROLE_GROUPS.RED_DIRECTIVA}>
+                  <SedeDetalle />
+                </ProtectedRoute>
+              } />
+              <Route path="sedes" element={
+                <ProtectedRoute allowedRoles={ROLE_GROUPS.RED_DIRECTIVA}>
+                  <GestionSedes />
                 </ProtectedRoute>
               } />
 
@@ -291,7 +313,7 @@ function App() {
 
               {/* Cobranza */}
               <Route path="cobranza/dashboard" element={
-                <ProtectedRoute allowedRoles={ROLE_GROUPS.FINANZAS}>
+                <ProtectedRoute allowedRoles={[...ROLE_GROUPS.FINANZAS, ROLES.DIRECTIVO_RED]}>
                   <CobranzaDashboard />
                 </ProtectedRoute>
               } />
@@ -566,7 +588,8 @@ function App() {
             <Route path="*" element={<Navigate to="/login" replace />} />
 
           </Routes>
-        </Suspense>
+          </Suspense>
+        </RouteErrorBoundary>
 
         <ToastContainer
           position="bottom-right"
