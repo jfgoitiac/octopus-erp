@@ -1,8 +1,7 @@
 import { memo, useState } from 'react';
-import { Link } from 'react-router-dom';
 import {
   ListChecks, CheckCircle, AlertCircle, Loader2, RotateCcw, ChevronDown, ChevronRight,
-  ArrowRight, Search, Users, Banknote,
+  Search, Users, Banknote, FileSpreadsheet, FileText,
 } from 'lucide-react';
 import { format, parseISO, isValid } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -11,6 +10,9 @@ import { Tabla } from '../ui/Tabla';
 import { Bone } from '../shared/Skeleton';
 import DatePickerES from '../DatePickerES';
 import { claveTransaccion, DIGITOS_MIN, DIGITOS_MAX } from '../../utils/conciliacionMasiva';
+import DetalleConceptoPago from './DetalleConceptoPago';
+import EvidenciaConciliacion from './EvidenciaConciliacion';
+import PanelResultadoConciliacion from './PanelResultadoConciliacion';
 
 const fmt = (v) =>
   Number(v || 0).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -56,11 +58,19 @@ const FILTROS = [
 const COLUMNAS = [
   { key: 'sel', label: '' },
   { key: 'rep', label: 'Representante / alumnos' },
+  { key: 'concepto', label: 'Concepto / período' },
   { key: 'sistema', label: 'Sistema' },
   { key: 'banco', label: 'Banco' },
   { key: 'dif', label: 'Diferencia (Bs.)', align: 'right' },
-  { key: 'estado', label: 'Estado' },
+  { key: 'estado', label: 'Estado y evidencia' },
 ];
+
+const estadoMatchEfectivo = (e) => {
+  if (e.estado === 'ambigua' && e.transaccionEfectiva) {
+    return e.fueraEfectiva ? 'fuera_tolerancia' : (Number(e.difEfectiva) === 0 ? 'exacta' : 'dentro_tolerancia');
+  }
+  return e.estado_match || e.estado;
+};
 
 function EstadoBadge({ e }) {
   // Una ambigua ya resuelta se muestra con el estado que le corresponde.
@@ -218,19 +228,44 @@ function CheckFila({ c, e }) {
 function FilasTabla({ c }) {
   return (
     <div className="hidden sm:block rounded-xl overflow-hidden" style={{ border: '0.5px solid var(--border-md)' }}>
-      <Tabla columnas={COLUMNAS} minWidth={860}>
+      <Tabla columnas={COLUMNAS} minWidth={1060}>
         {c.visibles.map(e => (
           <tr key={e.id} className="align-top" style={{ background: c.erroresFila[e.id] ? 'var(--red-light)' : undefined }}>
             <td className="px-3 py-3 sm:px-4"><CheckFila c={c} e={e} /></td>
-            <td className="px-3 py-3 sm:px-4 text-xs min-w-[200px]">
+            <td className="px-3 py-3 sm:px-4 text-xs min-w-[180px]">
               <p className="font-medium" style={{ color: 'var(--jet)' }}>{e.representante || '—'}</p>
               <p style={{ color: 'var(--ash)' }}>{(e.alumnos || []).join(', ')}</p>
               <div className="mt-2 empty:hidden"><Extras c={c} e={e} /></div>
             </td>
+            <td className="px-3 py-3 sm:px-4 min-w-[200px]">
+              <DetalleConceptoPago
+                detalle={e.detalle_concepto}
+                conceptoResumen={e.concepto_resumen}
+                periodos={e.periodos}
+                confianza={e.confianza_concepto}
+                requiereRevision={e.requiere_revision}
+                advertencias={e.advertencias}
+                compacto
+              />
+            </td>
             <td className="px-3 py-3 sm:px-4"><TextoSistema e={e} /></td>
             <td className="px-3 py-3 sm:px-4"><TextoBanco t={e.transaccionEfectiva} /></td>
             <td className="px-3 py-3 sm:px-4 text-right text-xs"><Diferencia e={e} /></td>
-            <td className="px-3 py-3 sm:px-4"><EstadoBadge e={e} /></td>
+            <td className="px-3 py-3 sm:px-4 min-w-[180px] space-y-1.5">
+              <EstadoBadge e={e} />
+              <EvidenciaConciliacion
+                estadoMatch={estadoMatchEfectivo(e)}
+                confianzaConcepto={e.confianza_concepto ?? e.detalle_concepto?.confianza_concepto}
+                montoBanco={e.transaccionEfectiva?.monto}
+                montoSistema={e.montoConjunto ?? e.monto_sistema_ves}
+                diferencia={e.difEfectiva}
+                tolerancia={c.tolerancia}
+                digitos={c.digitos}
+                evidenciasMatch={e.evidencias_match || []}
+                evidenciasConcepto={e.evidencias_concepto ?? e.detalle_concepto?.evidencias_concepto ?? []}
+                compacto
+              />
+            </td>
           </tr>
         ))}
       </Tabla>
@@ -258,6 +293,14 @@ function TarjetasMovil({ c }) {
             </div>
             <Diferencia e={e} />
           </div>
+          <DetalleConceptoPago
+            detalle={e.detalle_concepto}
+            conceptoResumen={e.concepto_resumen}
+            periodos={e.periodos}
+            confianza={e.confianza_concepto}
+            requiereRevision={e.requiere_revision}
+            advertencias={e.advertencias}
+          />
           <div className="grid grid-cols-1 gap-2">
             <div>
               <p className="text-[10px] uppercase tracking-wider mb-0.5" style={{ color: 'var(--ash)' }}>Sistema</p>
@@ -269,6 +312,18 @@ function TarjetasMovil({ c }) {
             </div>
           </div>
           <EstadoBadge e={e} />
+          <EvidenciaConciliacion
+            estadoMatch={estadoMatchEfectivo(e)}
+            confianzaConcepto={e.confianza_concepto ?? e.detalle_concepto?.confianza_concepto}
+            montoBanco={e.transaccionEfectiva?.monto}
+            montoSistema={e.montoConjunto ?? e.monto_sistema_ves}
+            diferencia={e.difEfectiva}
+            tolerancia={c.tolerancia}
+            digitos={c.digitos}
+            evidenciasMatch={e.evidencias_match || []}
+            evidenciasConcepto={e.evidencias_concepto ?? e.detalle_concepto?.evidencias_concepto ?? []}
+            compacto
+          />
           <Extras c={c} e={e} />
         </div>
       ))}
@@ -339,39 +394,45 @@ function SinOperacion({ lista }) {
   );
 }
 
-function ResultadoConciliacion({ r, errores }) {
-  if (!r) return null;
-  const filasConError = Object.entries(errores);
+function BarraExportacion({ onExportarExcel, onExportarPdf, totalFilas }) {
+  if (!onExportarExcel && !onExportarPdf) return null;
   return (
     <div
-      className="rounded-xl p-3 space-y-2 text-sm"
-      style={{
-        border: `1.5px solid ${r.errores ? 'var(--red)' : 'var(--green, #16a34a)'}`,
-        background: r.errores ? 'var(--red-light)' : 'var(--green-light, #f0fdf4)',
-        color: 'var(--jet)',
-      }}
-      role="status"
+      className="rounded-xl p-3 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between"
+      style={{ background: 'var(--pb-light)', border: '0.5px solid var(--border-md)' }}
     >
-      <p className="font-medium">
-        {r.conciliadas} {r.conciliadas === 1 ? 'conciliada' : 'conciliadas'}
-        {r.errores ? ` · ${r.errores} con error (siguen en la lista)` : ''}
-      </p>
-      {filasConError.length > 0 && (
-        <ul className="text-xs list-disc pl-4 space-y-0.5" style={{ color: 'var(--red)' }}>
-          {filasConError.map(([id, msg]) => <li key={id}>{msg}</li>)}
-        </ul>
-      )}
-      {r.lote && (
-        <p className="text-xs">Lote abierto: {r.lote.total_operaciones ?? '—'} operaciones.</p>
-      )}
-      <Link
-        to="/reportes?tab=conciliacion"
-        className="inline-flex items-center gap-1 text-xs font-medium"
-        style={{ color: 'var(--pb)' }}
-      >
-        Ver en Reportes → Conciliación
-        <ArrowRight size={12} />
-      </Link>
+      <div className="min-w-0">
+        <p className="text-xs font-semibold" style={{ color: 'var(--jet)' }}>
+          Exportar conciliación ({totalFilas} {totalFilas === 1 ? 'fila' : 'filas'} del estado de cuenta)
+        </p>
+        <p className="text-[11px]" style={{ color: 'var(--ash)' }}>
+          Mantiene el orden original del estado de cuenta e incluye conciliadas, propuestas y movimientos sin operación.
+        </p>
+      </div>
+      <div className="flex flex-col gap-2 sm:flex-row sm:shrink-0">
+        {onExportarExcel && (
+          <button
+            type="button"
+            onClick={onExportarExcel}
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold text-white"
+            style={{ background: 'var(--green, #16a34a)' }}
+          >
+            <FileSpreadsheet size={14} />
+            Descargar Excel
+          </button>
+        )}
+        {onExportarPdf && (
+          <button
+            type="button"
+            onClick={onExportarPdf}
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold"
+            style={{ border: '1.5px solid var(--pb)', color: 'var(--pb)', background: 'var(--porcelain)' }}
+          >
+            <FileText size={14} />
+            Descargar PDF
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -408,13 +469,17 @@ function ModalConfirmacion({ c }) {
         <p style={{ color: fueraTolerancia ? 'var(--red)' : undefined }}>
           <strong>{fueraTolerancia}</strong> {fueraTolerancia === 1 ? 'operación está' : 'operaciones están'} fuera de tolerancia.
         </p>
-        <p className="text-xs" style={{ color: 'var(--ash)' }}>Se agregarán al lote abierto. Esta acción aprueba pagos en el sistema.</p>
+        <p className="text-xs" style={{ color: 'var(--ash)' }}>
+          Se agregarán al lote abierto. Esta acción registra la conciliación bancaria; no aprueba comprobantes pendientes ni modifica saldos.
+        </p>
       </div>
     </Modal>
   );
 }
 
-function ModalConciliarTodosBase({ c, bankInfo, transactions, banks = [] }) {
+function ModalConciliarTodosBase({ c, bankInfo, transactions, banks = [], onExportarExcel, onExportarPdf }) {
+  const bancoSeleccionadoLabel =
+    banks.find(b => b.id === c.bancoActivo)?.label || bankInfo?.label || bankInfo?.nombre || '';
   const titulo = (
     <div className="flex items-center gap-2.5">
       <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ background: 'var(--pb-light)' }}>
@@ -565,7 +630,26 @@ function ModalConciliarTodosBase({ c, bankInfo, transactions, banks = [] }) {
 
           {c.buscando && <SkeletonPropuestas />}
 
-          {!c.buscando && <ResultadoConciliacion r={c.ultimoResultado} errores={c.erroresFila} />}
+          {!c.buscando && c.ultimoResultado && (
+            <PanelResultadoConciliacion
+              resultado={{
+                ...c.ultimoResultado,
+                bancoNombre: c.ultimoResultado.bancoNombre || bancoSeleccionadoLabel,
+                totalFilasExportables: c.ultimoResultado.totalFilasExportables ?? transactions.length,
+              }}
+              onExportarExcel={onExportarExcel}
+              onExportarPdf={onExportarPdf}
+              onLimpiar={c.limpiarUltimoResultado}
+            />
+          )}
+
+          {!c.buscando && c.buscado && (hayPropuestas || c.sinOperacion.length > 0 || (c.conciliadasDetalle?.length || 0) > 0) && (
+            <BarraExportacion
+              onExportarExcel={onExportarExcel}
+              onExportarPdf={onExportarPdf}
+              totalFilas={transactions.length}
+            />
+          )}
 
           {!c.buscando && vacio && (
             <div className="rounded-xl p-3 flex items-center gap-2" style={{ background: 'var(--red-light)', border: '1.5px solid var(--red)' }}>

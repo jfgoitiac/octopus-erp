@@ -249,12 +249,12 @@ function App() {
 
               {/* Multi-Sede */}
               <Route path="multisede" element={
-                <ProtectedRoute allowedRoles={ROLE_GROUPS.RED_DIRECTIVA}>
+                <ProtectedRoute allowedRoles={[...ROLE_GROUPS.RED_DIRECTIVA, ROLES.SISTEMAS]}>
                   <MultiSedeDashboard />
                 </ProtectedRoute>
               } />
               <Route path="multisede/:sedeId" element={
-                <ProtectedRoute allowedRoles={ROLE_GROUPS.RED_DIRECTIVA}>
+                <ProtectedRoute allowedRoles={[...ROLE_GROUPS.RED_DIRECTIVA, ROLES.SISTEMAS]}>
                   <SedeDetalle />
                 </ProtectedRoute>
               } />
@@ -569,7 +569,7 @@ function App() {
                 </ProtectedRoute>
               } />
               <Route path="consejo-evaluacion" element={
-                <ProtectedRoute allowedRoles={ROLE_GROUPS.ACADEMICO_GESTION}>
+                <ProtectedRoute allowedRoles={ROLE_GROUPS.CONSEJO_GESTION}>
                   <ConsejoEvaluacion />
                 </ProtectedRoute>
               } />
@@ -580,6 +580,7 @@ function App() {
                   <Comunicacion />
                 </ProtectedRoute>
               } />
+
               {/* 404 dentro del panel */}
               <Route path="*" element={<NotFound />} />
             </Route>

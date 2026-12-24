@@ -90,9 +90,9 @@ export default function ConsejoEvaluacion() {
     umbral_aprobatorio: '10.00',
     max_ajuste_por_materia: '2.00',
     max_ajuste_por_estudiante: '4.00',
-    politica_aprobacion: 'docente_requerido',
+    politica_aprobacion: 'coordinador_o_docente',
     orden_discusion: 'apellido',
-    permitir_inicio_incompleto: false,
+    permitir_inicio_incompleto: true,
     permitir_reapertura: true,
   });
 
@@ -291,6 +291,35 @@ export default function ConsejoEvaluacion() {
       await cargarDatos();
     } catch (err) {
       toast.error(err?.response?.data?.error || 'No se pudo iniciar la sesión.');
+    } finally {
+      setEjecutandoAccion(false);
+    }
+  };
+
+  const handleHabilitarAjustes = async () => {
+    if (!consejoActivo) return;
+    setEjecutandoAccion(true);
+    try {
+      let versionActual = consejoActivo.version;
+      if (consejoActivo.estado === 'borrador') {
+        const necesitaOverride = !preparacion?.listo_para_iniciar;
+        const { data: prepData } = await prepararConsejo(consejoActivo.id, {
+          expected_version: versionActual,
+          override: necesitaOverride,
+          justificacion: necesitaOverride
+            ? 'Habilitación de ajustes con notas parcialmente cargadas'
+            : '',
+        });
+        setConsejoActivo(prepData.council);
+        setPreparacion(prepData.preparacion);
+        versionActual = prepData.council.version;
+      }
+      const { data: sesionData } = await iniciarSesionConsejo(consejoActivo.id, versionActual);
+      setConsejoActivo(sesionData.council);
+      toast.success('Ajustes habilitados. Ya puedes editar las calificaciones cargadas.');
+      await cargarDatos();
+    } catch (err) {
+      toast.error(err?.response?.data?.error || 'No se pudieron habilitar los ajustes.');
     } finally {
       setEjecutandoAccion(false);
     }
@@ -570,9 +599,19 @@ export default function ConsejoEvaluacion() {
             </div>
           </Card>
 
-          {/* Matriz interactiva cuando el consejo está en sesión, suspendido o cerrado */}
-          {['en_sesion', 'suspendido', 'cerrado'].includes(consejoActivo.estado) && (
-            <MatrizConsejo councilId={consejoActivo.id} esGestor refreshKey={refreshKey} />
+          {/* Vista administrativa siempre disponible; los ajustes se habilitan al preparar. */}
+          {['borrador', 'preparado', 'en_sesion', 'suspendido', 'cerrado'].includes(consejoActivo.estado) && (
+            <MatrizConsejo
+              councilId={consejoActivo.id}
+              esGestor
+              refreshKey={refreshKey}
+              onHabilitarAjustes={
+                ['borrador', 'preparado'].includes(consejoActivo.estado)
+                  ? handleHabilitarAjustes
+                  : null
+              }
+              habilitandoAjustes={ejecutandoAccion}
+            />
           )}
 
           {/* Indicadores de preparación */}
@@ -630,6 +669,13 @@ export default function ConsejoEvaluacion() {
                           Listo para iniciar
                         </span>
                       </>
+                    ) : preparacion.puede_override ? (
+                      <>
+                        <AlertTriangle size={20} style={{ color: 'var(--amber-ink)' }} />
+                        <span className="text-sm font-semibold" style={{ color: 'var(--amber-ink)' }}>
+                          Notas parciales (permite excepción)
+                        </span>
+                      </>
                     ) : (
                       <>
                         <ShieldAlert size={20} style={{ color: 'var(--red)' }} />
@@ -651,6 +697,24 @@ export default function ConsejoEvaluacion() {
                       Requisitos pendientes antes de iniciar
                     </h3>
                   </div>
+
+                  {preparacion.puede_override ? (
+                    <p
+                      className="text-xs sm:text-sm mb-3 p-3 rounded-lg"
+                      style={{ background: 'var(--yellow-light)', color: 'var(--amber-ink)' }}
+                    >
+                      Puedes continuar con <strong>Preparar con excepción auditada</strong> para ajustar las materias que ya
+                      tienen calificación cargada; las notas faltantes se mostrarán como «—» y no admitirán ajuste.
+                    </p>
+                  ) : preparacion.bloqueos?.includes('notas_faltantes') ? (
+                    <p
+                      className="text-xs sm:text-sm mb-3 p-3 rounded-lg"
+                      style={{ background: 'var(--red-light)', color: 'var(--red)' }}
+                    >
+                      La política actual exige todas las notas cargadas. Para permitir ajustes con notas parciales, crea una
+                      nueva versión de configuración activando <strong>Permitir preparar consejo con notas faltantes</strong>.
+                    </p>
+                  ) : null}
 
                   {preparacion.materias_incompletas.length > 0 && (
                     <TablaScroll>
@@ -1042,9 +1106,9 @@ export default function ConsejoEvaluacion() {
             <div>
               <label htmlFor="cfg-politica" className="block text-xs font-medium mb-1">Política de aprobación</label>
               <select id="cfg-politica" value={formConfig.politica_aprobacion} onChange={(e) => setFormConfig((p) => ({ ...p, politica_aprobacion: e.target.value }))} className={INPUT_CLASS} style={INPUT_STYLE}>
-                <option value="docente_requerido">Docente titular requerido</option>
-                <option value="doble_confirmacion">Doble confirmación (docente + coordinador)</option>
-                <option value="coordinador_o_docente">Coordinador o docente titular</option>
+                <option value="coordinador_o_docente">Acceso total (gestión académica o docente titular)</option>
+                <option value="docente_requerido">Docente titular o gestión académica</option>
+                <option value="doble_confirmacion">Doble confirmación (dos usuarios autorizados)</option>
               </select>
             </div>
             <div>
@@ -1057,6 +1121,25 @@ export default function ConsejoEvaluacion() {
               </select>
             </div>
           </div>
+          <label
+            htmlFor="cfg-inicio-incompleto"
+            className="flex items-start gap-2.5 p-3 rounded-lg cursor-pointer"
+            style={{ background: 'var(--bg)', border: '0.5px solid var(--border-md)' }}
+          >
+            <input
+              id="cfg-inicio-incompleto"
+              type="checkbox"
+              checked={Boolean(formConfig.permitir_inicio_incompleto)}
+              onChange={(e) => setFormConfig((p) => ({ ...p, permitir_inicio_incompleto: e.target.checked }))}
+              className="mt-0.5 h-4 w-4 rounded accent-[var(--pb)]"
+            />
+            <span className="text-xs leading-relaxed" style={{ color: 'var(--jet)' }}>
+              <span className="font-semibold block">Permitir preparar consejo con notas faltantes</span>
+              <span style={{ color: 'var(--ash)' }}>
+                Habilita preparar con excepción auditada para ajustar las materias ya cargadas sin esperar al 100% de las notas.
+              </span>
+            </span>
+          </label>
         </form>
       </Modal>
     </div>

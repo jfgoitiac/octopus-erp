@@ -1,34 +1,52 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { toast } from 'react-toastify';
 import { getIncidentes, createIncidente } from '../api/academico.service';
+import { extraerCalculadoEn } from './extraerCalculadoEn';
 
 export function useDocenteIncidentes(severidad) {
   const [incidentes, setIncidentes] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [stale, setStale] = useState(false);
+  const [calculadoEn, setCalculadoEn] = useState(null);
   const [creando, setCreando] = useState(false);
+  const [recarga, setRecarga] = useState(0);
 
-  const abortRef = useRef(null);
-  useEffect(() => () => abortRef.current?.abort(), []);
+  const hasLoadedRef = useRef(false);
 
-  const fetchIncidentes = useCallback(async () => {
-    abortRef.current?.abort();
+  useEffect(() => {
     const controller = new AbortController();
-    abortRef.current = controller;
+    (async () => {
+      try {
+        const res = await getIncidentes(severidad ? { severidad } : null, controller.signal);
+        if (controller.signal.aborted) return;
+        setIncidentes(res.data || []);
+        setCalculadoEn(extraerCalculadoEn(res));
+        setError(null);
+        setStale(false);
+        hasLoadedRef.current = true;
+      } catch (err) {
+        if (err?.code === 'ERR_CANCELED' || err?.name === 'CanceledError' || controller.signal.aborted) return;
+        const mensaje = 'No se pudieron cargar los incidentes.';
+        setError(mensaje);
+        if (hasLoadedRef.current) {
+          setStale(true);
+        }
+        toast.error(mensaje);
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    })();
+    return () => controller.abort();
+  }, [severidad, recarga]);
 
-    setLoading(true);
-    try {
-      const res = await getIncidentes(severidad ? { severidad } : null, controller.signal);
-      if (controller.signal.aborted) return;
-      setIncidentes(res.data || []);
-    } catch (err) {
-      if (err.code === 'ERR_CANCELED' || controller.signal.aborted) return;
-      toast.error('No se pudieron cargar los incidentes.');
-    } finally {
-      if (!controller.signal.aborted) setLoading(false);
+  const refetch = useCallback(() => {
+    if (!hasLoadedRef.current) {
+      setLoading(true);
+      setError(null);
     }
-  }, [severidad]);
-
-  useEffect(() => { fetchIncidentes(); }, [fetchIncidentes]);
+    setRecarga((n) => n + 1);
+  }, []);
 
   const registrarIncidente = useCallback(async (datos) => {
     setCreando(true);
@@ -49,5 +67,5 @@ export function useDocenteIncidentes(severidad) {
     }
   }, []);
 
-  return { incidentes, loading, creando, registrarIncidente, refetch: fetchIncidentes };
+  return { incidentes, loading, error, stale, calculadoEn, creando, registrarIncidente, refetch };
 }

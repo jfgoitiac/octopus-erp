@@ -2,6 +2,7 @@ import calendar
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
+from django.conf import settings
 from django.db.models import Count, DecimalField, F, Q, Sum, Value
 from django.db.models.functions import Greatest
 from django.utils import timezone
@@ -73,47 +74,47 @@ def _get_pagos_de_sede(sede, total_sedes, mes=None, anio=None):
         qs = Pago.objects.filter(sede=sede, estatus='completado').select_related('alumno')
 
     if mes and anio:
-        ultimo_dia = calendar.monthrange(anio, mes)[1]
         tz = timezone.get_current_timezone()
-        dt_ini = timezone.make_aware(datetime.combine(date(anio, mes, 1), time.min), tz)
-        dt_fin = timezone.make_aware(
-            datetime.combine(date(anio, mes, ultimo_dia) + timedelta(days=1), time.min), tz
-        )
-        qs = qs.filter(fecha_pago__gte=dt_ini, fecha_pago__lt=dt_fin)
+        inicio = timezone.make_aware(datetime(anio, mes, 1, 0, 0, 0), tz)
+        if mes == 12:
+            fin = timezone.make_aware(datetime(anio + 1, 1, 1, 0, 0, 0), tz)
+        else:
+            fin = timezone.make_aware(datetime(anio, mes + 1, 1, 0, 0, 0), tz)
+        qs = qs.filter(fecha_pago__gte=inicio, fecha_pago__lt=fin)
     elif anio:
         tz = timezone.get_current_timezone()
-        dt_ini = timezone.make_aware(datetime.combine(date(anio, 1, 1), time.min), tz)
-        dt_fin = timezone.make_aware(datetime.combine(date(anio + 1, 1, 1), time.min), tz)
-        qs = qs.filter(fecha_pago__gte=dt_ini, fecha_pago__lt=dt_fin)
+        inicio = timezone.make_aware(datetime(anio, 1, 1, 0, 0, 0), tz)
+        fin = timezone.make_aware(datetime(anio + 1, 1, 1, 0, 0, 0), tz)
+        qs = qs.filter(fecha_pago__gte=inicio, fecha_pago__lt=fin)
     return qs
 
 
 def _calcular_metricas_sede(sede, total_sedes, mes, anio, hoy):
     """
     Calcula todas las métricas operativas y financieras normalizadas de una sede
-    en 5 queries compactas (sin duplicar consultas):
-      1. Conteo de alumnos activos y becados.
-      2. Conteo de morosos con el criterio canónico en vivo (cobranza/mora.py).
-      3. Agregación de Mensualidad: saldo vencido real (sin cuotas futuras),
+    en 4 queries compactas (sin duplicar consultas):
+      1. Conteo de alumnos activos, becados y morosos con el criterio canónico en vivo (cobranza/mora.py).
+      2. Agregación de Mensualidad: saldo vencido real (sin cuotas futuras),
          exigible del mes y cobrado devengo del mes.
-      4. Pagos completados del mes (caja).
-      5. Comprobantes del portal pendientes de revisión.
+      3. Pagos completados del mes seleccionado y del mes calendario anterior (caja).
+      4. Comprobantes del portal pendientes de revisión.
     """
     from cobranza.models import Mensualidad
     from cobranza.mora import annotate_en_mora, q_mensualidad_vencida
     from portal.models import ComprobantePago
 
     alumnos_qs = _get_alumnos_de_sede(sede, total_sedes)
-    alumnos_agg = alumnos_qs.aggregate(
+    alumnos_agg = annotate_en_mora(alumnos_qs, hoy=hoy).aggregate(
         total=Count('id'),
         becados=Count('id', filter=Q(estatus_financiero='becado')),
+        morosos=Count('id', filter=~Q(estatus_financiero='becado') & Q(en_mora=True)),
     )
     alumnos_activos = alumnos_agg['total'] or 0
     becados = alumnos_agg['becados'] or 0
     base_cobrable = max(alumnos_activos - becados, 0)
+    morosos = alumnos_agg['morosos'] or 0
 
     alumnos_no_becados = alumnos_qs.exclude(estatus_financiero='becado')
-    morosos = annotate_en_mora(alumnos_no_becados, hoy=hoy).filter(en_mora=True).count()
 
     zero_dec = Value(ZERO, output_field=DecimalField(max_digits=12, decimal_places=2))
     saldo_expr = Greatest(F('monto_usd') - F('monto_pagado'), zero_dec)
@@ -126,9 +127,23 @@ def _calcular_metricas_sede(sede, total_sedes, mes, anio, hoy):
     exigible_mes_dec = mens_agg['exigible_mes'] or ZERO
     cobrado_devengo_dec = mens_agg['cobrado_devengo_mes'] or ZERO
 
-    pagos_mes_dec = _get_pagos_de_sede(
-        sede, total_sedes, mes=mes, anio=anio
-    ).aggregate(total=Sum('monto_usd'))['total'] or ZERO
+    mes_anterior, anio_anterior = (12, anio - 1) if mes == 1 else (mes - 1, anio)
+    tz = timezone.get_current_timezone()
+    dt_ant_ini = timezone.make_aware(datetime(anio_anterior, mes_anterior, 1, 0, 0, 0), tz)
+    dt_mes_ini = timezone.make_aware(datetime(anio, mes, 1, 0, 0, 0), tz)
+    if mes == 12:
+        dt_mes_fin = timezone.make_aware(datetime(anio + 1, 1, 1, 0, 0, 0), tz)
+    else:
+        dt_mes_fin = timezone.make_aware(datetime(anio, mes + 1, 1, 0, 0, 0), tz)
+
+    pagos_agg = _get_pagos_de_sede(sede, total_sedes).filter(
+        fecha_pago__gte=dt_ant_ini, fecha_pago__lt=dt_mes_fin
+    ).aggregate(
+        actual=Sum('monto_usd', filter=Q(fecha_pago__gte=dt_mes_ini)),
+        anterior=Sum('monto_usd', filter=Q(fecha_pago__lt=dt_mes_ini)),
+    )
+    pagos_mes_dec = pagos_agg['actual'] or ZERO
+    pagos_mes_ant_dec = pagos_agg['anterior'] or ZERO
 
     comprobantes_pendientes = (
         ComprobantePago.objects.filter(estatus='pendiente')
@@ -142,19 +157,28 @@ def _calcular_metricas_sede(sede, total_sedes, mes, anio, hoy):
 
     deuda_total_usd = round(float(deuda_total_dec), 2)
     pagos_mes_actual = round(float(pagos_mes_dec), 2)
+    pagos_mes_anterior = round(float(pagos_mes_ant_dec), 2)
     exigible_mes_usd = round(float(exigible_mes_dec), 2)
     cobrado_devengo_mes_usd = round(float(cobrado_devengo_dec), 2)
 
     if base_cobrable > 0:
+        porcentaje_morosidad = round(morosos / base_cobrable * 100.0, 2)
         tasa_morosidad_pct = round(morosos / base_cobrable * 100.0, 1)
         tasa_solvencia_pct = round(max(base_cobrable - morosos, 0) / base_cobrable * 100.0, 1)
         deuda_por_alumno_usd = round(deuda_total_usd / base_cobrable, 2)
         recaudacion_por_alumno_usd = round(pagos_mes_actual / base_cobrable, 2)
     else:
+        porcentaje_morosidad = None
         tasa_morosidad_pct = 0.0
         tasa_solvencia_pct = 0.0
         deuda_por_alumno_usd = 0.0
-        recaudacion_por_alumno_usd = 0.0
+        recaudacion_por_alumno_usd = None
+
+    variacion_pagos_pct = (
+        round((pagos_mes_actual - pagos_mes_anterior) / pagos_mes_anterior * 100.0, 2)
+        if pagos_mes_anterior > 0
+        else None
+    )
 
     cumplimiento_mes_pct = (
         round(cobrado_devengo_mes_usd / exigible_mes_usd * 100.0, 1)
@@ -164,11 +188,16 @@ def _calcular_metricas_sede(sede, total_sedes, mes, anio, hoy):
 
     return {
         'alumnos_activos': alumnos_activos,
+        'alumnos_cobrables': base_cobrable,
+        'alumnos_becados': becados,
         'becados': becados,
         'base_cobrable': base_cobrable,
         'deuda_total_usd': deuda_total_usd,
         'pagos_mes_actual': pagos_mes_actual,
+        'pagos_mes_anterior': pagos_mes_anterior,
+        'variacion_pagos_pct': variacion_pagos_pct,
         'morosos': morosos,
+        'porcentaje_morosidad': porcentaje_morosidad,
         'tasa_morosidad_pct': tasa_morosidad_pct,
         'tasa_solvencia_pct': tasa_solvencia_pct,
         'deuda_por_alumno_usd': deuda_por_alumno_usd,
@@ -402,7 +431,9 @@ class DashboardConsolidadoView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        hoy = timezone.localdate()
+        ahora_local = timezone.localtime()
+        hoy = ahora_local.date()
+        fecha_corte = ahora_local.isoformat()
         mes, anio = _parse_mes_anio(request, hoy)
 
         sedes = _sedes_accesibles(request.user)
@@ -417,6 +448,7 @@ class DashboardConsolidadoView(APIView):
                 'mes': mes,
                 'anio': anio,
                 'hoy': hoy,
+                'fecha_corte': ahora_local,
                 'metricas_cache': metricas_cache,
             },
         ).data
@@ -427,6 +459,7 @@ class DashboardConsolidadoView(APIView):
         total_base_cobrable = sum(s['base_cobrable'] for s in resumen_sedes)
         total_deuda = round(sum(s['deuda_total_usd'] for s in resumen_sedes), 2)
         total_pagos_mes = round(sum(s['pagos_mes_actual'] for s in resumen_sedes), 2)
+        total_pagos_mes_anterior = round(sum(s['pagos_mes_anterior'] for s in resumen_sedes), 2)
         total_morosos = sum(s['morosos'] for s in resumen_sedes)
         total_exigible_mes = round(sum(s['exigible_mes_usd'] for s in resumen_sedes), 2)
         total_cobrado_devengo = sum(
@@ -435,6 +468,7 @@ class DashboardConsolidadoView(APIView):
         total_comprobantes = sum(s['comprobantes_pendientes'] for s in resumen_sedes)
 
         if total_base_cobrable > 0:
+            porcentaje_morosidad = round(total_morosos / total_base_cobrable * 100.0, 2)
             tasa_morosidad_pct = round(total_morosos / total_base_cobrable * 100.0, 1)
             tasa_solvencia_pct = round(
                 max(total_base_cobrable - total_morosos, 0) / total_base_cobrable * 100.0, 1
@@ -442,10 +476,17 @@ class DashboardConsolidadoView(APIView):
             deuda_por_alumno_usd = round(total_deuda / total_base_cobrable, 2)
             recaudacion_por_alumno_usd = round(total_pagos_mes / total_base_cobrable, 2)
         else:
+            porcentaje_morosidad = None
             tasa_morosidad_pct = 0.0
             tasa_solvencia_pct = 0.0
             deuda_por_alumno_usd = 0.0
-            recaudacion_por_alumno_usd = 0.0
+            recaudacion_por_alumno_usd = None
+
+        variacion_pagos_pct = (
+            round((total_pagos_mes - total_pagos_mes_anterior) / total_pagos_mes_anterior * 100.0, 2)
+            if total_pagos_mes_anterior > 0
+            else None
+        )
 
         cumplimiento_mes_pct = (
             round(total_cobrado_devengo / total_exigible_mes * 100.0, 1)
@@ -457,11 +498,16 @@ class DashboardConsolidadoView(APIView):
 
         totales = {
             'alumnos_activos':            total_alumnos,
+            'alumnos_cobrables':          total_base_cobrable,
+            'alumnos_becados':            total_becados,
             'becados':                    total_becados,
             'base_cobrable':              total_base_cobrable,
             'deuda_total_usd':            float(total_deuda),
             'pagos_mes_actual':           float(total_pagos_mes),
+            'pagos_mes_anterior':         float(total_pagos_mes_anterior),
+            'variacion_pagos_pct':        variacion_pagos_pct,
             'morosos':                    total_morosos,
+            'porcentaje_morosidad':       porcentaje_morosidad,
             'tasa_morosidad_pct':         tasa_morosidad_pct,
             'tasa_solvencia_pct':         tasa_solvencia_pct,
             'deuda_por_alumno_usd':       deuda_por_alumno_usd,
@@ -473,11 +519,65 @@ class DashboardConsolidadoView(APIView):
             'nota_datos_historicos':      nota_datos_historicos,
         }
 
+        num_sedes = len(resumen_sedes)
+        if total_sedes <= 1 and num_sedes <= 1:
+            alcance = 'unica'
+            sede_id = resumen_sedes[0]['id'] if num_sedes == 1 else None
+            sede_nombre = resumen_sedes[0]['nombre'] if num_sedes == 1 else None
+        elif num_sedes >= total_sedes and total_sedes > 1:
+            alcance = 'red'
+            sede_id = None
+            sede_nombre = 'Todas las sedes'
+        else:
+            alcance = 'filtrada'
+            sede_id = resumen_sedes[0]['id'] if num_sedes == 1 else None
+            sede_nombre = (
+                resumen_sedes[0]['nombre']
+                if num_sedes == 1
+                else (', '.join(s['nombre'] for s in resumen_sedes) if num_sedes else None)
+            )
+
+        periodo_desde = date(anio, mes, 1)
+        periodo_hasta = (
+            hoy
+            if (mes, anio) == (hoy.month, hoy.year)
+            else date(anio, mes, calendar.monthrange(anio, mes)[1])
+        )
+
+        meta = {
+            'calculado_en': fecha_corte,
+            'timezone': settings.TIME_ZONE,
+            'periodo': {
+                'tipo': 'mes',
+                'etiqueta': f'{anio:04d}-{mes:02d}',
+                'desde': periodo_desde.isoformat(),
+                'hasta': periodo_hasta.isoformat(),
+            },
+            'sede': {
+                'alcance': alcance,
+                'id': sede_id,
+                'nombre': sede_nombre,
+                'sedes_incluidas': num_sedes,
+            },
+            'universo': 'Alumnos activos por sede; morosidad y recaudación por alumno calculadas sobre cobrables (excluye becados)',
+            'fuentes': ['multisede.Sede', 'secretaria.Alumno', 'cobranza.Mensualidad', 'cobranza.Pago'],
+            'calidad': {
+                'estado': 'ok',
+                'advertencias': (
+                    ['Modo sede única: incluye registros históricos sin sede asignada.']
+                    if nota_datos_historicos else []
+                ),
+            },
+        }
+
         return Response({
-            'mes':     mes,
-            'anio':    anio,
-            'sedes':   resumen_sedes,
-            'totales': totales,
+            'mes':          mes,
+            'anio':         anio,
+            'sedes':        resumen_sedes,
+            'totales':      totales,
+            'fecha_corte':  fecha_corte,
+            'calculado_en': fecha_corte,
+            'meta':         meta,
         })
 
 
@@ -500,7 +600,9 @@ class DashboardSedeView(APIView):
         except Sede.DoesNotExist:
             return Response({'detail': 'Sede no encontrada.'}, status=status.HTTP_404_NOT_FOUND)
 
-        hoy = timezone.localdate()
+        ahora_local = timezone.localtime()
+        hoy = ahora_local.date()
+        fecha_corte = ahora_local.isoformat()
         mes, anio = _parse_mes_anio(request, hoy)
 
         # Determinar total de sedes activas para aplicar lógica de datos históricos
@@ -561,6 +663,39 @@ class DashboardSedeView(APIView):
         }
         metricas_payload['porcentaje_asistencia_hoy'] = pct_asistencia
 
+        periodo_desde = date(anio, mes, 1)
+        periodo_hasta = (
+            hoy
+            if (mes, anio) == (hoy.month, hoy.year)
+            else date(anio, mes, calendar.monthrange(anio, mes)[1])
+        )
+
+        meta = {
+            'calculado_en': fecha_corte,
+            'timezone': settings.TIME_ZONE,
+            'periodo': {
+                'tipo': 'mes',
+                'etiqueta': f'{anio:04d}-{mes:02d}',
+                'desde': periodo_desde.isoformat(),
+                'hasta': periodo_hasta.isoformat(),
+            },
+            'sede': {
+                'alcance': 'unica' if total_sedes == 1 else 'filtrada',
+                'id': sede.id,
+                'nombre': sede.nombre,
+                'sedes_incluidas': 1,
+            },
+            'universo': 'Alumnos activos en la sede; morosidad y recaudación por alumno calculadas sobre cobrables (excluye becados)',
+            'fuentes': ['multisede.Sede', 'secretaria.Alumno', 'cobranza.Mensualidad', 'cobranza.Pago', 'academico.Asistencia'],
+            'calidad': {
+                'estado': 'ok',
+                'advertencias': (
+                    ['Modo sede única: incluye registros históricos sin sede asignada.']
+                    if nota_datos_historicos else []
+                ),
+            },
+        }
+
         return Response({
             'mes':                   mes,
             'anio':                  anio,
@@ -570,6 +705,9 @@ class DashboardSedeView(APIView):
             'alumnos_por_grado':     list(por_grado),
             'morosos_detalle':       morosos_detalle,
             'nota_datos_historicos': nota_datos_historicos,
+            'fecha_corte':           fecha_corte,
+            'calculado_en':          fecha_corte,
+            'meta':                  meta,
         })
 
 

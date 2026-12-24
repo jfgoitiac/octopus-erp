@@ -333,6 +333,36 @@ class ConfiguracionBoletinTests(BoletinesFase1BaseTestCase):
         self.assertEqual(data2['pie_pagina'], 'Documento oficial actualizado.')
         self.assertEqual(ConfiguracionBoletin.history.count(), 2)
 
+    def test_patch_no_hace_outer_join_en_select_for_update_postgresql(self):
+        """Evita regresión en PostgreSQL: FOR UPDATE falla con LEFT OUTER JOIN."""
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        with CaptureQueriesContext(connection) as ctx:
+            resp = self.client.patch(
+                self.URL_CONFIG,
+                {
+                    'sede_id': self.sede_a.id,
+                    'nivel': 'media_general',
+                    'firmante': {
+                        'cargo': 'Directora',
+                        'nombres': 'Elena',
+                        'apellidos': 'Rojas',
+                        'cedula': 'V-14.555.666',
+                    },
+                },
+                format='json',
+            )
+        self.assertEqual(resp.status_code, 200, resp.content)
+        for query in ctx.captured_queries:
+            sql = query['sql'].upper()
+            if 'ACADEMICO_CONFIGURACIONBOLETIN' in sql and 'SELECT ' in sql:
+                self.assertNotIn(
+                    'LEFT OUTER JOIN',
+                    sql,
+                    f'select_for_update con LEFT OUTER JOIN falla en PostgreSQL: {query["sql"]}',
+                )
+
     def test_validaciones_nivel_firmante_y_concurrencia_409(self):
         # Nivel primaria rechazado
         resp_primaria = self.client.patch(

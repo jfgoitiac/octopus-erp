@@ -220,3 +220,119 @@ class ConsejoEvaluacionF2PreparacionTests(TestCase):
         )
         self.assertEqual(r_stale.status_code, 409)
         self.assertEqual(r_stale.data['codigo'], 'VERSION_CONFLICT')
+
+    def test_config_default_permite_inicio_incompleto_y_ajusta_solo_notas_cargadas(self):
+        # Solo alumno_1 tiene nota cargada; alumno_2 no tiene ninguna calificación registrada
+        Nota.objects.create(
+            alumno=self.alumno_1, materia=self.materia, lapso=self.lapso,
+            evaluacion_1=Decimal('9.00'), evaluacion_2=Decimal('9.00'),
+        )
+
+        # Al omitir permitir_inicio_incompleto en el payload, el default del modelo es True
+        payload = _payload_config(self.sede.id)
+        payload.pop('permitir_inicio_incompleto', None)
+        cfg = self.client.post('/api/consejo-evaluacion/configuraciones/', payload, format='json').data
+        self.assertTrue(cfg['permitir_inicio_incompleto'])
+
+        consejo = self.client.post(
+            '/api/consejo-evaluacion/consejos/',
+            {
+                'sede': self.sede.id,
+                'periodo': self.periodo.id,
+                'grado': self.grado.id,
+                'lapso': self.lapso.id,
+                'configuracion': cfg['id'],
+            },
+            format='json',
+        ).data
+
+        # Preparar con excepción auditada e iniciar sesión
+        r_prep = self.client.post(
+            f"/api/consejo-evaluacion/consejos/{consejo['id']}/preparar/",
+            {
+                'expected_version': consejo['version'],
+                'override': True,
+                'justificacion': 'Ajuste parcial mientras otros docentes cargan notas',
+            },
+            format='json',
+        )
+        self.assertEqual(r_prep.status_code, 200)
+        self.assertTrue(r_prep.data['council']['notas_faltantes_override'])
+
+        r_ini = self.client.post(
+            f"/api/consejo-evaluacion/consejos/{consejo['id']}/iniciar/",
+            {'expected_version': r_prep.data['council']['version']},
+            format='json',
+        )
+        self.assertEqual(r_ini.status_code, 200)
+
+        snap_con_nota = GradeSnapshot.objects.get(
+            council_student__council_id=consejo['id'],
+            council_student__alumno=self.alumno_1,
+            materia=self.materia,
+        )
+        snap_sin_nota = GradeSnapshot.objects.get(
+            council_student__council_id=consejo['id'],
+            council_student__alumno=self.alumno_2,
+            materia=self.materia,
+        )
+        self.assertIsNotNone(snap_con_nota.nota_original)
+        self.assertIsNone(snap_sin_nota.nota_original)
+
+        # Ajustar alumno con nota cargada -> permitido
+        r_ok = self.client.post(
+            f"/api/consejo-evaluacion/consejos/{consejo['id']}/propuestas/",
+            {
+                'snapshot_id': snap_con_nota.id,
+                'nota_propuesta': '10.00',
+                'fundamento_academico': 'Participación destacada en laboratorio',
+            },
+            format='json',
+        )
+        self.assertEqual(r_ok.status_code, 201)
+
+        # Intentar ajustar celda sin nota cargada -> rechazado con MATERIA_NO_ELEGIBLE
+        r_missing = self.client.post(
+            f"/api/consejo-evaluacion/consejos/{consejo['id']}/propuestas/",
+            {
+                'snapshot_id': snap_sin_nota.id,
+                'nota_propuesta': '10.00',
+                'fundamento_academico': 'Intento sobre nota inexistente',
+            },
+            format='json',
+        )
+        self.assertEqual(r_missing.status_code, 400)
+        self.assertEqual(r_missing.data['codigo'], 'MATERIA_NO_ELEGIBLE')
+
+    def test_materia_sin_configuracion_ni_plan_no_bloquea_override(self):
+        # Materia adicional sin ConfiguracionCalificacion ni PlanEvaluacion (genera fuente_sin_resolver)
+        Materia.objects.create(
+            nombre='Física',
+            grado_seccion='4to Año B',
+            docente=self.docente,
+            sede=self.sede,
+            periodo=self.periodo,
+            grado=self.grado,
+        )
+        Nota.objects.create(
+            alumno=self.alumno_1, materia=self.materia, lapso=self.lapso,
+            evaluacion_1=Decimal('16.00'), evaluacion_2=Decimal('18.00'),
+        )
+
+        consejo = self._crear_config_y_consejo(permitir_inicio_incompleto=True)
+        diag = self.client.get(f"/api/consejo-evaluacion/consejos/{consejo['id']}/preparacion/")
+        self.assertEqual(diag.status_code, 200)
+        self.assertIn('inconsistencias_configuracion_notas', diag.data['bloqueos'])
+        self.assertTrue(diag.data['puede_override'])
+
+        r_prep = self.client.post(
+            f"/api/consejo-evaluacion/consejos/{consejo['id']}/preparar/",
+            {
+                'expected_version': consejo['version'],
+                'override': True,
+                'justificacion': 'Física aún no tiene plan de evaluación cargado',
+            },
+            format='json',
+        )
+        self.assertEqual(r_prep.status_code, 200)
+        self.assertEqual(r_prep.data['council']['estado'], 'preparado')

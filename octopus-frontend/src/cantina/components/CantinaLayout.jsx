@@ -71,8 +71,9 @@ const CantinaLayout = () => {
   // Contador de alertas abiertas junto a "Auditoría" (solo Director).
   const { abiertas: alertasAbiertas, hayCriticas } = useResumenAlertas(rol === 'director');
 
-  const handleLogout = () => {
-    logout();
+  const handleLogout = async () => {
+    const cerrado = await logout();
+    if (cerrado === false) return;
     navigate('/login', { replace: true });
   };
 

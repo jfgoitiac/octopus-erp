@@ -100,7 +100,7 @@ export default function PlantillasRecordatorioCxc() {
             <MessageSquareText size={21} style={{ color: 'var(--pb)' }} /> Plantillas de recordatorio
           </h1>
           <p className="mt-1 text-sm" style={{ color: 'var(--ash)' }}>
-            Mensajes reutilizables para deudas de cantina y librería.
+            Mensajes reutilizables en bolívares para deudas de cantina y librería. Los precios corresponden al valor registrado cuando se realizó la compra.
           </p>
         </div>
         <button
@@ -132,7 +132,7 @@ export default function PlantillasRecordatorioCxc() {
                   <span className="rounded-full bg-green-100 px-2 py-1 text-[10px] font-semibold text-green-700">Predeterminada</span>
                 )}
               </div>
-              <p className="mt-3 line-clamp-4 text-xs leading-relaxed" style={{ color: 'var(--jet)' }}>{plantilla.cuerpo}</p>
+              <p className="mt-3 line-clamp-4 whitespace-pre-line break-words text-xs leading-relaxed" style={{ color: 'var(--jet)' }}>{plantilla.cuerpo}</p>
               <div className="mt-4 flex flex-col gap-2 sm:flex-row">
                 <button type="button" onClick={() => abrir(plantilla)} className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-lg px-3 text-sm" style={{ border: '0.5px solid var(--border-md)', color: 'var(--jet)' }}>
                   <Edit3 size={15} /> Editar
@@ -163,6 +163,9 @@ export default function PlantillasRecordatorioCxc() {
           </button>
         )}
       >
+        <p className="mb-4 rounded-lg px-3 py-2 text-xs leading-relaxed" style={{ background: 'var(--bg)', color: 'var(--ash)', border: '0.5px solid var(--border-md)' }}>
+          Todos los importes se muestran exclusivamente en bolívares (Bs.). Los precios corresponden al valor registrado cuando se realizó la compra.
+        </p>
         <div className="flex flex-col gap-5 lg:flex-row">
           <div className="min-w-0 flex-1">
             <EditorPlantillaWhatsApp

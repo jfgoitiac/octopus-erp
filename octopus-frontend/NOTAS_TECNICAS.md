@@ -681,3 +681,43 @@ el usuario; el resto sigue solo anotado.
 5. **`useBoletin.js`**: cambiar `periodoId` o `sedeId` no resetea `alumnoSeleccionado` y `buscarAlumnos` no filtra por `periodo_id`/`sede`.
 6. **Duplicación de navegación en `portal-docente/`**: `NAV_ITEMS` (`DocenteLayout.jsx`) e `ITEMS` (`DesktopRail.jsx`) mantienen listas separadas.
 7. **`useRendimientoPortal.js`**: re-invoca `getDashboard()` en vez de consumir `dashboardData` del `Outlet` context de `PortalLayout`.
+
+---
+
+## Recordatorios WhatsApp CxC Cantina/Librería — Montos históricos en bolívares (2026-12-07)
+
+- [POLÍTICA] En `octopus-api/notificaciones/recordatorios_cxc.py`, los importes en bolívares se calculan exclusivamente con el snapshot histórico `VentaCantina.tasa_aplicada` (o `VentaCantina.total_ves` almacenado si `tasa_aplicada` es inválida). Si existen cargos históricos cuya venta no tiene ni `tasa_aplicada > 0` ni `total_ves > 0`, el sistema **no** aplica silenciosamente la tasa BCV/Cantina vigente: `PrevisualizarCobroWhatsAppCxcView` y `RegistrarEnvioManualCobroWhatsAppCxcView` responden HTTP `422` con `codigo: "MONTO_HISTORICO_NO_DISPONIBLE"` y el listado de `cargos_sin_tasa` para regularización manual en base de datos.
+- [RESUELTO 2026-12-07] Se implementó el comando administrativo `python manage.py sanear_tasas_cxc_historicas` (`octopus-api/notificaciones/management/commands/sanear_tasas_cxc_historicas.py`) con modo auditoría (`dry-run` por defecto), backfill explícito (`--aplicar`) acotado estrictamente a tasas históricas vigentes en `venta.creado_en` (`TasaCantina` manual o `TasaCambio` BCV `<= fecha_venta`, nunca tasas posteriores) y opción puntual `--venta-id <id> --tasa-manual <valor> --aplicar` aprobada por administración. Cubierto por pruebas en `notificaciones/tests_recordatorios_cxc.py`.
+
+---
+
+## Acople de calificaciones administrativas y portal docente — 2026-12-08
+
+### Implementado
+- Se extrajo el workspace compartido en `src/features/calificaciones/` (`CalificacionesWorkspace`, `useCalificacionesWorkspace`, `calificaciones.service.js`, `calificaciones.adapters.js`, `GrillaCalificacionesLegacy`, `GrillaCalificacionesPlan`, `ContextoCalificacion`, `MotivoAsistenciaModal`).
+- Tanto `/notas` (panel administrativo) como `/portal-docente/materias/:materiaId` (tab Notas) consumen ahora el contrato canónico neutral `/api/academico/calificaciones/` y renderizan automáticamente el motor activo (`legacy` o `plan`).
+- Toda intervención administrativa conserva al docente como responsable académico, registra al usuario autenticado como actor real (`IntervencionCalificacion` + `_history_user` explícito en `HistoricalRecords`) y exige un motivo breve sin impersonación.
+- `PlanEvaluacionPanel` en el portal docente quedó centrado en la estructura del plan y enlaza a la pestaña Notas para la captura unificada cuando recibe `onIrANotas`.
+
+### Deuda remanente / compatibilidad transitoria
+- [DEUDA TRANSITORIA] `src/hooks/useNotas.js`, `getNotasGrado`/`saveNotas` en `src/api/academico.service.js` y `src/portal-docente/api/academico.service.js`, así como los endpoints backend `POST /api/academico/notas/` y `POST /api/academico/docente/plan-evaluacion/notas/` se mantienen como adaptadores compatibles durante al menos una versión estable. Retirarlos una vez verificados todos los clientes.
+- [DEUDA MEDIA] El motor legacy (`Nota` con `evaluacion_1..4`) se conserva temporalmente para materias que no han migrado a `PlanEvaluacion`. No ampliar este motor; planificar la migración guiada en una entrega posterior.
+- [DEUDA BAJA] En esta primera entrega secretaría no puede modificar la estructura del plan de evaluación (`POST/PATCH /api/academico/docente/plan-evaluacion/`). Revisar con dirección académica si en una fase futura se habilita con aprobación explícita.
+
+
+---
+
+## Mejora integral de dashboards y contrato de métricas — 2026-12-21
+
+### Contrato común de trazabilidad (`meta` y `calculado_en`)
+- Todos los dashboards en alcance (`/dashboard`, `/cobranza/dashboard`, `/cobranza/inteligente`, `/portal`, `/portal-docente`, `/multisede`, `/auditoria-cantina/panel`) consumen `calculado_en` y `meta` reales del backend (formateados con `date-fns` en locale `es` mediante `src/utils/dashboardMetrics.js`), sin usar relojes locales engañosos del navegador.
+- Componentes compartidos en `src/components/dashboard/`: `DashboardStatePanel.jsx` (`loading`, `error`, `empty`, `stale`) y `DashboardMetaBar.jsx` (sede, período, universo, fuentes, calidad y fecha de cálculo).
+- Las acciones de feedback del dashboard administrativo (`Confirmar observación`, `Reportar para revisión`, `Solicitar revisión humana`) persisten contra `POST /api/dashboard-auditoria/feedback/` y solo muestran confirmación tras respuesta exitosa del servidor.
+- El modo mock de auditoría de cantina (`VITE_AUDITORIA_MOCK=true`) bloquea la compilación de producción en `vite.config.js` y lanza error fail-closed en runtime en `auditoriaApi.js`; en desarrollo muestra un banner visible "Datos simulados".
+- Se registró en `src/App.jsx` la ruta `/multisede` (`MultiSedeDashboard`) y `/multisede/:sedeId` (`SedeDetalle`) con lazy loading, que antes faltaban pese a estar referenciadas en `FIRST_ACCESSIBLE_ROUTE['directivo_red']`.
+
+### Deuda técnica fuera de alcance detectada
+- **[PREEXISTENTE — LINT]**: `npm run lint` reporta 155 errores preexistentes en archivos ajenos a dashboards (principalmente `react-hooks/set-state-in-effect` introducido al actualizar ESLint/react-hooks). Todos los archivos tocados o creados en esta mejora tienen **0 errores y 0 warnings**.
+- **[PREEXISTENTE — TESTS]**: `src/pages/Boletin.test.jsx` (2 fallos por falta de `construirDatosFirmaDirector` en su mock) y `src/utils/boletinPdf.test.js` (1 fallo en spy `jsPDF.API.text`) fallaban ya en la línea base de `origin/main` (`ad9db647`); quedan fuera de alcance de dashboards.
+- **[DEUDA MEDIA — CSS]**: En `src/index.css`, las clases `.btn` y `.btn-sm` están declaradas fuera de `@layer`, por lo que su `min-height` (40px / 32px) vence a utilidades Tailwind como `min-h-[44px]` salvo que se use `!min-h-[44px]`. Conviene envolverlas en `@layer components` en una refactorización dedicada de estilos globales.
+- **[DEUDA BAJA — UI FEEDBACK]**: Existe el endpoint `GET /api/dashboard-auditoria/feedback/` para `director`/`sistemas`/`directivo_red`, pero aún no hay una vista administrativa dedicada para listar y cambiar estado (`revisado`/`resuelto`) de los feedbacks registrados desde `/dashboard`.

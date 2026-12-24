@@ -22,7 +22,7 @@ const PanelFiltroArea = ({ valor, onCambio, deshabilitado = false }) => (
           aria-checked={activo}
           disabled={deshabilitado}
           onClick={() => !activo && onCambio(op.valor)}
-          className="min-h-[40px] rounded-lg px-3 text-sm transition-colors disabled:opacity-60 sm:min-w-[88px]"
+          className="min-h-[44px] rounded-lg px-3 text-sm transition-colors disabled:opacity-60 sm:min-w-[88px]"
           style={{
             background: activo ? 'var(--surface)' : 'transparent',
             color: activo ? 'var(--pb-mid)' : 'var(--jet-mid)',

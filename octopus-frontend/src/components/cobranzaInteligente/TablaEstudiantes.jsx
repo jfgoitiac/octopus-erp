@@ -133,7 +133,7 @@ export default function TablaEstudiantes({ filtros, setFiltros, listado }) {
                         className="input w-full lg:w-44">
                         {FILTRO_ESTADO.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
                     </select>
-                    <button type="button" className="btn btn-secondary w-full lg:w-auto" onClick={handleExportExcel}
+                    <button type="button" className="btn btn-secondary w-full lg:w-auto !min-h-[44px]" onClick={handleExportExcel}
                         disabled={exportingExcel || !filas.length}>
                         {exportingExcel ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}Exportar
                     </button>

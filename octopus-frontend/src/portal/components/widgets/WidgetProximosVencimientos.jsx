@@ -5,11 +5,12 @@ import { fmtMonto } from '../../utils/montos';
 
 // Mensualidades que aún no vencen (hasta 2 por hijo). Son informativas: el
 // portal solo permite reportar pagos de cuotas ya vencidas.
-const WidgetProximosVencimientos = ({ resumen, loading, variosAlumnos = false, alumnoId = null }) => {
+const WidgetProximosVencimientos = ({ resumen, tasaBcv = null, loading, variosAlumnos = false, alumnoId = null }) => {
   if (loading) {
     return <SkeletonCard lines={2} />;
   }
 
+  const tasaEfectiva = tasaBcv || resumen?.tasa_bcv;
   const vencimientos = (resumen?.proximos_vencimientos || []).filter(
     (mensualidad) => alumnoId === null || String(mensualidad.alumno_id) === String(alumnoId),
   );
@@ -42,7 +43,7 @@ const WidgetProximosVencimientos = ({ resumen, loading, variosAlumnos = false, a
                 )}
               </div>
               <div className="flex flex-col items-end gap-1 flex-shrink-0">
-                <MontoRef usd={m.monto_total ?? m.monto_usd} tasaBcv={resumen.tasa_bcv} />
+                <MontoRef usd={m.monto_total ?? m.monto_usd} tasaBcv={tasaEfectiva} />
               </div>
             </li>
         ))}

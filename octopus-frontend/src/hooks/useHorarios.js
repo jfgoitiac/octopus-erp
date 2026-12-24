@@ -9,6 +9,19 @@ import {
   getBloquesPaquete,
 } from '../api/academico.service';
 
+const extraerMensajeError = (error, fallback) => {
+  const data = error?.response?.data;
+  if (!data) return fallback;
+  if (typeof data === 'string') return data;
+  if (data.error) return data.error;
+  if (data.detail) return data.detail;
+  for (const valor of Object.values(data)) {
+    if (Array.isArray(valor) && valor.length) return String(valor[0]);
+    if (typeof valor === 'string' && valor) return valor;
+  }
+  return fallback;
+};
+
 const contextoSeccion = (seccion) => {
   if (!seccion) return {};
   return /^\d+$/.test(String(seccion))
@@ -158,13 +171,17 @@ export function useHorarios(paqueteId, grado) {
   const crearMateria = useCallback(async (form) => {
     setSavingMateria(true);
     try {
-      const respuesta = await createMateria({ ...form, ...contextoSeccion(grado) });
+      const contexto = contextoSeccion(grado);
+      const payload = { ...form, ...contexto };
+      if (contexto.seccion_id && !payload.grado_seccion) {
+        delete payload.grado_seccion;
+      }
+      const respuesta = await createMateria(payload);
       setMaterias(prev => [...prev, respuesta.data]);
       toast.success('Materia agregada.');
       return true;
     } catch (err) {
-      const msg = err.response?.data?.error || err.response?.data?.nombre?.[0] || 'Error al crear la materia.';
-      toast.error(msg);
+      toast.error(extraerMensajeError(err, 'Error al crear la materia.'));
       return false;
     } finally {
       setSavingMateria(false);
@@ -181,14 +198,14 @@ export function useHorarios(paqueteId, grado) {
         tipo_evaluacion: form.tipo_evaluacion,
         cuenta_para_promedio: form.cuenta_para_promedio,
         aporta_a_todas_las_materias: form.aporta_a_todas_las_materias,
+        puntos_aporte_externo: form.puntos_aporte_externo ?? null,
         docente_id: form.docente_id,
       });
       setMaterias(prev => prev.map(materia => materia.id === form.id ? respuesta.data : materia));
       toast.success('Materia actualizada.');
       return true;
     } catch (err) {
-      const msg = err.response?.data?.error || err.response?.data?.nombre?.[0] || 'Error al actualizar la materia.';
-      toast.error(msg);
+      toast.error(extraerMensajeError(err, 'Error al actualizar la materia.'));
       return false;
     } finally {
       setSavingMateria(false);

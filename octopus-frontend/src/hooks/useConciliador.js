@@ -24,6 +24,15 @@ function mapBanco(b) {
 const MAX_STATEMENT_FILE_SIZE = 10 * 1024 * 1024;
 const STATEMENT_FILE_PATTERN = /\.(pdf|xls|xlsx|csv)$/i;
 
+function anotarOrdenOrigen(lista, preservar = false) {
+  if (!Array.isArray(lista)) return [];
+  return lista.map((tx, idx) => (
+    preservar && typeof tx?._ordenOrigen === 'number'
+      ? tx
+      : { ...tx, _ordenOrigen: idx }
+  ));
+}
+
 // Recorta bytes de espacio en blanco (\t \n \r espacio) al inicio del buffer
 // para que XLSX.read detecte correctamente formatos como HTML (<table>)
 // cuya firma de bytes cae en el mismo caso que "texto plano" si hay padding.
@@ -40,7 +49,7 @@ export function useConciliador() {
   // cuenta que estaba cargado (ver useProcesarEnCaja).
   const [retorno] = useState(leerRetornoConciliador);
   const [bank, setBank]                       = useState(() => retorno?.banco || '');
-  const [transactions, setTransactions]       = useState(() => retorno?.transactions || []);
+  const [transactions, setTransactions]       = useState(() => anotarOrdenOrigen(retorno?.transactions, true));
   const [fileName, setFileName]               = useState(() => retorno?.fileName || '');
   const [dragging, setDragging]               = useState(false);
   const [loading, setLoading]                 = useState(false);
@@ -135,7 +144,7 @@ export function useConciliador() {
     try {
       const isPdf = file.name.toLowerCase().endsWith('.pdf');
       const rows  = isPdf ? await extractRowsFromPdf(file) : await extractRowsFromExcel(file);
-      const txs   = parseStatement(rows, bankInfo?.formato, bankInfo?.config);
+      const txs   = anotarOrdenOrigen(parseStatement(rows, bankInfo?.formato, bankInfo?.config));
       if (txs.length === 0) {
         toast.warning('No se detectaron transacciones. Verifica que el banco seleccionado coincida con el archivo.');
       } else {

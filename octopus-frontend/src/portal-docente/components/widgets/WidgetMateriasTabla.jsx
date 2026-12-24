@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { BookOpen, ChevronRight, GraduationCap } from 'lucide-react';
-import { EmptyRow } from './shared';
+import { EmptyRow, WidgetStaleBanner, WidgetSyncFooter } from './shared';
 
 function claseBadgeAprobados(pct) {
   if (pct >= 70) return 'bg-[var(--green-light)] text-[var(--green)]';
@@ -8,19 +8,20 @@ function claseBadgeAprobados(pct) {
   return 'bg-[var(--red-light)] text-[var(--red)]';
 }
 
-const WidgetMateriasTabla = ({ materias, className = '' }) => (
+const WidgetMateriasTabla = ({ materias, className = '', stale = false, onReintentar = null, calculadoEn = null }) => (
   <div className={`bg-[var(--surface)] rounded-2xl border border-[var(--border)] overflow-hidden h-full flex flex-col ${className}`}>
     <div className="flex items-center justify-between px-4 pt-4 pb-2">
       <h2 className="text-sm font-semibold text-[var(--jet)]">Mis materias</h2>
-      <Link to="/portal-docente/materias" className="flex items-center gap-0.5 text-xs font-medium text-[var(--docente-primary)] hover:text-[var(--docente-primary-dark)] transition-colors">
+      <Link to="/portal-docente/materias" className="flex min-h-[44px] items-center gap-0.5 text-xs font-medium text-[var(--docente-primary)] hover:text-[var(--docente-primary-dark)] transition-colors">
         Ver todas <ChevronRight size={14} />
       </Link>
     </div>
+    {stale && <WidgetStaleBanner onReintentar={onReintentar} />}
 
     {materias.length === 0 ? (
-      <EmptyRow icon={GraduationCap} text="Todavía no tienes materias asignadas." />
+      <div className="flex-1"><EmptyRow icon={GraduationCap} text="Todavía no tienes materias asignadas." /></div>
     ) : (
-      <div className="divide-y divide-[var(--border)]">
+      <div className="divide-y divide-[var(--border)] flex-1">
         {/* Encabezado de tabla — solo visible desde md */}
         <div className="hidden md:grid grid-cols-[1fr_auto_auto_auto] gap-4 px-4 py-2 text-[10px] font-semibold uppercase tracking-wide text-[var(--ash)]">
           <span>Materia</span>
@@ -59,6 +60,7 @@ const WidgetMateriasTabla = ({ materias, className = '' }) => (
         ))}
       </div>
     )}
+    <WidgetSyncFooter calculadoEn={calculadoEn} />
   </div>
 );
 

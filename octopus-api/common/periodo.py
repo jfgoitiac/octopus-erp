@@ -16,10 +16,10 @@ def periodo_escolar_activo():
     """Determina el período escolar a mostrar: la configuración del sistema
     si existe, o el período más reciente con actividad de calificaciones, o el default
     del modelo Lapso como último recurso."""
-    from secretaria.models import ConfiguracionSistema
+    from secretaria.services.configuracion_institucional import obtener_configuracion_sistema
     from academico.models import Lapso
 
-    config = ConfiguracionSistema.objects.first()
+    config = obtener_configuracion_sistema(permitir_fallback_global=True)
     if config and config.periodo_escolar_activo:
         return config.periodo_escolar_activo
 
@@ -44,13 +44,13 @@ def asegurar_sede_principal(config=None):
     """Retorna la sede principal activa, creándola a partir de ConfiguracionSistema
     si la instalación aún no tiene ninguna sede registrada."""
     from multisede.models import Sede
-    from secretaria.models import ConfiguracionSistema
+    from secretaria.services.configuracion_institucional import obtener_configuracion_sistema
 
     sede = Sede.objects.filter(activa=True).order_by('id').first()
     if sede:
         return sede
 
-    cfg = config or ConfiguracionSistema.objects.first()
+    cfg = config or obtener_configuracion_sistema(permitir_fallback_global=True)
     nombre_sede = (getattr(cfg, 'nombre_colegio', '') or '').strip() or 'Sede Principal'
     sede_principal, _ = Sede.objects.get_or_create(
         nombre=nombre_sede,

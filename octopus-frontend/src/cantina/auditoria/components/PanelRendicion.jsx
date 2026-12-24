@@ -57,7 +57,7 @@ export default function PanelRendicion({ datos, periodo, onPeriodo, deshabilitad
             ].map(([campo, etiqueta]) => (
               <label key={campo} className="flex min-w-0 flex-col gap-1 text-xs" style={{ color: 'var(--ash)' }}>
                 {etiqueta}
-                <span className="flex min-h-[40px] items-center gap-2 rounded-xl px-3" style={{ border: '1px solid var(--border-md)', color: 'var(--jet-mid)' }}>
+                <span className="flex min-h-[44px] items-center gap-2 rounded-xl px-3" style={{ border: '1px solid var(--border-md)', color: 'var(--jet-mid)' }}>
                   <CalendarDays size={14} className="hidden sm:block" aria-hidden="true" />
                   <input
                     type="date"
@@ -66,7 +66,7 @@ export default function PanelRendicion({ datos, periodo, onPeriodo, deshabilitad
                     min={campo === 'fecha_fin' ? periodo.fecha_inicio : undefined}
                     disabled={deshabilitado}
                     onChange={(e) => onPeriodo({ ...periodo, [campo]: e.target.value })}
-                    className="w-full bg-transparent outline-none disabled:opacity-60"
+                    className="min-h-[44px] w-full bg-transparent outline-none disabled:opacity-60"
                   />
                 </span>
               </label>

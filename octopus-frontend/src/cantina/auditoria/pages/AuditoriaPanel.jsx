@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'react-toastify';
-import { CloudOff, RefreshCw } from 'lucide-react';
+import { CloudOff, FlaskConical, RefreshCw } from 'lucide-react';
 import { PageHeader } from '../../../components/ui/PageHeader';
 import { parseApiError } from '../../../utils/apiError';
-import { getPanel } from '../api/auditoriaApi';
+import { ES_MODO_MOCK, getPanel } from '../api/auditoriaApi';
 import KpiVenta from '../components/KpiVenta';
 import PanelAlertas from '../components/PanelAlertas';
 import PanelBajoInventario from '../components/PanelBajoInventario';
@@ -31,6 +31,7 @@ const AuditoriaPanel = () => {
   const [periodo, setPeriodo] = useState({ fecha_inicio: inicioMes, fecha_fin: hoy });
   const [recarga, setRecarga] = useState(0);
   const [panel, setPanel] = useState(null);
+  const [error, setError] = useState(null);
   const [cargando, setCargando] = useState(true);
 
   useEffect(() => {
@@ -41,11 +42,14 @@ const AuditoriaPanel = () => {
         // Con mocks la promesa no se cancela: se descarta si ya se abortó.
         if (controller.signal.aborted) return;
         setPanel(data ?? null);
+        setError(null);
       } catch (err) {
         if (esCancelacion(err) || controller.signal.aborted) return;
-        // No se dejan a la vista datos de otra área bajo el filtro nuevo.
+        // No se dejan a la vista datos de otra área ni ceros falsos bajo error.
         setPanel(null);
-        toast.error(parseApiError(err) || 'No se pudo cargar el panel de auditoría.');
+        const mensaje = parseApiError(err) || 'No se pudo cargar el panel de auditoría.';
+        setError(mensaje);
+        toast.error(mensaje);
       } finally {
         if (!controller.signal.aborted) setCargando(false);
       }
@@ -55,23 +59,39 @@ const AuditoriaPanel = () => {
 
   const cambiarArea = useCallback((valor) => {
     setCargando(true);
+    setError(null);
     setArea(valor);
   }, []);
 
   const recargar = useCallback(() => {
     setCargando(true);
+    setError(null);
     setRecarga((n) => n + 1);
   }, []);
 
   const ventas = panel?.ventas ?? {};
+  const timestampPanel = panel?.calculado_en || panel?.meta?.calculado_en || panel?.generado_en || null;
 
   return (
     <div className="mx-auto flex w-full max-w-6xl min-w-0 flex-col">
+      {ES_MODO_MOCK && (
+        <div
+          role="status"
+          className="mb-4 flex items-start gap-2.5 rounded-xl border border-amber-400/60 bg-amber-50 px-4 py-3 text-xs text-amber-950 sm:items-center sm:text-sm"
+        >
+          <FlaskConical size={18} className="mt-0.5 shrink-0 text-amber-700 sm:mt-0" aria-hidden="true" />
+          <p className="min-w-0">
+            <strong className="font-semibold">Datos simulados</strong> — Modo desarrollo activo (
+            <code>VITE_AUDITORIA_MOCK</code>). Las cifras mostradas son de demostración y no corresponden a operaciones reales.
+          </p>
+        </div>
+      )}
+
       <PageHeader
         titulo="Panel ejecutivo"
         descripcion={
-          panel?.generado_en
-            ? `Actualizado el ${fmtFecha(panel.generado_en, "d 'de' MMMM, HH:mm")}`
+          timestampPanel
+            ? `Calculado el ${fmtFecha(timestampPanel, "d 'de' MMMM, HH:mm")}`
             : 'Ventas, caja, diferencias, inventario y alertas.'
         }
         acciones={
@@ -81,7 +101,7 @@ const AuditoriaPanel = () => {
               type="button"
               onClick={recargar}
               disabled={cargando}
-              className="inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl px-3 text-sm transition-colors hover:bg-[var(--pb-light)] disabled:opacity-60 sm:w-auto"
+              className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl px-3 text-sm transition-colors hover:bg-[var(--pb-light)] disabled:opacity-60 sm:w-auto"
               style={{ border: '1px solid var(--border-md)', color: 'var(--jet-mid)', fontWeight: 'var(--fw-medium)' }}
             >
               <RefreshCw size={15} className={cargando ? 'animate-spin' : ''} aria-hidden="true" />
@@ -95,15 +115,16 @@ const AuditoriaPanel = () => {
         <PanelSkeleton />
       ) : !panel ? (
         <div
+          role="alert"
           className="flex flex-col items-center gap-3 rounded-[var(--radius-card)] p-6 text-center sm:p-10"
           style={{ background: 'var(--surface)', border: '1px dashed var(--border-md)', color: 'var(--ash)' }}
         >
           <CloudOff size={28} aria-hidden="true" />
-          <p className="text-sm sm:text-base">No se pudo cargar el panel.</p>
+          <p className="text-sm sm:text-base">{error || 'No se pudo cargar el panel.'}</p>
           <button
             type="button"
             onClick={recargar}
-            className="min-h-[40px] w-full rounded-xl px-4 text-sm text-white sm:w-auto"
+            className="min-h-[44px] w-full rounded-xl px-4 text-sm text-white sm:w-auto"
             style={{ background: 'var(--pb)', fontWeight: 'var(--fw-medium)' }}
           >
             Reintentar

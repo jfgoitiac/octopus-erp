@@ -1050,7 +1050,8 @@ class PagoCreateSerializer(serializers.Serializer):
         # Efectivo Divisas (USD), para evitar descuadres de tasa/cambio entre
         # el momento del adelanto y el mes en que realmente se factura.
         # Restricción activable/desactivable desde Configuraciones.
-        config = ConfiguracionSistema.objects.first()
+        from secretaria.services.configuracion_institucional import obtener_configuracion_sistema
+        config = obtener_configuracion_sistema(permitir_fallback_global=True)
         restriccion_usd_activa = not config or config.adelantos_requieren_usd
         if restriccion_usd_activa and any(a['mensualidad_adelanto_ids'] for a in alumnos_resueltos):
             metodos_no_permitidos = {

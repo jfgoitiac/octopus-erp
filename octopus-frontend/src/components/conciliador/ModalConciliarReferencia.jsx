@@ -7,6 +7,8 @@ import { Tabla } from '../ui/Tabla';
 import DatePickerES from '../DatePickerES';
 import { Bone } from '../shared/Skeleton';
 import { claveCandidato, esPorProcesar } from '../../hooks/useConciliacionSemiauto';
+import DetalleConceptoPago from './DetalleConceptoPago';
+import EvidenciaConciliacion from './EvidenciaConciliacion';
 
 const fmt = (v) =>
   Number(v || 0).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -26,9 +28,24 @@ const CANDIDATOS_COLUMNAS = [
   { key: 'ref', label: 'Referencia' },
   { key: 'fecha', label: 'Fecha' },
   { key: 'rep', label: 'Representante / alumnos' },
+  { key: 'concepto', label: 'Concepto / período' },
   { key: 'monto', label: 'Monto (Bs.)', align: 'right' },
   { key: 'estado', label: 'Estado' },
 ];
+
+const PRIORIDAD_CONFIANZA = { baja: 0, media: 1, alta: 2 };
+
+function confianzaAgregada(lista) {
+  let peor = null;
+  for (const item of lista) {
+    const nivel = item?.confianza_concepto ?? item?.detalle_concepto?.confianza_concepto;
+    if (!nivel) continue;
+    if (!peor || (PRIORIDAD_CONFIANZA[nivel] ?? 9) < (PRIORIDAD_CONFIANZA[peor] ?? 9)) {
+      peor = nivel;
+    }
+  }
+  return peor;
+}
 
 const inputBase = {
   border: '1.5px solid var(--border-md)',
@@ -163,11 +180,11 @@ function PasoCandidatos({ candidatos, loading, candSel, onSelect, onProcesar }) 
     <>
       {/* Tablet y escritorio: tabla con scroll interno */}
       <div className="hidden sm:block rounded-xl overflow-hidden" style={{ border: '0.5px solid var(--border-md)' }}>
-        <Tabla columnas={CANDIDATOS_COLUMNAS} minWidth={680}>
+        <Tabla columnas={CANDIDATOS_COLUMNAS} minWidth={840}>
           {candidatos.map(c => {
             const k = claveCandidato(c);
             return (
-              <tr key={k} style={{ opacity: c.conciliado ? 0.55 : 1 }}>
+              <tr key={k} className="align-top" style={{ opacity: c.conciliado ? 0.55 : 1 }}>
                 <td className="px-3 py-2.5 sm:px-4">
                   <input
                     type="checkbox"
@@ -183,6 +200,17 @@ function PasoCandidatos({ candidatos, loading, candSel, onSelect, onProcesar }) 
                 <td className="px-3 py-2.5 sm:px-4 text-xs" style={{ color: 'var(--jet)' }}>
                   <p className="font-medium">{c.representante || '—'}</p>
                   <p style={{ color: 'var(--ash)' }}>{alumnosTexto(c)}</p>
+                </td>
+                <td className="px-3 py-2.5 sm:px-4 min-w-[200px]">
+                  <DetalleConceptoPago
+                    detalle={c.detalle_concepto}
+                    conceptoResumen={c.concepto_resumen}
+                    periodos={c.periodos}
+                    confianza={c.confianza_concepto}
+                    requiereRevision={c.requiere_revision}
+                    advertencias={c.advertencias}
+                    compacto
+                  />
                 </td>
                 <td className="px-3 py-2.5 sm:px-4 text-right text-xs font-semibold tabular-nums" style={{ color: 'var(--jet)' }}>{fmt(c.monto_ves)}</td>
                 <td className="px-3 py-2.5 sm:px-4"><EstadoCandidato c={c} onProcesar={onProcesar} /></td>
@@ -215,7 +243,7 @@ function PasoCandidatos({ candidatos, loading, candSel, onSelect, onProcesar }) 
                 onChange={() => onSelect(k)}
                 className="mt-1 w-4 h-4"
               />
-              <div className="min-w-0 flex-1 space-y-1">
+              <div className="min-w-0 flex-1 space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono text-xs break-all" style={{ color: 'var(--jet)' }}>{c.referencia}</span>
                   <span className="text-sm font-bold shrink-0" style={{ color: 'var(--pb)' }}>Bs. {fmt(c.monto_ves)}</span>
@@ -223,6 +251,15 @@ function PasoCandidatos({ candidatos, loading, candSel, onSelect, onProcesar }) 
                 <p className="text-[11px]" style={{ color: 'var(--ash)' }}>{fechaLarga(c.fecha)}</p>
                 <p className="text-xs font-medium" style={{ color: 'var(--jet)' }}>{c.representante || '—'}</p>
                 <p className="text-[11px]" style={{ color: 'var(--ash)' }}>{alumnosTexto(c)}</p>
+                <DetalleConceptoPago
+                  detalle={c.detalle_concepto}
+                  conceptoResumen={c.concepto_resumen}
+                  periodos={c.periodos}
+                  confianza={c.confianza_concepto}
+                  requiereRevision={c.requiere_revision}
+                  advertencias={c.advertencias}
+                  compacto
+                />
                 <EstadoCandidato c={c} onProcesar={onProcesar} />
               </div>
             </label>
@@ -303,9 +340,9 @@ function ModalConciliarReferenciaBase({ c, bankInfo, transactions, banks = [] })
     open, cerrar, bancoActivo, cambiarBanco, ref, cambiarRef, buscar, buscado,
     desde, hasta, cambiarDesde, cambiarHasta, rangoInvalido, puedeBuscar,
     matches, txSel, setTxSel,
-    candidatos, loadingCand, candSel, alternarCandidato, candidatoSel,
+    candidatos, loadingCand, candSel, alternarCandidato, candidatosSel, candidatoSel,
     movimientoPrevio, montoPrevioDistinto,
-    toleranciaInput, cambiarTolerancia, restablecerTolerancia, toleranciaGlobal, toleranciaValida,
+    toleranciaInput, cambiarTolerancia, restablecerTolerancia, toleranciaGlobal, toleranciaValida, tolerancia,
     observacion, setObservacion, observacionRequerida,
     comparacion, puedeConfirmar, enviando, confirmar, procesarEnCaja,
   } = c;
@@ -463,64 +500,136 @@ function ModalConciliarReferenciaBase({ c, bankInfo, transactions, banks = [] })
           </>
         )}
 
-        {comparacion && candidatoSel && (
-          <div className="space-y-3">
-            <PasoTitulo n={3}>Comparación</PasoTitulo>
-            <Comparacion comparacion={comparacion} c={candidatoSel} />
+        {comparacion && candidatoSel && (() => {
+          const estadoMatch = comparacion.fuera
+            ? 'fuera_tolerancia'
+            : (comparacion.diferencia === 0 ? 'exacta' : 'dentro_tolerancia');
+          const confianzaConcepto = confianzaAgregada(candidatosSel);
+          const evidenciasMatch = [];
+          if (ref) evidenciasMatch.push(`Referencia coincide en últimos ${ref.length} dígitos (${ref})`);
+          if (txSel?.fecha) evidenciasMatch.push(`Fecha banco: ${txSel.fecha}`);
+          if (comparacion.operaciones > 1) {
+            evidenciasMatch.push(`Pago conjunto: ${comparacion.operaciones} operaciones seleccionadas`);
+          }
+          const evidenciasConcepto = [...new Set(
+            candidatosSel.flatMap(op => op.evidencias_concepto ?? op.detalle_concepto?.evidencias_concepto ?? [])
+          )];
 
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:gap-3">
-              <div className="w-full sm:w-48">
-                <label htmlFor="conciliar-tol" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--ash)' }}>
-                  Tolerancia (Bs.)
+          return (
+            <div className="space-y-3">
+              <PasoTitulo n={3}>Comparación</PasoTitulo>
+              <Comparacion comparacion={comparacion} c={candidatoSel} />
+
+              <EvidenciaConciliacion
+                estadoMatch={estadoMatch}
+                confianzaConcepto={confianzaConcepto}
+                montoBanco={comparacion.montoBanco}
+                montoSistema={comparacion.montoSistema}
+                diferencia={comparacion.diferencia}
+                tolerancia={toleranciaValida ? tolerancia : undefined}
+                digitos={ref ? ref.length : undefined}
+                evidenciasMatch={evidenciasMatch}
+                evidenciasConcepto={evidenciasConcepto}
+              />
+
+              <div className="rounded-xl p-3 space-y-2" style={{ border: '0.5px solid var(--border-md)', background: 'var(--porcelain)' }}>
+                <p className="text-[11px] font-medium uppercase tracking-wider" style={{ color: 'var(--ash)' }}>
+                  Detalle del concepto {candidatosSel.length > 1 ? `(${candidatosSel.length} operaciones)` : ''}
+                </p>
+                {candidatosSel.length === 1 ? (
+                  <DetalleConceptoPago
+                    detalle={candidatoSel.detalle_concepto}
+                    conceptoResumen={candidatoSel.concepto_resumen}
+                    periodos={candidatoSel.periodos}
+                    confianza={candidatoSel.confianza_concepto}
+                    requiereRevision={candidatoSel.requiere_revision}
+                    advertencias={candidatoSel.advertencias}
+                  />
+                ) : (
+                  <div className="space-y-2">
+                    {candidatosSel.map(op => (
+                      <div
+                        key={claveCandidato(op)}
+                        className="rounded-lg p-2.5 space-y-1"
+                        style={{ border: '0.5px solid var(--border-md)' }}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <span className="font-medium" style={{ color: 'var(--jet)' }}>
+                            {op.representante || '—'}{alumnosTexto(op) ? ` · ${alumnosTexto(op)}` : ''}
+                          </span>
+                          <span className="font-semibold tabular-nums" style={{ color: 'var(--pb)' }}>
+                            Bs. {fmt(op.monto_ves)}
+                          </span>
+                        </div>
+                        <DetalleConceptoPago
+                          detalle={op.detalle_concepto}
+                          conceptoResumen={op.concepto_resumen}
+                          periodos={op.periodos}
+                          confianza={op.confianza_concepto}
+                          requiereRevision={op.requiere_revision}
+                          advertencias={op.advertencias}
+                          compacto
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:gap-3">
+                <div className="w-full sm:w-48">
+                  <label htmlFor="conciliar-tol" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--ash)' }}>
+                    Tolerancia (Bs.)
+                  </label>
+                  <input
+                    id="conciliar-tol"
+                    type="number"
+                    inputMode="decimal"
+                    min="0"
+                    step="0.01"
+                    value={toleranciaInput}
+                    onChange={e => cambiarTolerancia(e.target.value)}
+                    className="w-full px-3 py-2.5 rounded-lg text-sm outline-none"
+                    style={inputBase}
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={restablecerTolerancia}
+                  className="w-full sm:w-auto flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg text-xs"
+                  style={{ border: '0.5px solid var(--border-md)', color: 'var(--ash)' }}
+                >
+                  <RotateCcw size={12} />
+                  Usar la global ({fmt(toleranciaGlobal)})
+                </button>
+              </div>
+              {!toleranciaValida && (
+                <p className="text-xs" style={{ color: 'var(--red)' }}>Ingresa una tolerancia válida.</p>
+              )}
+
+              <div>
+                <label htmlFor="conciliar-obs" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--ash)' }}>
+                  Observación{observacionRequerida
+                    ? (comparacion.fuera
+                      ? ' (obligatoria: la diferencia supera la tolerancia)'
+                      : ' (obligatoria: los pagos son de representantes distintos)')
+                    : ' (opcional)'}
                 </label>
-                <input
-                  id="conciliar-tol"
-                  type="number"
-                  inputMode="decimal"
-                  min="0"
-                  step="0.01"
-                  value={toleranciaInput}
-                  onChange={e => cambiarTolerancia(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-lg text-sm outline-none"
-                  style={inputBase}
+                <textarea
+                  id="conciliar-obs"
+                  rows={3}
+                  value={observacion}
+                  onChange={e => setObservacion(e.target.value)}
+                  className="w-full px-3 py-2.5 rounded-lg text-sm outline-none resize-y"
+                  style={{
+                    ...inputBase,
+                    borderColor: observacionRequerida && !observacion.trim() ? 'var(--red)' : 'var(--border-md)',
+                  }}
                 />
               </div>
-              <button
-                type="button"
-                onClick={restablecerTolerancia}
-                className="w-full sm:w-auto flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg text-xs"
-                style={{ border: '0.5px solid var(--border-md)', color: 'var(--ash)' }}
-              >
-                <RotateCcw size={12} />
-                Usar la global ({fmt(toleranciaGlobal)})
-              </button>
             </div>
-            {!toleranciaValida && (
-              <p className="text-xs" style={{ color: 'var(--red)' }}>Ingresa una tolerancia válida.</p>
-            )}
-
-            <div>
-              <label htmlFor="conciliar-obs" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--ash)' }}>
-                Observación{observacionRequerida
-                  ? (comparacion.fuera
-                    ? ' (obligatoria: la diferencia supera la tolerancia)'
-                    : ' (obligatoria: los pagos son de representantes distintos)')
-                  : ' (opcional)'}
-              </label>
-              <textarea
-                id="conciliar-obs"
-                rows={3}
-                value={observacion}
-                onChange={e => setObservacion(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-lg text-sm outline-none resize-y"
-                style={{
-                  ...inputBase,
-                  borderColor: observacionRequerida && !observacion.trim() ? 'var(--red)' : 'var(--border-md)',
-                }}
-              />
-            </div>
-          </div>
-        )}
+          );
+        })()}
       </div>
     </Modal>
   );

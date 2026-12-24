@@ -505,8 +505,8 @@ def propagar_monto_global(clave, nuevo_monto, usuario, dry_run=False, hoy=None):
             'saldadas_por_excedente': saldadas_por_excedente,
         }
 
-    from secretaria.models import ConfiguracionSistema
-    config = ConfiguracionSistema.objects.first()
+    from secretaria.services.configuracion_institucional import obtener_configuracion_sistema
+    config = obtener_configuracion_sistema(permitir_fallback_global=True)
     periodo_activo = config.periodo_escolar_activo if config else None
 
     if clave == 'MONTO_INSCRIPCION_DEFECTO':

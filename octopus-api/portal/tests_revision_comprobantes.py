@@ -14,7 +14,7 @@ from django.test import override_settings
 from django.utils import timezone
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from cobranza.models import AplicacionPago, BancoInstitucional, Pago, TasaCambio
+from cobranza.models import AplicacionPago, BancoInstitucional, Pago, ReglaRecargoPago, TasaCambio
 from notificaciones.models import PlantillaAviso
 
 from .models import AvisoPortal, ComprobantePago, MotivoRechazo
@@ -90,6 +90,43 @@ class RevisionBase(PortalTestBase):
 
 
 class ProcesarEnCajaTests(RevisionBase):
+    def _verificar_pago_con_mora(self, monto_usd, saldo):
+        hoy = timezone.localdate()
+        self.mensualidad.monto_usd = Decimal('100.00')
+        self.mensualidad.fecha_vencimiento = hoy
+        self.mensualidad.save(update_fields=['monto_usd', 'fecha_vencimiento'])
+        ReglaRecargoPago.objects.create(
+            nombre='Mora', tipo='recargo', modo_calculo='monto_fijo_usd',
+            valor=Decimal('10.00'), dia_aplicacion=1, vigente_desde=hoy, activa=True,
+        )
+        self.auth_portal()
+        resumen = self.client.get('/api/portal/dashboard/').data['resumen_financiero']
+        self.assertEqual(resumen['total_deuda_usd'], 110)
+
+        self._auth_admin()
+        detalle_url = f'{URL}{self.comprobante.id}/'
+        detalle = self.client.get(detalle_url).data
+        self.assertEqual(detalle['saldo_pendiente_usd'], '110.00')
+
+        resp = self._pagar(monto_ves=str(monto_usd * 50))
+        self.assertEqual(resp.status_code, 201, resp.content)
+        self.assertEqual(Pago.objects.get().monto_usd, monto_usd)
+        self.mensualidad.refresh_from_db()
+        self.assertEqual(self.mensualidad.pagado, saldo == 0)
+        detalle = self.client.get(detalle_url).data
+        self.assertEqual(detalle['pago']['monto_usd'], f'{monto_usd:.2f}')
+        self.assertEqual(detalle['saldo_pendiente_usd'], f'{saldo:.2f}')
+
+        self.auth_portal()
+        resumen = self.client.get('/api/portal/dashboard/').data['resumen_financiero']
+        self.assertEqual(resumen['total_deuda_usd'], saldo)
+
+    def test_pago_parcial_con_mora_conserva_saldo(self):
+        self._verificar_pago_con_mora(100, 10)
+
+    def test_pago_completo_con_mora_salda_mensualidad(self):
+        self._verificar_pago_con_mora(110, 0)
+
     def test_registrar_pago_aprueba_el_comprobante(self):
         resp = self._pagar()
         self.assertEqual(resp.status_code, 201, resp.content)

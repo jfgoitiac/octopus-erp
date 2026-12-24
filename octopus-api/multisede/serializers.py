@@ -1,4 +1,4 @@
-from django.db.models import Sum
+from django.db.models import Count, Q, Sum
 from django.utils import timezone
 from rest_framework import serializers
 
@@ -43,11 +43,16 @@ class PermisoSedeSerializer(serializers.ModelSerializer):
 # ─────────────────────────────────────────────
 class SedeResumenSerializer(serializers.ModelSerializer):
     alumnos_activos            = serializers.SerializerMethodField()
+    alumnos_cobrables          = serializers.SerializerMethodField()
+    alumnos_becados            = serializers.SerializerMethodField()
     becados                    = serializers.SerializerMethodField()
     base_cobrable              = serializers.SerializerMethodField()
     deuda_total_usd            = serializers.SerializerMethodField()
     pagos_mes_actual           = serializers.SerializerMethodField()
+    pagos_mes_anterior         = serializers.SerializerMethodField()
+    variacion_pagos_pct        = serializers.SerializerMethodField()
     morosos                    = serializers.SerializerMethodField()
+    porcentaje_morosidad       = serializers.SerializerMethodField()
     tasa_morosidad_pct         = serializers.SerializerMethodField()
     tasa_solvencia_pct         = serializers.SerializerMethodField()
     deuda_por_alumno_usd       = serializers.SerializerMethodField()
@@ -60,8 +65,10 @@ class SedeResumenSerializer(serializers.ModelSerializer):
         model = Sede
         fields = [
             'id', 'nombre', 'activa',
-            'alumnos_activos', 'becados', 'base_cobrable',
-            'deuda_total_usd', 'pagos_mes_actual', 'morosos',
+            'alumnos_activos', 'alumnos_cobrables', 'alumnos_becados',
+            'becados', 'base_cobrable',
+            'deuda_total_usd', 'pagos_mes_actual', 'pagos_mes_anterior',
+            'variacion_pagos_pct', 'morosos', 'porcentaje_morosidad',
             'tasa_morosidad_pct', 'tasa_solvencia_pct',
             'deuda_por_alumno_usd', 'recaudacion_por_alumno_usd',
             'exigible_mes_usd', 'cumplimiento_mes_pct',
@@ -79,6 +86,16 @@ class SedeResumenSerializer(serializers.ModelSerializer):
             self.context['total_sedes'] = total
         return total
 
+    def _fecha_corte(self):
+        fecha_corte = self.context.get('fecha_corte')
+        if fecha_corte is None:
+            fecha_corte = timezone.localtime()
+        elif timezone.is_aware(fecha_corte):
+            fecha_corte = timezone.localtime(fecha_corte)
+        else:
+            fecha_corte = timezone.localtime(timezone.make_aware(fecha_corte))
+        return fecha_corte
+
     def _metricas(self, obj):
         cache = self.context.get('metricas_cache')
         if cache is None:
@@ -86,7 +103,8 @@ class SedeResumenSerializer(serializers.ModelSerializer):
             self.context['metricas_cache'] = cache
         if obj.pk not in cache:
             from .views import _calcular_metricas_sede
-            hoy = self.context.get('hoy') or timezone.localdate()
+            ahora_local = self._fecha_corte()
+            hoy = self.context.get('hoy') or ahora_local.date()
             mes = self.context.get('mes') or hoy.month
             anio = self.context.get('anio') or hoy.year
             cache[obj.pk] = _calcular_metricas_sede(
@@ -97,20 +115,34 @@ class SedeResumenSerializer(serializers.ModelSerializer):
     def get_alumnos_activos(self, obj):
         return self._metricas(obj)['alumnos_activos']
 
+    def get_alumnos_cobrables(self, obj):
+        return self._metricas(obj)['alumnos_cobrables']
+
+    def get_alumnos_becados(self, obj):
+        return self._metricas(obj)['alumnos_becados']
+
     def get_becados(self, obj):
         return self._metricas(obj)['becados']
 
     def get_base_cobrable(self, obj):
         return self._metricas(obj)['base_cobrable']
-
     def get_deuda_total_usd(self, obj):
         return self._metricas(obj)['deuda_total_usd']
 
     def get_pagos_mes_actual(self, obj):
         return self._metricas(obj)['pagos_mes_actual']
 
+    def get_pagos_mes_anterior(self, obj):
+        return self._metricas(obj)['pagos_mes_anterior']
+
+    def get_variacion_pagos_pct(self, obj):
+        return self._metricas(obj)['variacion_pagos_pct']
+
     def get_morosos(self, obj):
         return self._metricas(obj)['morosos']
+
+    def get_porcentaje_morosidad(self, obj):
+        return self._metricas(obj)['porcentaje_morosidad']
 
     def get_tasa_morosidad_pct(self, obj):
         return self._metricas(obj)['tasa_morosidad_pct']

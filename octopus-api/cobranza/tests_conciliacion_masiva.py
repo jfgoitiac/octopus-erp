@@ -125,6 +125,9 @@ class PropuestasTest(MasivaBase):
         self.assertEqual(r.data['resumen'], {
             'total': 3, 'exactas': 1, 'dentro_tolerancia': 1, 'fuera_tolerancia': 1,
             'ambiguas': 0, 'sin_banco': 0, 'requiere_caja': 0, 'pagos_conjuntos': 0,
+            'tolerancia_aplicada_ves': '200.00', 'digitos_comparados': 6,
+            'por_confianza': {'alta': 0, 'media': 3, 'baja': 0},
+            'periodos_no_identificados': 3, 'requieren_revision': 3,
         })
         self.assertEqual(r.data['sin_operacion'], [])
 
@@ -140,7 +143,11 @@ class PropuestasTest(MasivaBase):
         self.assertIsNone(r.data['propuestas'][0]['transaccion'])
         self.assertIsNone(r.data['propuestas'][0]['diferencia_ves'])
         self.assertFalse(r.data['propuestas'][0]['seleccionada_por_defecto'])
-        self.assertEqual(r.data['sin_operacion'], [tx('999999', '10.00')])
+        self.assertEqual(r.data['sin_operacion'], [{
+            **tx('999999', '10.00'),
+            'estado_match': 'sin_operacion',
+            'evidencias_match': ['Sin operación coincidente en el sistema'],
+        }])
         self.assertEqual(r.data['resumen']['sin_banco'], 1)
 
     def test_empareja_por_ultimos_digitos_normalizando(self):
@@ -283,7 +290,11 @@ class PropuestasTest(MasivaBase):
         self.pago_en(aware(2026, 10, 2), referencia='00200002', sede=sede_b)
         r = self.propone([tx('100001', '400.00'), tx('200002', '400.00')])
         self.assertEqual([p['operacion_uuid'] for p in r.data['propuestas']], [str(propio.operacion_uuid)])
-        self.assertEqual(r.data['sin_operacion'], [tx('200002', '400.00')])
+        self.assertEqual(r.data['sin_operacion'], [{
+            **tx('200002', '400.00'),
+            'estado_match': 'sin_operacion',
+            'evidencias_match': ['Sin operación coincidente en el sistema'],
+        }])
 
     def test_permisos_y_validaciones(self):
         docente = crear_usuario('masiva_docente', rol='docente')

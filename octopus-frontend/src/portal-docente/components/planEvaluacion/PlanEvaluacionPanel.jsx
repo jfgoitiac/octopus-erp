@@ -6,7 +6,7 @@ import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
 import { datepickerPopperContainer } from '../../../utils/datepickerPortal';
 import {
-  AlertTriangle, ClipboardList, Plus, Trash2, Save, Loader2, Pencil, X, Layers,
+  AlertTriangle, ClipboardList, Plus, Trash2, Save, Loader2, Pencil, X, Layers, Lock,
 } from 'lucide-react';
 
 import { useDocentePlanEvaluacion } from '../../hooks/useDocentePlanEvaluacion';
@@ -39,7 +39,7 @@ const nuevoBloque = (fechaInicio, fechaFin) => ({
 });
 
 export default function PlanEvaluacionPanel({
-  materiaId, lapsoId, tipoEvaluacion, lapsoActivo, fechaInicio, fechaFin,
+  materiaId, lapsoId, tipoEvaluacion, lapsoActivo, fechaInicio, fechaFin, onIrANotas = null, materia = null, onPlanGuardado = null,
 }) {
   const esLiteral = tipoEvaluacion === 'literal';
   const {
@@ -67,7 +67,15 @@ export default function PlanEvaluacionPanel({
 
   const iniciarEdicion = () => {
     setBloquesForm(plan?.bloques?.length
-      ? plan.bloques.map(b => ({ ...b, items: (b.items || []).map(it => ({ ...it })) }))
+      ? plan.bloques.map(b => ({
+        ...b,
+        items: (b.items || []).map(it => ({
+          ...it,
+          valor_maximo: !esLiteral && b.modo === 'promedio' && (it.valor_maximo == null || it.valor_maximo === '')
+            ? '20'
+            : (it.valor_maximo ?? ''),
+        })),
+      }))
       : [nuevoBloque(fechaInicio, fechaFin)]);
     setEditando(true);
   };
@@ -75,6 +83,49 @@ export default function PlanEvaluacionPanel({
   const cancelarEdicion = () => setEditando(false);
 
   const agregarBloque = () => setBloquesForm(prev => [...prev, nuevoBloque(fechaInicio, fechaFin)]);
+  const aplicarPlantillaRapida = useCallback((ptsRasgosInput, cantidadEvalsInput) => {
+    const disponible = plan?.presupuesto_disponible ?? 20;
+    const ptsRasgos = Math.max(0, Math.min(disponible - 1, Number(ptsRasgosInput) || 0));
+    const ptsContenido = Number((disponible - ptsRasgos).toFixed(2));
+    const numEvals = Math.max(1, Math.min(8, parseInt(cantidadEvalsInput, 10) || 3));
+    const fechaBase = fechaInicialParaLapso(format(new Date(), 'yyyy-MM-dd'), fechaInicio, fechaFin);
+
+    const nuevosBloques = [
+      {
+        id: nuevoId(),
+        nombre: 'Contenido',
+        total_puntos: String(ptsContenido),
+        modo: 'promedio',
+        orden: 0,
+        items: Array.from({ length: numEvals }, (_, idx) => ({
+          id: nuevoId(),
+          nombre: `Evaluación ${idx + 1}`,
+          fecha: fechaBase,
+          valor_maximo: String(ptsContenido),
+          orden: idx,
+        })),
+      },
+    ];
+    if (ptsRasgos > 0) {
+      nuevosBloques.push({
+        id: nuevoId(),
+        nombre: 'Rasgos',
+        total_puntos: String(ptsRasgos),
+        modo: 'puntos',
+        orden: 1,
+        items: [
+          {
+            id: nuevoId(),
+            nombre: 'Rasgos',
+            fecha: fechaBase,
+            valor_maximo: String(ptsRasgos),
+            orden: 0,
+          },
+        ],
+      });
+    }
+    setBloquesForm(nuevosBloques);
+  }, [plan?.presupuesto_disponible, fechaInicio, fechaFin]);
   const quitarBloque = (bloqueId) => setBloquesForm(prev => prev.filter(b => b.id !== bloqueId));
   const cambiarBloque = (bloqueId, campo, valor) =>
     setBloquesForm(prev => prev.map(b => (b.id !== bloqueId ? b : { ...b, [campo]: valor })));
@@ -113,7 +164,10 @@ export default function PlanEvaluacionPanel({
     const payload = construirPayloadPlan(bloquesForm, esLiteral);
 
     const resultado = await guardarPlan(payload);
-    if (resultado.ok) setEditando(false);
+    if (resultado.ok) {
+      setEditando(false);
+      onPlanGuardado?.();
+    }
   };
 
   const recargarTrasConflicto = async () => {
@@ -149,6 +203,7 @@ export default function PlanEvaluacionPanel({
   }, [alumnos, dirtyNotas, esLiteral]);
 
   const bloquesPlan = useMemo(() => plan?.bloques || [], [plan]);
+  const aportesExternosPlan = useMemo(() => plan?.aportes_externos_plan || [], [plan]);
 
   const handleValorChange = useCallback((alumnoId, itemId, valor) => {
     setDirtyNotas(true);
@@ -208,6 +263,19 @@ export default function PlanEvaluacionPanel({
 
   return (
     <div className="space-y-4">
+      {!esLiteral && materia?.aporta_a_todas_las_materias && (
+        <div
+          className="rounded-xl px-4 py-3 text-xs leading-relaxed"
+          style={{ background: '#eff6ff', border: '1px solid #bfdbfe', color: '#1e40af' }}
+        >
+          <strong>Materia con aporte automático:</strong> las notas que cargues aquí aportan automáticamente{' '}
+          {materia.puntos_aporte_externo
+            ? <>hasta <strong>{Number(materia.puntos_aporte_externo)} pts</strong> (proporcionales)</>
+            : 'sus puntos'}{' '}
+          a todas las demás materias numéricas activas de <strong>{materia.grado_seccion}</strong>.
+        </div>
+      )}
+
       {editando ? (
         <BuilderPlan
           bloques={bloquesForm}
@@ -216,6 +284,7 @@ export default function PlanEvaluacionPanel({
           saving={savingPlan}
           lapsoActivo={lapsoActivo}
           onAgregarBloque={agregarBloque}
+          onAplicarPlantilla={aplicarPlantillaRapida}
           onQuitarBloque={quitarBloque}
           onCambiarBloque={cambiarBloque}
           onAgregarItem={agregarItem}
@@ -269,27 +338,66 @@ export default function PlanEvaluacionPanel({
                   </ul>
                 </div>
               ))}
+              {!esLiteral && aportesExternosPlan.map(ap => (
+                <div
+                  key={`aporte-bloque-${ap.materia_id}`}
+                  className="rounded-xl p-3 space-y-1"
+                  style={{ background: '#eff6ff', border: '1px dashed #93c5fd' }}
+                >
+                  <div className="flex items-center justify-between flex-wrap gap-1">
+                    <span className="text-sm font-semibold flex items-center gap-1.5" style={{ color: '#1e40af' }}>
+                      <Lock size={13} aria-hidden="true" /> {ap.materia_nombre} (Aporte automático)
+                    </span>
+                    <span
+                      className="text-[11px] font-bold px-2 py-0.5 rounded-full"
+                      style={{ background: '#dbeafe', color: '#1d4ed8' }}
+                    >
+                      +{ap.puntos} pts · automático
+                    </span>
+                  </div>
+                  <p className="text-xs" style={{ color: '#1e3a8a' }}>
+                    Bloque reservado automáticamente desde las calificaciones de {ap.materia_nombre}. No requiere edición aquí.
+                  </p>
+                </div>
+              ))}
             </div>
           </div>
 
-          <TablaNotasPlan
-            bloques={bloquesPlan}
-            notasLocal={notasLocal}
-            loading={loadingNotas}
-            esLiteral={esLiteral}
-            lapsoActivo={lapsoActivo}
-            celdasConError={celdasConError}
-            onValorChange={handleValorChange}
-          />
+          {onIrANotas ? (
+            <div className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <p className="text-xs text-[var(--ash)]">
+                La captura y edición de calificaciones de este plan se realiza desde la pestaña <strong>Notas</strong> usando el flujo canónico compartido.
+              </p>
+              <button
+                type="button"
+                onClick={onIrANotas}
+                className="shrink-0 flex items-center justify-center gap-2 bg-[var(--docente-primary)] text-white font-medium px-4 py-2.5 rounded-xl text-sm hover:bg-[var(--docente-primary-dark)] transition-colors min-h-[44px]"
+              >
+                Ir a cargar notas
+              </button>
+            </div>
+          ) : (
+            <>
+              <TablaNotasPlan
+                bloques={bloquesPlan}
+                notasLocal={notasLocal}
+                loading={loadingNotas}
+                esLiteral={esLiteral}
+                lapsoActivo={lapsoActivo}
+                celdasConError={celdasConError}
+                onValorChange={handleValorChange}
+              />
 
-          <button
-            onClick={handleGuardarNotas}
-            disabled={savingNotas || !dirtyNotas || !notasLocal.length || !lapsoActivo}
-            className="w-full flex items-center justify-center gap-2 bg-[var(--docente-primary)] text-white font-medium py-3 rounded-xl text-sm hover:bg-[var(--docente-primary-dark)] transition-colors disabled:opacity-50 min-h-[44px]"
-          >
-            {savingNotas ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
-            {savingNotas ? 'Guardando...' : 'Guardar notas'}
-          </button>
+              <button
+                onClick={handleGuardarNotas}
+                disabled={savingNotas || !dirtyNotas || !notasLocal.length || !lapsoActivo}
+                className="w-full flex items-center justify-center gap-2 bg-[var(--docente-primary)] text-white font-medium py-3 rounded-xl text-sm hover:bg-[var(--docente-primary-dark)] transition-colors disabled:opacity-50 min-h-[44px]"
+              >
+                {savingNotas ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
+                {savingNotas ? 'Guardando...' : 'Guardar notas'}
+              </button>
+            </>
+          )}
         </>
       )}
 
@@ -364,10 +472,16 @@ export default function PlanEvaluacionPanel({
 function BuilderPlan({
   bloques, esLiteral, plan, saving, lapsoActivo,
   fechaInicio, fechaFin,
-  onAgregarBloque, onQuitarBloque, onCambiarBloque,
+  onAgregarBloque, onAplicarPlantilla, onQuitarBloque, onCambiarBloque,
   onAgregarItem, onQuitarItem, onCambiarItem,
   onGuardar, onCancelar,
 }) {
+  const [ptsRasgosPlantilla, setPtsRasgosPlantilla] = useState('2');
+  const [numEvalsPlantilla, setNumEvalsPlantilla] = useState('3');
+  const disponiblePlantilla = plan?.presupuesto_disponible ?? 20;
+  const ptsRasgosNum = Math.max(0, Math.min(disponiblePlantilla - 1, Number(ptsRasgosPlantilla) || 0));
+  const ptsContenidoCalc = Number((disponiblePlantilla - ptsRasgosNum).toFixed(2));
+
   return (
     <div className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] p-4 space-y-4">
       <div className="flex items-center justify-between">
@@ -386,6 +500,71 @@ function BuilderPlan({
           Este lapso está cerrado — puedes revisar el plan, pero no guardar cambios.
         </p>
       )}
+
+      {!esLiteral && lapsoActivo && onAplicarPlantilla && (
+        <div
+          className="rounded-xl p-3 space-y-2"
+          style={{ background: 'var(--surface-sunken, #f8fafc)', border: '0.5px solid var(--border-md)' }}
+        >
+          <p className="text-xs font-semibold text-[var(--jet)]">
+            Plantilla rápida: Contenido ({ptsContenidoCalc} pts) {ptsRasgosNum > 0 ? `+ Rasgos (${ptsRasgosNum} pts)` : ''}
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="flex items-center gap-1.5 text-[11px] text-[var(--ash)]">
+              Evaluaciones:
+              <input
+                type="number"
+                min="1"
+                max="8"
+                step="1"
+                value={numEvalsPlantilla}
+                onChange={e => setNumEvalsPlantilla(e.target.value)}
+                className="w-14 border border-[var(--border)] rounded-lg px-2 py-1 text-xs bg-white text-[var(--jet)] text-center"
+              />
+            </label>
+            <label className="flex items-center gap-1.5 text-[11px] text-[var(--ash)]">
+              Rasgos (pts):
+              <input
+                type="number"
+                min="0"
+                max={Math.max(0, disponiblePlantilla - 1)}
+                step="0.5"
+                value={ptsRasgosPlantilla}
+                onChange={e => setPtsRasgosPlantilla(e.target.value)}
+                className="w-16 border border-[var(--border)] rounded-lg px-2 py-1 text-xs bg-white text-[var(--jet)] text-center"
+              />
+            </label>
+            <button
+              type="button"
+              onClick={() => onAplicarPlantilla(ptsRasgosPlantilla, numEvalsPlantilla)}
+              className="ml-auto px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-[var(--docente-primary)] hover:bg-[var(--docente-primary-dark)] transition-colors"
+            >
+              Aplicar plantilla
+            </button>
+          </div>
+        </div>
+      )}
+
+      {!esLiteral && (plan?.aportes_externos_plan?.length > 0) && (() => {
+        const sumaActual = bloques.reduce((acc, b) => acc + (Number(b.total_puntos) || 0), 0);
+        const disponible = plan.presupuesto_disponible ?? 20;
+        const excede = sumaActual > disponible;
+        const resumenAportes = plan.aportes_externos_plan
+          .map(a => `${a.materia_nombre} (${a.puntos} pts)`)
+          .join(', ');
+        return (
+          <p
+            className="text-xs rounded-lg px-3 py-2"
+            style={{
+              background: excede ? '#fef2f2' : '#eff6ff',
+              color: excede ? '#b91c1c' : '#1d4ed8',
+            }}
+          >
+            Aporte externo activo: <strong>{resumenAportes}</strong>. Tu plan puede sumar hasta{' '}
+            <strong>{disponible} pts</strong> (actualmente: <strong>{Number(sumaActual.toFixed(2))} pts</strong>).
+          </p>
+        );
+      })()}
 
       {bloques.map(b => (
         <div key={b.id} className="rounded-xl border border-[var(--border)] p-3 space-y-3">
@@ -503,7 +682,40 @@ function BuilderPlan({
             >
               <Plus size={13} /> Agregar ítem
             </button>
+            {!esLiteral && (b.modo || 'puntos') === 'puntos' && (() => {
+              const sumaItems = (b.items || []).reduce((acc, it) => acc + (Number(it.valor_maximo) || 0), 0);
+              const pesoBloque = Number(b.total_puntos) || 0;
+              if (Math.abs(sumaItems - pesoBloque) < 0.001) return null;
+              return (
+                <p className="text-[11px] font-medium" style={{ color: '#b45309' }}>
+                  Suma de ítems: {Number(sumaItems.toFixed(2))} / {pesoBloque} pts (en modo Puntos deben coincidir).
+                </p>
+              );
+            })()}
           </div>
+        </div>
+      ))}
+
+      {!esLiteral && (plan?.aportes_externos_plan?.length > 0) && plan.aportes_externos_plan.map(ap => (
+        <div
+          key={`builder-aporte-${ap.materia_id}`}
+          className="rounded-xl p-3 space-y-1"
+          style={{ background: '#eff6ff', border: '1px dashed #93c5fd' }}
+        >
+          <div className="flex items-center justify-between flex-wrap gap-1">
+            <span className="text-sm font-semibold flex items-center gap-1.5" style={{ color: '#1e40af' }}>
+              <Lock size={13} aria-hidden="true" /> {ap.materia_nombre} (Aporte automático reservado)
+            </span>
+            <span
+              className="text-[11px] font-bold px-2 py-0.5 rounded-full"
+              style={{ background: '#dbeafe', color: '#1d4ed8' }}
+            >
+              +{ap.puntos} pts · automático
+            </span>
+          </div>
+          <p className="text-xs" style={{ color: '#1e3a8a' }}>
+            Estos puntos se suman automáticamente desde {ap.materia_nombre}. Tus bloques propios cubren hasta {plan.presupuesto_disponible ?? 20} pts.
+          </p>
         </div>
       ))}
 

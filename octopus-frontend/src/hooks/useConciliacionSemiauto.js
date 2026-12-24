@@ -39,7 +39,7 @@ export const esPorProcesar = (c) => c.tipo === 'comprobante_por_procesar';
  * Conciliador). `banco` es el id del BancoInstitucional elegido,
  * `transactions` las transacciones del estado de cuenta ya cargado.
  */
-export function useConciliacionSemiauto({ banco, transactions, fileName }) {
+export function useConciliacionSemiauto({ banco, bancoNombre = '', transactions, fileName }) {
   const [open, setOpen] = useState(false);
   // Banco receptor de la búsqueda de candidatos: por defecto el del estado de
   // cuenta, el operador puede cambiarlo dentro del modal.
@@ -65,8 +65,12 @@ export function useConciliacionSemiauto({ banco, transactions, fileName }) {
   const [observacion, setObservacion] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [lote, setLote] = useState(null);
+  const [ultimoResultado, setUltimoResultado] = useState(null);
+  const [conciliadasSesion, setConciliadasSesion] = useState([]);
   const sesionEditada = useRef(leerToleranciaSesion() !== null);
   const reqId = useRef(0);
+
+  const limpiarUltimoResultado = useCallback(() => setUltimoResultado(null), []);
 
   const fetchLoteAbierto = useCallback(async () => {
     try {
@@ -90,7 +94,18 @@ export function useConciliacionSemiauto({ banco, transactions, fileName }) {
     }
   }, []);
 
-  useEffect(() => { fetchLoteAbierto(); }, [fetchLoteAbierto]);
+  useEffect(() => {
+    let activo = true;
+    (async () => {
+      try {
+        const { data } = await apiClient.get('cobranza/conciliacion/lotes/abierto/');
+        if (activo) setLote(data?.lote || null);
+      } catch (err) {
+        if (activo) toast.error(msgError(err, 'No se pudo consultar el lote abierto.'));
+      }
+    })();
+    return () => { activo = false; };
+  }, []);
 
   const bancoActivo = bancoReceptor || banco;
 
@@ -280,13 +295,17 @@ export function useConciliacionSemiauto({ banco, transactions, fileName }) {
     if (!puedeConfirmar) return;
     setEnviando(true);
     try {
+      const ordenOrigen = typeof txSel._ordenOrigen === 'number' ? txSel._ordenOrigen : undefined;
+      const transaccionPayload = {
+        referencia: txSel.referencia,
+        fecha: fechaBancoAISO(txSel.fecha),
+        monto: txSel.monto,
+      };
+      if (ordenOrigen !== undefined) transaccionPayload.orden_origen = ordenOrigen;
+
       const body = {
         banco: bancoActivo,
-        transaccion: {
-          referencia: txSel.referencia,
-          fecha: fechaBancoAISO(txSel.fecha),
-          monto: txSel.monto,
-        },
+        transaccion: transaccionPayload,
         tolerancia,
         observacion: observacion.trim(),
         archivo: fileName || '',
@@ -294,8 +313,101 @@ export function useConciliacionSemiauto({ banco, transactions, fileName }) {
       };
 
       const { data } = await apiClient.post('cobranza/conciliacion/conciliar/', body);
+      const loteActual = data?.lote ? { ...(lote || {}), ...data.lote } : lote;
       if (data?.lote) setLote(prev => ({ ...(prev || {}), ...data.lote }));
       else fetchLoteAbierto();
+
+      const txNormalizada = {
+        ...transaccionPayload,
+        fecha_origen: txSel.fecha,
+        descripcion: txSel.descripcion || '',
+        tipo: txSel.tipo || 'ingreso',
+        ...(ordenOrigen !== undefined ? { _ordenOrigen: ordenOrigen } : {}),
+      };
+
+      const apiConciliaciones = Array.isArray(data?.conciliaciones) ? data.conciliaciones : [];
+      const filasConciliadas = apiConciliaciones.length > 0
+        ? apiConciliaciones.map((item) => {
+            const cand = candidatosSel.find(c => c.operacion_uuid === item.operacion_uuid) || candidatosSel[0] || {};
+            const detalle = item.detalle_concepto ?? cand.detalle_concepto ?? null;
+            const dif = item.diferencia_ves ?? comparacion?.diferencia ?? 0;
+            const fuera = item.fuera_tolerancia ?? Boolean(comparacion?.fuera);
+            return {
+              ...item,
+              transaccion: item.transaccion || txNormalizada,
+              orden_origen: item.orden_origen ?? ordenOrigen,
+              _ordenOrigen: ordenOrigen,
+              representante: item.representante ?? cand.representante ?? '',
+              alumnos: item.alumnos ?? cand.alumnos ?? [],
+              referencia_sistema: item.referencia_sistema ?? cand.referencia ?? '',
+              fecha_sistema: item.fecha_sistema ?? cand.fecha ?? '',
+              detalle_concepto: detalle,
+              concepto_resumen: item.concepto_resumen ?? detalle?.concepto_resumen ?? cand.concepto_resumen ?? '',
+              periodo_resumen: item.periodo_resumen ?? detalle?.periodo_resumen ?? cand.periodo_resumen ?? '',
+              periodos: item.periodos ?? detalle?.periodos ?? cand.periodos ?? [],
+              confianza_concepto: item.confianza_concepto ?? detalle?.confianza_concepto ?? cand.confianza_concepto ?? null,
+              requiere_revision: item.requiere_revision ?? detalle?.requiere_revision ?? cand.requiere_revision ?? false,
+              advertencias: item.advertencias ?? detalle?.advertencias ?? cand.advertencias ?? [],
+              evidencias_concepto: item.evidencias_concepto ?? detalle?.evidencias_concepto ?? cand.evidencias_concepto ?? [],
+              monto_banco_ves: item.monto_banco_ves ?? txSel.monto,
+              monto_sistema_ves: item.monto_sistema_ves ?? comparacion?.montoSistema ?? cand.monto_ves,
+              monto_operacion_ves: item.monto_operacion_ves ?? cand.monto_ves,
+              diferencia_ves: dif,
+              tolerancia_aplicada_ves: item.tolerancia_aplicada_ves ?? tolerancia,
+              fuera_tolerancia: fuera,
+              observacion: item.observacion ?? observacion.trim(),
+              estado_match: fuera ? 'fuera_tolerancia' : (Number(dif) === 0 ? 'exacta' : 'dentro_tolerancia'),
+              lote_id: item.lote_id ?? loteActual?.id ?? null,
+              conciliacion: item,
+            };
+          })
+        : candidatosSel.map((cand) => {
+            const detalle = cand.detalle_concepto ?? null;
+            const dif = comparacion?.diferencia ?? 0;
+            const fuera = Boolean(comparacion?.fuera);
+            return {
+              operacion_uuid: cand.operacion_uuid,
+              transaccion: txNormalizada,
+              orden_origen: ordenOrigen,
+              _ordenOrigen: ordenOrigen,
+              representante: cand.representante || '',
+              alumnos: cand.alumnos || [],
+              referencia_sistema: cand.referencia || '',
+              fecha_sistema: cand.fecha || '',
+              detalle_concepto: detalle,
+              concepto_resumen: cand.concepto_resumen || detalle?.concepto_resumen || '',
+              periodo_resumen: cand.periodo_resumen || detalle?.periodo_resumen || '',
+              periodos: cand.periodos || detalle?.periodos || [],
+              confianza_concepto: cand.confianza_concepto || detalle?.confianza_concepto || null,
+              requiere_revision: cand.requiere_revision ?? detalle?.requiere_revision ?? false,
+              advertencias: cand.advertencias || detalle?.advertencias || [],
+              evidencias_concepto: cand.evidencias_concepto || detalle?.evidencias_concepto || [],
+              monto_banco_ves: txSel.monto,
+              monto_sistema_ves: comparacion?.montoSistema ?? cand.monto_ves,
+              monto_operacion_ves: cand.monto_ves,
+              diferencia_ves: dif,
+              tolerancia_aplicada_ves: tolerancia,
+              fuera_tolerancia: fuera,
+              observacion: observacion.trim(),
+              estado_match: fuera ? 'fuera_tolerancia' : (Number(dif) === 0 ? 'exacta' : 'dentro_tolerancia'),
+              lote_id: loteActual?.id ?? null,
+            };
+          });
+
+      setConciliadasSesion(prev => [...prev, ...filasConciliadas]);
+      setUltimoResultado({
+        origen: 'referencia',
+        fecha: new Date().toISOString(),
+        bancoId: bancoActivo,
+        bancoNombre,
+        tolerancia,
+        digitos: ref.length || null,
+        lote: loteActual,
+        conciliadas: filasConciliadas,
+        errores: [],
+        totalFilasExportables: transactions.length,
+      });
+
       let mensaje = candidatosSel.length > 1
         ? `${candidatosSel.length} operaciones conciliadas como pago conjunto.`
         : 'Operación conciliada y agregada al lote abierto.';
@@ -308,8 +420,9 @@ export function useConciliacionSemiauto({ banco, transactions, fileName }) {
       setEnviando(false);
     }
   }, [
-    puedeConfirmar, bancoActivo, txSel, tolerancia, observacion, fileName,
-    candidatosSel, movimientoPrevio, fetchLoteAbierto,
+    puedeConfirmar, bancoActivo, bancoNombre, txSel, tolerancia, observacion, fileName,
+    candidatosSel, movimientoPrevio, comparacion, lote, ref.length, transactions.length,
+    fetchLoteAbierto,
   ]);
 
   return {
@@ -325,5 +438,8 @@ export function useConciliacionSemiauto({ banco, transactions, fileName }) {
     observacion, setObservacion, observacionRequerida,
     comparacion, puedeConfirmar, enviando, confirmar,
     lote, refrescarLote: fetchLoteAbierto,
+    ultimoResultado: transactions.length === 0 ? null : ultimoResultado,
+    conciliadasSesion: transactions.length === 0 ? [] : conciliadasSesion,
+    limpiarUltimoResultado,
   };
 }

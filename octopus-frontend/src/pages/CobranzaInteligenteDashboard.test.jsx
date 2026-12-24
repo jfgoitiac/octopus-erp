@@ -5,7 +5,14 @@ import { MemoryRouter } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import CobranzaInteligenteDashboard from './CobranzaInteligenteDashboard';
 
-const m = vi.hoisted(() => ({ resumen: vi.fn(), estado: vi.fn(), dashboard: vi.fn(), bandeja: vi.fn() }));
+const m = vi.hoisted(() => ({
+    resumen: vi.fn(),
+    estado: vi.fn(),
+    dashboard: vi.fn(),
+    bandeja: vi.fn(),
+    toastError: vi.fn(),
+    toastSuccess: vi.fn(),
+}));
 
 vi.mock('../api/cobranza.service', () => ({
     getResumenPorConcepto: (...a) => m.resumen(...a),
@@ -19,7 +26,12 @@ vi.mock('../api/cobranza.service', () => ({
 }));
 vi.mock('../context/SedeContext', () => ({ useSede: () => ({ sedeActiva: null, sedes: [] }) }));
 vi.mock('../components/GradoSelect', () => ({ default: () => <select aria-label="Filtrar por grado" /> }));
-vi.mock('react-toastify', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock('react-toastify', () => ({
+    toast: {
+        success: (...a) => m.toastSuccess(...a),
+        error: (...a) => m.toastError(...a),
+    },
+}));
 
 const linea = (mes, anio, etiqueta) => ({
     etiqueta, mes, anio, total: 4, pagados: 2, parciales: 1, pendientes: 1, porcentaje: 50, monto_pendiente_usd: '75.00',
@@ -119,6 +131,22 @@ describe('CobranzaInteligenteDashboard', () => {
         expect(screen.queryByText('Los recordatorios automáticos no están saliendo')).not.toBeInTheDocument();
     });
 
+    it('no deja la aplicación en blanco si el dashboard llega parcialmente poblado', async () => {
+        m.dashboard.mockResolvedValue({ data: { motor: { activo: false, ultima_ejecucion: 'fecha-invalida' } } });
+        montar('director');
+        expect(await screen.findByText('Gestión inteligente')).toBeInTheDocument();
+        expect(screen.getByText('Los recordatorios automáticos no están saliendo')).toBeInTheDocument();
+        expect(screen.getByText(/No se ha ejecutado nunca en este servidor/)).toBeInTheDocument();
+        expect(screen.getByText('Casos por atender')).toBeInTheDocument();
+    });
+
+    it('no deja la aplicación en blanco si la bandeja omite results', async () => {
+        m.bandeja.mockResolvedValue({ data: { count: 0 } });
+        montar('director');
+        expect(await screen.findByText('Nada requiere atención hoy.')).toBeInTheDocument();
+        expect(screen.getByText('Cobranza')).toBeInTheDocument();
+    });
+
     it('la acción sugerida de un caso crítico abre su modal', async () => {
         montar('cobranza');
         await userEvent.click(await screen.findByRole('button', { name: 'Ofrecer un convenio de pago' }));
@@ -132,5 +160,104 @@ describe('CobranzaInteligenteDashboard', () => {
         expect(m.dashboard).not.toHaveBeenCalled();
         expect(screen.queryByText('Gestión inteligente')).not.toBeInTheDocument();
         expect(screen.queryByText('Recordatorios')).not.toBeInTheDocument();
+    });
+
+    it('distingue 0 pagos reales (0%) de datos insuficientes según denominador_disponible y casos_totales', async () => {
+        m.dashboard.mockResolvedValueOnce({
+            data: {
+                ...dashboard,
+                calculado_en: '2026-10-28T15:00:00Z',
+                meta: { periodo: 'Últimos 3 meses', sede: 'Sede Norte', universo: 'Cartera mensualidades' },
+                efectividad: {
+                    cobrado_al_vencimiento_pct: 0,
+                    mora_15_pct: 0,
+                    base_meses: 3,
+                    facturado_elegible_vencimiento_usd: 1500,
+                    cobrado_al_vencimiento_usd: 0,
+                    denominador_disponible: true,
+                    denominadores_disponibles: { vencimiento: true, mora_7: true, mora_15: true, mora_30: true },
+                },
+                recuperado: { total_recuperado_usd: '0.00', atribuido_usd: '0.00', casos_atribuidos: 0, casos_totales: 4 },
+            },
+        });
+        const { unmount } = montar('director');
+        expect(await screen.findByText('Sobre $1.500 facturados en últimos 3 meses')).toBeInTheDocument();
+        expect(screen.getAllByText('0%').length).toBe(2);
+        expect(screen.getByText('$0')).toBeInTheDocument();
+        expect(screen.queryByText('Sin base suficiente')).not.toBeInTheDocument();
+        expect(screen.getByText('Sede Norte')).toBeInTheDocument();
+        expect(screen.getByText('Cartera mensualidades')).toBeInTheDocument();
+
+        unmount();
+
+        // Ahora sin denominador disponible -> muestra "Sin base suficiente"
+        m.dashboard.mockResolvedValueOnce({
+            data: {
+                ...dashboard,
+                efectividad: {
+                    cobrado_al_vencimiento_pct: null,
+                    mora_15_pct: null,
+                    base_meses: 3,
+                    facturado_elegible_vencimiento_usd: 0,
+                    cobrado_al_vencimiento_usd: 0,
+                    denominador_disponible: false,
+                    denominadores_disponibles: { vencimiento: false, mora_7: false, mora_15: false, mora_30: false },
+                },
+                recuperado: { total_recuperado_usd: '0.00', atribuido_usd: '0.00', casos_atribuidos: 0, casos_totales: 0 },
+            },
+        });
+        montar('director');
+        expect((await screen.findAllByText('Sin base suficiente')).length).toBe(3);
+        expect(screen.getByText(/Cobertura parcial/i)).toBeInTheDocument();
+    });
+
+    it('renderiza los metadatos estructurados del backend sin provocar React error #31', async () => {
+        m.dashboard.mockResolvedValueOnce({
+            data: {
+                ...dashboard,
+                meta: {
+                    periodo: {
+                        tipo: 'mes', etiqueta: '2026-12', desde: '2026-12-01', hasta: '2026-12-22',
+                        efectividad_ventana_meses: 3, efectividad_desde: '2026-09-01',
+                    },
+                    sede: { alcance: 'sede', id: 4, nombre: 'Sede Norte', sedes_incluidas: 1 },
+                },
+            },
+        });
+        montar('director');
+        expect(await screen.findByText('2026-12')).toBeInTheDocument();
+        expect(screen.getByText('Sede Norte')).toBeInTheDocument();
+        expect(screen.getByText('Gestión inteligente')).toBeInTheDocument();
+    });
+
+    it('en una recarga fallida conserva los datos válidos, muestra aviso stale y notifica con toast.error', async () => {
+        montar('director');
+        expect(await screen.findByText('Gestión inteligente')).toBeInTheDocument();
+        expect(screen.getByText('80%')).toBeInTheDocument();
+
+        m.dashboard.mockRejectedValueOnce({
+            response: { status: 500, data: { detail: 'Error al refrescar métricas' } },
+        });
+        await userEvent.click(screen.getByRole('button', { name: /Actualizar/i }));
+
+        expect(await screen.findByText(/Datos de gestión inteligente posiblemente desactualizados/i)).toBeInTheDocument();
+        expect(screen.getByText('80%')).toBeInTheDocument();
+        expect(m.toastError).toHaveBeenCalledWith('Error al refrescar métricas');
+    });
+
+    it('muestra panel de error con Reintentar cuando falla la carga inicial de gestión inteligente', async () => {
+        m.dashboard.mockRejectedValueOnce({
+            response: { status: 500, data: { detail: 'Fallo en el servidor de analítica' } },
+        });
+        montar('director');
+
+        expect(await screen.findByText('No se pudieron cargar los resultados de gestión inteligente')).toBeInTheDocument();
+        expect(m.toastError).toHaveBeenCalledWith('Fallo en el servidor de analítica');
+
+        m.dashboard.mockResolvedValueOnce({ data: dashboard });
+        const botonesReintentar = screen.getAllByRole('button', { name: /Reintentar/i });
+        await userEvent.click(botonesReintentar[0]);
+
+        expect(await screen.findByText('Gestión inteligente')).toBeInTheDocument();
     });
 });

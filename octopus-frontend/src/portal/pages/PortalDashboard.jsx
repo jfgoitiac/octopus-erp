@@ -1,12 +1,13 @@
-import { useState, useEffect, useContext, useMemo } from 'react';
+import { useState, useEffect, useContext, useMemo, useCallback } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { RefreshCw, Upload } from 'lucide-react';
+import { AlertTriangle, RefreshCw, Upload } from 'lucide-react';
 import { PortalAuthContext } from '../context/PortalAuthContext';
 import { useAlumnoActivo } from '../context/AlumnoActivoContext';
 import { usePortalHeroExtra } from '../hooks/usePortalHeroExtra';
 import { useComprobantesPortal } from '../hooks/useComprobantesPortal';
+import { fmtFecha } from '../utils/fechas';
 import ComprobantePagoModal from '../components/ComprobantePagoModal';
 import WidgetHeroPortal from '../components/widgets/WidgetHeroPortal';
 import WidgetAccionesRapidas from '../components/widgets/WidgetAccionesRapidas';
@@ -32,7 +33,8 @@ const PortalDashboard = () => {
   const [cotizandoPago, setCotizandoPago] = useState(false);
   const [mensualidadesInicialesIds, setMensualidadesInicialesIds] = useState([]);
   const [alumnoFinancieroId, setAlumnoFinancieroId] = useState(null);
-  const { comprobantes, ultimoPorMensualidad, recargar: recargarComprobantes } = useComprobantesPortal();
+  const [errorRecarga, setErrorRecarga] = useState(false);
+  const { comprobantes, ultimoPorMensualidad, loading: loadingComprobantes, recargar: recargarComprobantes } = useComprobantesPortal();
 
   useEffect(() => {
     if (dashboardData?.alumnos) sincronizarConLista(dashboardData.alumnos);
@@ -42,6 +44,22 @@ const PortalDashboard = () => {
     usePortalHeroExtra(dashboardData?.alumnos);
 
   const resumen = dashboardData?.resumen_financiero;
+  const composicionSaldo = dashboardData?.composicion_saldo_familiar ?? null;
+  const comprobantesPendientes = dashboardData?.comprobantes_pendientes_resumen ?? null;
+  const tasaBcvNormalizada = useMemo(() => {
+    if (dashboardData?.tasa_bcv !== null && dashboardData?.tasa_bcv !== undefined) {
+      return {
+        valor: Number(dashboardData.tasa_bcv),
+        fecha: dashboardData.tasa_bcv_fecha || resumen?.tasa_bcv?.fecha || null,
+      };
+    }
+    return resumen?.tasa_bcv ?? null;
+  }, [dashboardData, resumen]);
+  const saldoFamiliarVes = dashboardData?.saldo_familiar_ves ?? null;
+
+  const errorDashboard = !loading && !dashboardData;
+  const esStale = !loading && Boolean(dashboardData) && errorRecarga;
+
   const alumnos = dashboardData?.alumnos || [];
   const variosAlumnos = (dashboardData?.alumnos?.length || 0) > 1;
   // Si el hijo elegido ya no está en la lista (o queda uno solo y el filtro
@@ -50,7 +68,7 @@ const PortalDashboard = () => {
     ? alumnoFinancieroId
     : null;
   const deudaVisible = alumnoFiltroId === null
-    ? Number(resumen?.total_deuda_usd || 0)
+    ? Number(composicionSaldo?.total_saldo_familiar_usd ?? resumen?.total_deuda_usd ?? 0)
     : Number(resumen?.deuda_por_alumno?.find((item) => String(item.alumno_id) === String(alumnoFiltroId))?.deuda_usd || 0);
   const tieneDeuda = deudaVisible > 0;
   const tieneDeudaFamiliar = (resumen?.otros_conceptos_pendientes || []).some(
@@ -73,18 +91,33 @@ const PortalDashboard = () => {
   ), [pagables, alumnoFiltroId]);
   const idsPagables = useMemo(() => new Set(pagables.map((m) => m.id)), [pagables]);
   const hayPorReportar = pagables.some((m) => ultimoPorMensualidad[m.id]?.estatus !== 'pendiente');
-  const montoEnRevision = useMemo(() => pagables.reduce((acc, m) => (
-    ultimoPorMensualidad[m.id]?.estatus === 'pendiente'
-      ? acc + Number(m.monto_total ?? m.saldo ?? m.monto_usd ?? 0)
-      : acc
-  ), 0), [pagables, ultimoPorMensualidad]);
-  const actualizarTodo = () => {
-    recargarResumen?.();
+  const montoEnRevision = useMemo(() => {
+    if (comprobantesPendientes?.cantidad > 0 && comprobantesPendientes.monto_total_usd != null) {
+      return Number(comprobantesPendientes.monto_total_usd);
+    }
+    return pagables.reduce((acc, m) => (
+      ultimoPorMensualidad[m.id]?.estatus === 'pendiente'
+        ? acc + Number(m.monto_total ?? m.saldo ?? m.monto_usd ?? 0)
+        : acc
+    ), 0);
+  }, [comprobantesPendientes, pagables, ultimoPorMensualidad]);
+
+  const actualizarTodo = useCallback(async () => {
+    setErrorRecarga(false);
+    const resultado = await recargarResumen?.();
+    if (recargarResumen && resultado === null) {
+      setErrorRecarga(true);
+    }
     recargarComprobantes({ forzar: true });
-  };
-  const textoActualizado = actualizadoEn
-    ? `Actualizado a las ${format(actualizadoEn, 'h:mm a', { locale: es })}`
-    : null;
+  }, [recargarResumen, recargarComprobantes]);
+
+  const calculadoEnIso = dashboardData?.calculado_en || dashboardData?.meta?.calculado_en || null;
+  const textoActualizado = calculadoEnIso
+    ? `Calculado el ${fmtFecha(calculadoEnIso, "d 'de' MMM yyyy, h:mm a")}`
+    : actualizadoEn
+      ? `Actualizado a las ${format(actualizadoEn, 'h:mm a', { locale: es })}`
+      : null;
+
   // Rechazos vigentes: el último comprobante de una mensualidad que sigue sin pagar.
   const rechazados = useMemo(() => {
     const vistos = new Set();
@@ -117,12 +150,36 @@ const PortalDashboard = () => {
         variosAlumnos={variosAlumnos}
         loadingResumen={loading}
         montoEnRevision={montoEnRevision}
+        tasaBcv={tasaBcvNormalizada}
+        saldoFamiliarVes={saldoFamiliarVes}
+        composicionSaldo={composicionSaldo}
+        errorResumen={errorDashboard}
+        onReintentar={actualizarTodo}
         onPagar={hayPorReportar ? () => abrirPago() : null}
       />
 
+      {esStale && (
+        <div
+          role="status"
+          className="flex flex-col gap-3 rounded-[var(--portal-radius-sm)] border border-[var(--yellow)]/40 bg-[var(--yellow-light)] px-4 py-3 text-sm text-[var(--jet-mid)] sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div className="flex items-center gap-2.5">
+            <AlertTriangle size={16} className="shrink-0 text-[var(--yellow)]" aria-hidden="true" />
+            <span>Mostrando los últimos datos guardados. No pudimos actualizar tu estado de cuenta.</span>
+          </div>
+          <button
+            type="button"
+            onClick={actualizarTodo}
+            className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-full bg-[var(--portal-surface)] px-4 text-xs font-semibold text-[var(--portal-ink)] border border-[var(--portal-line)]"
+          >
+            <RefreshCw size={13} aria-hidden="true" /> Reintentar
+          </button>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:gap-6 lg:items-start">
         <div className="lg:col-span-7">
-          {loading || loadingAvisos || loadingRendimiento ? (
+          {loading || (!errorDashboard && (loadingAvisos || loadingRendimiento)) ? (
             <div className="portal-skeleton h-40 rounded-[var(--portal-radius)] animate-pulse" aria-hidden="true" />
           ) : (
             <WidgetFamiliaHoy
@@ -131,6 +188,8 @@ const PortalDashboard = () => {
               avisos={avisosSinLeer}
               alertas={alertaRendimiento}
               alumnoActivo={alumnoActivo}
+              error={errorDashboard}
+              onReintentar={actualizarTodo}
               onPagar={abrirPago}
             />
           )}
@@ -179,24 +238,35 @@ const PortalDashboard = () => {
             tieneDeuda={tieneDeuda}
             tieneDeudaFamiliar={tieneDeudaFamiliar}
             loading={loading}
+            error={errorDashboard}
+            onReintentar={actualizarTodo}
             onPagar={abrirPago}
             variosAlumnos={variosAlumnos}
             alumnoId={alumnoFiltroId}
             comprobantePorMensualidad={ultimoPorMensualidad}
+            composicionSaldo={composicionSaldo}
+            comprobantesPendientes={comprobantesPendientes}
+            tasaBcv={tasaBcvNormalizada}
+            saldoFamiliarVes={saldoFamiliarVes}
           />
 
           <div className="space-y-5 lg:space-y-6">
-            <WidgetMisComprobantes
-              comprobantes={comprobantes}
-              variosAlumnos={variosAlumnos}
-              onSubirNuevo={(mensualidadIds) => abrirPago(mensualidadIds)}
-              puedeResubir={(c) => {
-                const ids = c.mensualidad_ids?.length ? c.mensualidad_ids : [c.mensualidad];
-                return ids.every((id) => idsPagables.has(id) && ultimoPorMensualidad[id]?.id === c.id);
-              }}
-            />
+            {loadingComprobantes ? (
+              <div className="portal-skeleton h-28 rounded-[var(--portal-radius)] animate-pulse" aria-hidden="true" />
+            ) : (
+              <WidgetMisComprobantes
+                comprobantes={comprobantes}
+                variosAlumnos={variosAlumnos}
+                onSubirNuevo={(mensualidadIds) => abrirPago(mensualidadIds)}
+                puedeResubir={(c) => {
+                  const ids = c.mensualidad_ids?.length ? c.mensualidad_ids : [c.mensualidad];
+                  return ids.every((id) => idsPagables.has(id) && ultimoPorMensualidad[id]?.id === c.id);
+                }}
+              />
+            )}
             <WidgetProximosVencimientos
               resumen={resumen}
+              tasaBcv={tasaBcvNormalizada}
               loading={loading}
               variosAlumnos={variosAlumnos}
               alumnoId={alumnoFiltroId}
@@ -213,7 +283,7 @@ const PortalDashboard = () => {
           <button
             type="button"
             onClick={() => abrirPago()}
-            className="w-full max-w-[480px] mx-auto flex items-center justify-center gap-2 bg-[var(--portal-hero)] text-white font-semibold py-3.5 rounded-2xl text-base hover:bg-[color-mix(in_srgb,var(--portal-hero)_85%,black)] transition-colors shadow-[0_10px_24px_color-mix(in_srgb,var(--portal-hero)_35%,transparent)]"
+            className="w-full max-w-[480px] mx-auto flex min-h-[44px] items-center justify-center gap-2 bg-[var(--portal-hero)] text-white font-semibold py-3.5 rounded-2xl text-base hover:bg-[color-mix(in_srgb,var(--portal-hero)_85%,black)] transition-colors shadow-[0_10px_24px_color-mix(in_srgb,var(--portal-hero)_35%,transparent)]"
           >
             <Upload size={18} aria-hidden="true" />
             Reportar un pago
@@ -228,7 +298,7 @@ const PortalDashboard = () => {
           opciones={pagablesVisibles}
           mensualidadesInicialesIds={mensualidadesInicialesIds}
           comprobantePorMensualidad={ultimoPorMensualidad}
-          tasaBcv={resumen?.tasa_bcv}
+          tasaBcv={tasaBcvNormalizada}
           variosAlumnos={variosAlumnos}
           cotizando={cotizandoPago}
           onSuccess={() => {

@@ -1,19 +1,20 @@
 import { Link } from 'react-router-dom';
 import { CalendarClock, MapPin, ClipboardCheck } from 'lucide-react';
-import { EmptyRow } from './shared';
+import { EmptyRow, WidgetStaleBanner, WidgetSyncFooter } from './shared';
 
 const formatHora = (horaStr) => (horaStr ? horaStr.slice(0, 5) : '');
 
-const WidgetProximasClases = ({ proximasClases, className = '' }) => (
+const WidgetProximasClases = ({ proximasClases, className = '', stale = false, onReintentar = null, calculadoEn = null }) => (
   <div className={`bg-[var(--surface)] rounded-2xl border border-[var(--border)] overflow-hidden h-full flex flex-col ${className}`}>
     <div className="px-4 pt-4 pb-2">
       <h2 className="text-sm font-semibold text-[var(--jet)]">Próximas clases</h2>
     </div>
+    {stale && <WidgetStaleBanner onReintentar={onReintentar} />}
 
     {proximasClases.length === 0 ? (
-      <EmptyRow icon={CalendarClock} text="No tienes clases programadas en tu horario." />
+      <div className="flex-1"><EmptyRow icon={CalendarClock} text="No tienes clases programadas en tu horario." /></div>
     ) : (
-      <div className="divide-y divide-[var(--border)]">
+      <div className="divide-y divide-[var(--border)] flex-1">
         {proximasClases.map(h => (
           <div key={h.id} className="flex items-center gap-3 px-4 py-3">
             <div className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 bg-[var(--docente-primary)]/10 text-[var(--docente-primary)]">
@@ -44,6 +45,7 @@ const WidgetProximasClases = ({ proximasClases, className = '' }) => (
         ))}
       </div>
     )}
+    <WidgetSyncFooter calculadoEn={calculadoEn} />
   </div>
 );
 

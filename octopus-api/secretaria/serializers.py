@@ -225,8 +225,8 @@ class RepresentanteCRUDSerializer(serializers.ModelSerializer):
         if cuotas is not None:
             return cuotas[0] if cuotas else None
         from cobranza.models import CuotaProyectoInversion
-        from .models import ConfiguracionSistema
-        config = ConfiguracionSistema.objects.first()
+        from .services.configuracion_institucional import obtener_configuracion_sistema
+        config = obtener_configuracion_sistema(permitir_fallback_global=True)
         periodo = config.periodo_escolar_activo if config else None
         if not periodo:
             return None
@@ -248,8 +248,8 @@ class RepresentanteCRUDSerializer(serializers.ModelSerializer):
         if monto_proyecto_inversion is not None:
             from cobranza.models import CuotaProyectoInversion
             from cobranza.services import tipo_cargo_proyecto_inversion
-            from .models import ConfiguracionSistema
-            config = ConfiguracionSistema.objects.first()
+            from .services.configuracion_institucional import obtener_configuracion_sistema
+            config = obtener_configuracion_sistema(permitir_fallback_global=True)
             periodo = config.periodo_escolar_activo if config else None
             if not periodo:
                 raise serializers.ValidationError({
@@ -320,7 +320,8 @@ class AlumnoSerializer(NormalizaFechaNacimientoMixin, serializers.ModelSerialize
         (reusada para todas las filas cuando many=True) — evita repetir la misma
         query por cada uno de los 4 métodos y por cada alumno de la página."""
         if not hasattr(self, '_config_activo_cache'):
-            self._config_activo_cache = ConfiguracionSistema.objects.first()
+            from .services.configuracion_institucional import obtener_configuracion_sistema
+            self._config_activo_cache = obtener_configuracion_sistema(permitir_fallback_global=True)
         config = self._config_activo_cache
         return config.periodo_escolar_activo if config else None
 
@@ -457,8 +458,8 @@ class AlumnoUpdateSerializer(NormalizaFechaNacimientoMixin, serializers.ModelSer
 
         if monto_solvencia is not None or concepto_solvencia is not None:
             from cobranza.models import CuotaSolvencia
-            from .models import ConfiguracionSistema
-            config = ConfiguracionSistema.objects.first()
+            from .services.configuracion_institucional import obtener_configuracion_sistema
+            config = obtener_configuracion_sistema(alumno=instance, permitir_fallback_global=True)
             periodo = config.periodo_escolar_activo if config else None
             if not periodo:
                 raise serializers.ValidationError({
@@ -575,7 +576,8 @@ class InscripcionSerializer(serializers.ModelSerializer):
         iniciar el proceso de guardado. Impide escrituras innecesarias en el
         banco de alumnos si el período está cerrado o no hay cupo.
         """
-        config = ConfiguracionSistema.objects.first()
+        from .services.configuracion_institucional import obtener_configuracion_sistema
+        config = obtener_configuracion_sistema(permitir_fallback_global=True)
         if config and not config.inscripciones_abiertas:
             raise serializers.ValidationError({
                 "non_field_errors": [

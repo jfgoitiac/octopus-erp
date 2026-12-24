@@ -2,8 +2,8 @@ import { Link } from 'react-router-dom';
 import { MessageCircle } from 'lucide-react';
 import { Avatar, SectionCard, EmptyRow } from './shared';
 
-const WidgetMensajes = ({ conversaciones, className = '' }) => (
-  <SectionCard title="Mensajes recientes" to="/portal-docente/mensajes" className={className}>
+const WidgetMensajes = ({ conversaciones, className = '', stale = false, onReintentar = null, calculadoEn = null }) => (
+  <SectionCard title="Mensajes recientes" to="/portal-docente/mensajes" className={className} stale={stale} onReintentar={onReintentar} calculadoEn={calculadoEn}>
     {conversaciones.length === 0 ? (
       <EmptyRow icon={MessageCircle} text="No tienes mensajes todavía." subtext="Los mensajes con representantes aparecerán aquí." />
     ) : (

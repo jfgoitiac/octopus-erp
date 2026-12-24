@@ -104,7 +104,7 @@ const MainLayout = () => {
   const handleLogout = async () => {
     const cerrado = await logout();
     if (cerrado === false) return;
-    navigate('/login');
+    navigate('/login', { replace: true });
   };
 
   const { tasa, loading: loadingTasa, error: tasaError, ultimaActualizacion, refetch } = useTasaBCV();

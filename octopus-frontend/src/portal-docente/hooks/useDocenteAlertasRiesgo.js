@@ -1,35 +1,50 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { getAlertasRiesgo } from '../api/academico.service';
+import { extraerCalculadoEn } from './extraerCalculadoEn';
 
-// Sin toast de error a propósito: alimenta un slide secundario del hero
-// (mismo criterio que useDocenteProximasEvaluaciones) — si falla, simplemente
-// se muestra el estado vacío en vez de interrumpir con un toast.
+// Sin toast de error a propósito: alimenta el bloque de pendientes del dashboard;
+// expone `error`, `stale` y `refetch` para que el widget maneje su propio reintento.
 export function useDocenteAlertasRiesgo() {
   const [alertasRiesgo, setAlertasRiesgo] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [stale, setStale] = useState(false);
+  const [calculadoEn, setCalculadoEn] = useState(null);
+  const [recarga, setRecarga] = useState(0);
 
-  const abortRef = useRef(null);
-  useEffect(() => () => abortRef.current?.abort(), []);
+  const hasLoadedRef = useRef(false);
 
-  const fetchAlertasRiesgo = useCallback(async () => {
-    abortRef.current?.abort();
+  useEffect(() => {
     const controller = new AbortController();
-    abortRef.current = controller;
+    (async () => {
+      try {
+        const res = await getAlertasRiesgo(controller.signal);
+        if (controller.signal.aborted) return;
+        setAlertasRiesgo(res.data || []);
+        setCalculadoEn(extraerCalculadoEn(res));
+        setError(null);
+        setStale(false);
+        hasLoadedRef.current = true;
+      } catch (err) {
+        if (err?.code === 'ERR_CANCELED' || err?.name === 'CanceledError' || controller.signal.aborted) return;
+        setError('No se pudieron cargar las alertas de riesgo.');
+        if (hasLoadedRef.current) {
+          setStale(true);
+        }
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    })();
+    return () => controller.abort();
+  }, [recarga]);
 
-    setLoading(true);
-    try {
-      const res = await getAlertasRiesgo(controller.signal);
-      if (controller.signal.aborted) return;
-      setAlertasRiesgo(res.data || []);
-    } catch (err) {
-      if (err.code === 'ERR_CANCELED' || controller.signal.aborted) return;
-      setAlertasRiesgo([]);
-    } finally {
-      if (!controller.signal.aborted) setLoading(false);
+  const refetch = useCallback(() => {
+    if (!hasLoadedRef.current) {
+      setLoading(true);
+      setError(null);
     }
+    setRecarga((n) => n + 1);
   }, []);
 
-  useEffect(() => { fetchAlertasRiesgo(); }, [fetchAlertasRiesgo]);
-
-  return { alertasRiesgo, loading };
+  return { alertasRiesgo, loading, error, stale, calculadoEn, refetch };
 }

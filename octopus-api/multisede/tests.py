@@ -1,11 +1,13 @@
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from unittest import mock
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import connection
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import RefreshToken
 
@@ -140,7 +142,7 @@ class DashboardConsolidadoNPlusOneTest(TestCase):
         self.assertEqual(totales['pagos_mes_actual'], 40.0)  # 20 x 2 sedes (Pago es de hoy)
 
     def test_costo_por_sede_no_se_duplica(self):
-        """Cada sede agregada ejecuta exactamente las 5 queries compactas de
+        """Cada sede agregada ejecuta exactamente las 4 queries compactas de
         `_calcular_metricas_sede` sin duplicación en totales."""
         self._crear_sede_con_datos('SedeUno')
         with CaptureQueriesContext(connection) as ctx_una_sede:
@@ -153,7 +155,7 @@ class DashboardConsolidadoNPlusOneTest(TestCase):
         self.assertEqual(resp.status_code, 200)
 
         delta = len(ctx_dos_sedes.captured_queries) - len(ctx_una_sede.captured_queries)
-        self.assertEqual(delta, 5)
+        self.assertEqual(delta, 4)
 
 
 class DashboardMultisedeRenovadoTest(TestCase):
@@ -277,3 +279,173 @@ class DashboardMultisedeRenovadoTest(TestCase):
         self.assertEqual(resp_s.data['metricas']['exigible_mes_usd'], 200.0)
         self.assertEqual(resp_s.data['metricas']['cumplimiento_mes_pct'], 62.5)
         self.assertEqual(resp_s.data['metricas']['comprobantes_pendientes'], 1)
+
+
+class DashboardConsolidadoIntegridadYComparabilidadTest(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.user = User.objects.create_user(username='directivo_int', password='clave123456')
+        self.user.perfil.rol = 'directivo_red'
+        self.user.perfil.save(update_fields=['rol'])
+        token = str(RefreshToken.for_user(self.user).access_token)
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {token}')
+
+        self.sede_a = Sede.objects.create(nombre='Sede Alfa')
+        self.sede_b = Sede.objects.create(nombre='Sede Beta')
+        self.rep = Representante.objects.create(
+            cedula='V77777777', nombre='Maria', apellido='Perez', correo='maria@example.com',
+        )
+
+        ahora_local = timezone.localtime()
+        primer_dia_mes = ahora_local.replace(day=1, hour=12, minute=0, second=0, microsecond=0)
+        fecha_mes_anterior = primer_dia_mes - timedelta(days=5)
+
+        from cobranza.models import Mensualidad
+
+        # Sede Alfa: 2 cobrables (1 moroso, 1 solvente), 1 becado => 3 activos
+        a1 = Alumno.objects.create(
+            nombre='A1', apellido='P', cedula_escolar='EA101',
+            fecha_nacimiento=date(2015, 1, 1), representante=self.rep, sede=self.sede_a,
+        )
+        a2 = Alumno.objects.create(
+            nombre='A2', apellido='P', cedula_escolar='EA102',
+            fecha_nacimiento=date(2015, 1, 1), representante=self.rep, sede=self.sede_a,
+        )
+        Alumno.objects.create(
+            nombre='A3', apellido='P', cedula_escolar='EA103',
+            fecha_nacimiento=date(2015, 1, 1), representante=self.rep, sede=self.sede_a,
+            estatus_financiero='becado',
+        )
+        with mock.patch('notificaciones.tasks.programar_notificaciones_mensualidad'):
+            Mensualidad.objects.create(alumno=a1, mes=1, anio=2020, monto_usd=Decimal('40.00'))
+
+        # Pagos Sede Alfa: $100 este mes, $80 mes anterior (+25%)
+        Pago.objects.create(
+            alumno=a1, usuario_receptor=self.user, metodo_pago='efectivo',
+            monto_usd=Decimal('100.00'), tasa_aplicada=Decimal('40.00'),
+            estatus='completado', sede=self.sede_a,
+        )
+        p_ant_a = Pago.objects.create(
+            alumno=a2, usuario_receptor=self.user, metodo_pago='efectivo',
+            monto_usd=Decimal('80.00'), tasa_aplicada=Decimal('40.00'),
+            estatus='completado', sede=self.sede_a,
+        )
+        Pago.objects.filter(pk=p_ant_a.pk).update(fecha_pago=fecha_mes_anterior)
+
+        # Sede Beta: 2 cobrables (0 morosos), 0 becados => 2 activos
+        b1 = Alumno.objects.create(
+            nombre='B1', apellido='P', cedula_escolar='EB101',
+            fecha_nacimiento=date(2015, 1, 1), representante=self.rep, sede=self.sede_b,
+        )
+        Alumno.objects.create(
+            nombre='B2', apellido='P', cedula_escolar='EB102',
+            fecha_nacimiento=date(2015, 1, 1), representante=self.rep, sede=self.sede_b,
+        )
+        # Pagos Sede Beta: $60 este mes, $120 mes anterior (-50%)
+        Pago.objects.create(
+            alumno=b1, usuario_receptor=self.user, metodo_pago='efectivo',
+            monto_usd=Decimal('60.00'), tasa_aplicada=Decimal('40.00'),
+            estatus='completado', sede=self.sede_b,
+        )
+        p_ant_b = Pago.objects.create(
+            alumno=b1, usuario_receptor=self.user, metodo_pago='efectivo',
+            monto_usd=Decimal('120.00'), tasa_aplicada=Decimal('40.00'),
+            estatus='completado', sede=self.sede_b,
+        )
+        Pago.objects.filter(pk=p_ant_b.pk).update(fecha_pago=fecha_mes_anterior)
+
+    def test_sumatorias_metricas_comparables_y_corte_comun(self):
+        resp = self.client.get('/api/multisede/dashboard/')
+        self.assertEqual(resp.status_code, 200)
+        data = resp.data
+
+        # Fecha de corte común, calculado_en y meta
+        self.assertIn('fecha_corte', data)
+        self.assertEqual(data['calculado_en'], data['fecha_corte'])
+        self.assertEqual(data['meta']['calculado_en'], data['fecha_corte'])
+        self.assertEqual(data['meta']['timezone'], settings.TIME_ZONE)
+        self.assertEqual(data['meta']['sede']['alcance'], 'red')
+        self.assertEqual(data['meta']['sede']['sedes_incluidas'], 2)
+
+        sedes_by_name = {s['nombre']: s for s in data['sedes']}
+        alfa = sedes_by_name['Sede Alfa']
+        beta = sedes_by_name['Sede Beta']
+
+        # Sede Alfa
+        self.assertEqual(alfa['alumnos_activos'], 3)
+        self.assertEqual(alfa['alumnos_cobrables'], 2)
+        self.assertEqual(alfa['alumnos_becados'], 1)
+        self.assertEqual(alfa['morosos'], 1)
+        self.assertEqual(alfa['porcentaje_morosidad'], 50.0)
+        self.assertEqual(alfa['recaudacion_por_alumno_usd'], 50.0)
+        self.assertEqual(alfa['pagos_mes_actual'], 100.0)
+        self.assertEqual(alfa['pagos_mes_anterior'], 80.0)
+        self.assertEqual(alfa['variacion_pagos_pct'], 25.0)
+
+        # Sede Beta
+        self.assertEqual(beta['alumnos_activos'], 2)
+        self.assertEqual(beta['alumnos_cobrables'], 2)
+        self.assertEqual(beta['alumnos_becados'], 0)
+        self.assertEqual(beta['morosos'], 0)
+        self.assertEqual(beta['porcentaje_morosidad'], 0.0)
+        self.assertEqual(beta['recaudacion_por_alumno_usd'], 30.0)
+        self.assertEqual(beta['pagos_mes_actual'], 60.0)
+        self.assertEqual(beta['pagos_mes_anterior'], 120.0)
+        self.assertEqual(beta['variacion_pagos_pct'], -50.0)
+
+        # Consistencia exacta: totales == suma de sedes
+        totales = data['totales']
+        self.assertEqual(totales['alumnos_activos'], sum(s['alumnos_activos'] for s in data['sedes']))
+        self.assertEqual(totales['alumnos_cobrables'], sum(s['alumnos_cobrables'] for s in data['sedes']))
+        self.assertEqual(totales['alumnos_becados'], sum(s['alumnos_becados'] for s in data['sedes']))
+        self.assertEqual(totales['morosos'], sum(s['morosos'] for s in data['sedes']))
+        self.assertEqual(totales['pagos_mes_actual'], sum(s['pagos_mes_actual'] for s in data['sedes']))
+        self.assertEqual(totales['pagos_mes_anterior'], sum(s['pagos_mes_anterior'] for s in data['sedes']))
+        self.assertEqual(totales['alumnos_activos'], totales['alumnos_cobrables'] + totales['alumnos_becados'])
+
+        # Ratios consolidados
+        self.assertEqual(totales['porcentaje_morosidad'], 25.0)       # 1 / 4 * 100
+        self.assertEqual(totales['recaudacion_por_alumno_usd'], 40.0)  # 160 / 4
+        self.assertEqual(totales['variacion_pagos_pct'], -20.0)        # (160 - 200) / 200 * 100
+
+
+class DashboardSedeMorososSinTruncarTest(TestCase):
+    """Verifica que DashboardSedeView cuente TODOS los morosos antes de truncar morosos_detalle a 20."""
+
+    def setUp(self):
+        self.client = APIClient()
+        self.user = User.objects.create_user(username='directivo_m25', password='clave123456')
+        self.user.perfil.rol = 'directivo_red'
+        self.user.perfil.save(update_fields=['rol'])
+        token = str(RefreshToken.for_user(self.user).access_token)
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {token}')
+
+        self.sede = Sede.objects.create(nombre='Sede Grande')
+        self.sede2 = Sede.objects.create(nombre='Sede Otra')
+        self.rep = Representante.objects.create(
+            cedula='V66666666', nombre='Pedro', apellido='Sosa', correo='pedro@example.com',
+        )
+
+        from cobranza.models import Mensualidad
+        with mock.patch('notificaciones.tasks.programar_notificaciones_mensualidad'):
+            for i in range(23):
+                alumno = Alumno.objects.create(
+                    nombre=f'Moroso{i}', apellido='Sosa', cedula_escolar=f'EM23_{i:02d}',
+                    fecha_nacimiento=date(2015, 2, 2), representante=self.rep, sede=self.sede,
+                )
+                Mensualidad.objects.create(
+                    alumno=alumno, mes=1, anio=2020, monto_usd=Decimal('30.00'),
+                )
+
+    def test_total_morosos_no_se_trunca_a_20_y_expone_meta(self):
+        resp = self.client.get(f'/api/multisede/dashboard/{self.sede.id}/')
+        self.assertEqual(resp.status_code, 200)
+        data = resp.data
+
+        self.assertEqual(data['metricas']['morosos'], 23)
+        self.assertEqual(len(data['morosos_detalle']), 20)
+        self.assertIn('fecha_corte', data)
+        self.assertEqual(data['calculado_en'], data['fecha_corte'])
+        self.assertEqual(data['meta']['calculado_en'], data['fecha_corte'])
+        self.assertEqual(data['meta']['sede']['id'], self.sede.id)
+        self.assertEqual(data['meta']['sede']['nombre'], 'Sede Grande')

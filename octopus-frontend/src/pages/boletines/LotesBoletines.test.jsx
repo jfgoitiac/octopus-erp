@@ -226,6 +226,17 @@ describe('LotesBoletines', () => {
     cleanup();
   });
 
+  it('consulta los lapsos por el ID del período académico', async () => {
+    renderPage();
+
+    await waitFor(() => {
+      expect(academicoService.getLapsos).toHaveBeenCalledWith(
+        { periodo_id: '5', sede: 1 },
+        expect.anything(),
+      );
+    });
+  });
+
   it('abre automáticamente el lote existente con toast.info cuando createLoteBoletin responde 409', async () => {
     boletinesService.createLoteBoletin.mockRejectedValue({
       response: {
@@ -362,7 +373,10 @@ describe('LotesBoletines', () => {
 
     // Descargar PDF
     fireEvent.click(screen.getByRole('button', { name: /descargar pdf del lote/i }));
-    expect(spyPdf).toHaveBeenCalledWith(DATOS_PDF_MOCK, { descargar: true });
+    expect(spyPdf).toHaveBeenCalledWith(
+      DATOS_PDF_MOCK,
+      expect.objectContaining({ descargar: true, institucion: expect.any(Object) }),
+    );
     expect(boletinesService.registrarDescargaInternaLote).toHaveBeenCalledWith(50, {
       version: 1,
       origen: 'vista_previa',
@@ -407,7 +421,10 @@ describe('LotesBoletines', () => {
     fireEvent.click(screen.getByRole('tab', { name: /vista previa y pdf/i }));
     await screen.findByText('17.25');
     fireEvent.click(screen.getByRole('button', { name: /descargar pdf del lote/i }));
-    expect(spyPdf).toHaveBeenCalledWith(DATOS_PDF_MOCK, { descargar: true });
+    expect(spyPdf).toHaveBeenCalledWith(
+      DATOS_PDF_MOCK,
+      expect.objectContaining({ descargar: true, institucion: expect.any(Object) }),
+    );
     expect(boletinesService.registrarDescargaInternaLote).toHaveBeenCalled();
     spyPdf.mockRestore();
   });
@@ -572,7 +589,10 @@ describe('LotesBoletines', () => {
     await waitFor(() => {
       expect(boletinesService.getLoteBoletinDatosPdf).toHaveBeenCalledWith(50, { version: 1 });
     });
-    expect(spyPdf).toHaveBeenCalledWith(DATOS_PDF_MOCK, { descargar: true });
+    expect(spyPdf).toHaveBeenCalledWith(
+      DATOS_PDF_MOCK,
+      expect.objectContaining({ descargar: true, institucion: expect.any(Object) }),
+    );
     expect(boletinesService.registrarDescargaInternaLote).toHaveBeenCalledWith(50, {
       version: 1,
       origen: 'historial_versiones',

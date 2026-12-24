@@ -29,7 +29,7 @@ export function construirPayloadPlan(bloques, esLiteral) {
     items: bloque.items.map((item, indiceItem) => ({
       ...(esIdTemporal(item.id) ? {} : { id: item.id }),
       nombre: item.nombre.trim(),
-      fecha: item.fecha,
+      fecha: item.fecha || null,
       orden: indiceItem,
       ...(esLiteral ? {} : { valor_maximo: Number(item.valor_maximo) || 0 }),
     })),

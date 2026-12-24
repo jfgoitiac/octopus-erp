@@ -95,6 +95,7 @@ INSTALLED_APPS = [
     'egresos.apps.EgresosConfig',
     'cuentas_pagar.apps.CuentasPagarConfig',
     'consejo_evaluacion.apps.ConsejoEvaluacionConfig',
+    'dashboard_auditoria.apps.DashboardAuditoriaConfig',
 
 ]
 

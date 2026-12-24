@@ -1585,6 +1585,61 @@ class MateriaDocenteAsignacionTests(TestCase):
         self.materia.refresh_from_db()
         self.assertIsNone(self.materia.docente_id)
 
+    def test_admin_puede_crear_materia_con_seccion_id_y_grado_seccion_vacio(self):
+        self.client.force_authenticate(user=self.admin)
+        resp = self.client.post('/api/academico/materias/', {
+            'nombre': 'Biología',
+            'grado_seccion': '',
+            'seccion_id': self.grado.id,
+            'horas_academicas': 3,
+            'tipo_evaluacion': 'literal',
+            'cuenta_para_promedio': True,
+            'aporta_a_todas_las_materias': False,
+            'docente_id': None,
+        }, format='json')
+        self.assertEqual(resp.status_code, 201, resp.content)
+        materia = Materia.objects.get(id=resp.data['id'])
+        self.assertEqual(materia.grado_id, self.grado.id)
+        self.assertEqual(materia.grado_seccion, self.grado.nombre)
+        self.assertEqual(materia.periodo_id, self.periodo.id)
+        self.assertEqual(materia.tipo_evaluacion, 'literal')
+        self.assertTrue(materia.codigo.startswith('BIO-5TO'))
+
+    def test_admin_crea_materia_con_grado_seccion_vincula_seccion_activa(self):
+        self.client.force_authenticate(user=self.admin)
+        resp = self.client.post('/api/academico/materias/', {
+            'nombre': 'Arte',
+            'grado_seccion': '5to Grado A',
+            'horas_academicas': 2,
+            'tipo_evaluacion': 'literal',
+        }, format='json')
+        self.assertEqual(resp.status_code, 201, resp.content)
+        materia = Materia.objects.get(id=resp.data['id'])
+        self.assertEqual(materia.grado_id, self.grado.id)
+        self.assertEqual(materia.periodo_id, self.periodo.id)
+
+    def test_crear_materia_sin_grado_ni_seccion_falla_con_400(self):
+        self.client.force_authenticate(user=self.admin)
+        resp = self.client.post('/api/academico/materias/', {
+            'nombre': 'Sin Grado',
+            'grado_seccion': '',
+        }, format='json')
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn('grado_seccion', resp.data)
+
+    def test_crear_materia_duplicada_devuelve_400(self):
+        self.client.force_authenticate(user=self.admin)
+        payload = {
+            'nombre': 'Geografía',
+            'seccion_id': self.grado.id,
+            'horas_academicas': 2,
+        }
+        primera = self.client.post('/api/academico/materias/', payload, format='json')
+        self.assertEqual(primera.status_code, 201, primera.content)
+        duplicada = self.client.post('/api/academico/materias/', payload, format='json')
+        self.assertEqual(duplicada.status_code, 400)
+        self.assertIn('nombre', duplicada.data)
+
 
 # ─────────────────────────────────────────────
 # GENERADOR DE HORARIOS — semilla configurable (ya no forzada a 42)

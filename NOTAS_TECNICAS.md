@@ -16,9 +16,19 @@ no se implementa:
 3. **Histórico completo de abonos parciales previo a `AplicacionPago`**: las
    métricas de devengo/caja se apoyan en `AplicacionPago` y no reconstruyen
    abonos parciales previos sin ese registro.
-4. **Publicación atómica con symlink (`releases/<sha>`) en `deploy.sh`**:
-   pendiente para eliminar la ventana de borrado in-place de `dist/assets/`
-   durante el despliegue del frontend.
+
+## Encabezados y pies institucionales en boletines académicos (07/12/2026)
+
+Se centralizó la resolución institucional en `octopus-api/secretaria/services/configuracion_institucional.py` (`resolver_configuracion_institucional`, `obtener_configuracion_sistema`, `construir_datos_colegio`), se normalizó el contrato `colegio` en `BoletinView`, `construir_snapshot_cierre` y `boletines_services.py::_resolver_datos_colegio` (incluyendo `direccion_colegio` y manteniendo `direccion` por compatibilidad temporal), y se conectó `Boletin.jsx` + `boletinPdf.js` con `useInstitucionPDF(sedeId)` sin identidad hardcodeada.
+
+Deuda técnica resuelta en esta misma entrega:
+- `GET/POST /api/secretaria/configuracion/?sede=<id>` ahora resuelve y vincula `Sede.configuracion` validando permisos por sede; `useConfiguracion(sedeId)`, `getLogosInstitucionales(sedeId)` y `useInstitucionPDF(sedeId)` soportan caché y consulta por sede.
+- Se retiraron los fallbacks institucionales hardcodeados remanentes en `nominaPDF.js` (`INST_DEFAULT`) y `ReceiptPreview.jsx` (`INST_FALLBACK`), sustituyéndolos por valores neutros.
+- `boletines_services.py::_resolver_datos_colegio` delega ahora en `construir_datos_colegio()`.
+- Todos los consumidores backend de `ConfiguracionSistema.objects.first()` (`secretaria`, `common`, `cobranza`, `consejo_evaluacion`, `constancias`, `notificaciones`, `portal`) fueron migrados a `obtener_configuracion_sistema(...)`.
+
+Pendiente arquitectónico futuro (requiere migración opcional):
+- `ConfiguracionSistema` sigue vinculándose a `Sede` a través de `Sede.configuracion` (`OneToOneField`, nullable). La pantalla `Configuracion.jsx` edita la configuración global actual; si se requiere gestionar varias sedes desde la misma UI, convendrá añadir un selector de sede en `Configuracion.jsx` conectado al nuevo parámetro `?sede=<id>`.
 
 ## Auditoría de Cobranza Inteligente (06/11/2026)
 
@@ -4739,3 +4749,23 @@ tasa). Deuda nueva (solo anotada):
 - **Baja — confirmación real de entrega:** el modo manual registra que se abrió
   `wa.me`, no que WhatsApp entregó o leyó el mensaje. Confirmar entrega exige
   migrar este flujo al proveedor Meta/Twilio y procesar sus webhooks de estado.
+
+## Conciliador bancario detallado y exportación para libros de banco (2026-12-14)
+
+- **Opcional / auditoría — snapshot histórico JSON de `detalle_concepto` al conciliar:**
+  por decisión de alcance no se agregó migración de base de datos en esta primera
+  versión; `cobranza/conciliacion_detalle.py` resuelve el concepto en vivo desde
+  `AplicacionPago`, relaciones M2M explícitas, `ClasificacionPagoManual` y `Pago.concepto`.
+  Si más adelante se requiere congelar exactamente el desglose mostrado al momento de
+  conciliar (aunque luego cambien cuotas o clasificaciones manuales), conviene guardar
+  un campo JSON opcional (`ConciliacionBancaria.detalle_snapshot`) en una fase posterior.
+- **Media — pagos históricos sin `AplicacionPago` ni M2M enlazados:** los pagos
+  antiguos que solo cuentan con `ClasificacionPagoManual` o `Pago.concepto` quedan
+  marcados con confianza media/baja y `requiere_revision` cuando falta el período
+  (sin inferir el mes desde `fecha_pago`). La solución definitiva sigue siendo que
+  todo cobro nuevo registre `AplicacionPago`.
+- **Baja — consumo de `detalle_concepto` en `Reportes > Conciliación`:** los endpoints
+  de conciliación y lotes ya exponen `detalle_concepto`, `concepto_resumen`,
+  `periodo_resumen` y `confianza_concepto`, pero la pestaña histórica de Reportes aún
+  muestra las columnas anteriores. Puede extenderse en una iteración aparte si Finanzas
+  lo solicita.

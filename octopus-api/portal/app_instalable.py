@@ -39,8 +39,8 @@ ICONOS_GENERICOS = [
 
 
 def _config():
-    from secretaria.models import ConfiguracionSistema
-    return ConfiguracionSistema.objects.first()
+    from secretaria.services.configuracion_institucional import obtener_configuracion_sistema
+    return obtener_configuracion_sistema(permitir_fallback_global=True)
 
 
 def nombre_corto(nombre):
