@@ -22,6 +22,7 @@ un ID de otra sede resulte en 404 (no existe "para mí"), nunca en 403, así
 no se filtra si el registro existe en otra sede.
 """
 from django.db.models import Q
+from rest_framework.exceptions import PermissionDenied, ValidationError
 
 
 def _es_acceso_total(user):
@@ -73,13 +74,54 @@ def sedes_permitidas_ids(user):
     return permisos_ids
 
 
-def filtrar_por_sede(user, queryset, campo='sede'):
+def resolver_sede_filtro(user, sede_param=None):
+    """
+    Resuelve el parámetro opcional `?sede=<id>` contra `sedes_permitidas_ids(user)`.
+
+    Retorna:
+      - None     => no se solicitó filtro explícito por sede; aplicar `filtrar_por_sede`.
+      - int (id) => `sede_id` validado y autorizado para `user`.
+
+    Lanza `PermissionDenied` (HTTP 403) si el usuario solicita una sede que no
+    está en sus sedes permitidas, y `ValidationError` (HTTP 400) si el valor
+    no es un entero positivo válido.
+    """
+    if sede_param is None:
+        return None
+    if isinstance(sede_param, str):
+        sede_param = sede_param.strip()
+        if not sede_param:
+            return None
+    try:
+        sede_id = int(sede_param)
+    except (TypeError, ValueError):
+        raise ValidationError({'sede': 'Parámetro sede inválido.'})
+    if sede_id <= 0:
+        raise ValidationError({'sede': 'Parámetro sede inválido.'})
+
+    permitidas = sedes_permitidas_ids(user)
+    if permitidas is not None and sede_id not in permitidas:
+        raise PermissionDenied('No tiene acceso a la sede solicitada.')
+
+    return sede_id
+
+
+def filtrar_por_sede(user, queryset, campo='sede', sede_id=None):
     """
     Filtra `queryset` a los registros de las sedes accesibles por `user`,
     usando `campo` como lookup (ej. 'sede', 'alumno__sede',
-    'representante__alumnos__sede'). Si el usuario tiene acceso total
-    (ver `sedes_permitidas_ids`), devuelve el queryset sin modificar.
+    'representante__alumnos__sede'). Si se especifica `sede_id`, valida que
+    esté autorizada para `user` (403 si no) y filtra estrictamente a esa sede.
+    Si el usuario tiene acceso total (ver `sedes_permitidas_ids`) y no se
+    especificó `sede_id`, devuelve el queryset sin modificar.
     """
+    if sede_id is not None:
+        sede_id_valido = resolver_sede_filtro(user, sede_id)
+        qs = queryset.filter(**{f'{campo}_id': sede_id_valido})
+        if hasattr(qs, 'distinct') and '__' in campo:
+            qs = qs.distinct()
+        return qs
+
     sede_ids = sedes_permitidas_ids(user)
     if sede_ids is None:
         return queryset

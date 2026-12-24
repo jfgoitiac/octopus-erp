@@ -42,60 +42,96 @@ class PermisoSedeSerializer(serializers.ModelSerializer):
 # SEDE RESUMEN (para dashboard consolidado)
 # ─────────────────────────────────────────────
 class SedeResumenSerializer(serializers.ModelSerializer):
-    alumnos_activos  = serializers.SerializerMethodField()
-    deuda_total_usd  = serializers.SerializerMethodField()
-    pagos_mes_actual = serializers.SerializerMethodField()
-    morosos          = serializers.SerializerMethodField()
+    alumnos_activos            = serializers.SerializerMethodField()
+    becados                    = serializers.SerializerMethodField()
+    base_cobrable              = serializers.SerializerMethodField()
+    deuda_total_usd            = serializers.SerializerMethodField()
+    pagos_mes_actual           = serializers.SerializerMethodField()
+    morosos                    = serializers.SerializerMethodField()
+    tasa_morosidad_pct         = serializers.SerializerMethodField()
+    tasa_solvencia_pct         = serializers.SerializerMethodField()
+    deuda_por_alumno_usd       = serializers.SerializerMethodField()
+    recaudacion_por_alumno_usd = serializers.SerializerMethodField()
+    exigible_mes_usd           = serializers.SerializerMethodField()
+    cumplimiento_mes_pct       = serializers.SerializerMethodField()
+    comprobantes_pendientes    = serializers.SerializerMethodField()
 
     class Meta:
         model = Sede
         fields = [
             'id', 'nombre', 'activa',
-            'alumnos_activos', 'deuda_total_usd',
-            'pagos_mes_actual', 'morosos',
+            'alumnos_activos', 'becados', 'base_cobrable',
+            'deuda_total_usd', 'pagos_mes_actual', 'morosos',
+            'tasa_morosidad_pct', 'tasa_solvencia_pct',
+            'deuda_por_alumno_usd', 'recaudacion_por_alumno_usd',
+            'exigible_mes_usd', 'cumplimiento_mes_pct',
+            'comprobantes_pendientes',
         ]
 
     def _total_sedes(self):
         # OJO: dict.get(key, default) evalúa el default siempre, aunque la
         # clave ya exista — con `.get('total_sedes', Sede.objects...count())`
-        # se disparaba la query de conteo en cada llamada (4 veces por sede,
-        # ignorando por completo el valor ya calculado en el contexto).
+        # se disparaba la query de conteo en cada llamada, ignorando por
+        # completo el valor ya calculado en el contexto.
         total = self.context.get('total_sedes')
         if total is None:
             total = Sede.objects.filter(activa=True).count()
+            self.context['total_sedes'] = total
         return total
 
+    def _metricas(self, obj):
+        cache = self.context.get('metricas_cache')
+        if cache is None:
+            cache = {}
+            self.context['metricas_cache'] = cache
+        if obj.pk not in cache:
+            from .views import _calcular_metricas_sede
+            hoy = self.context.get('hoy') or timezone.localdate()
+            mes = self.context.get('mes') or hoy.month
+            anio = self.context.get('anio') or hoy.year
+            cache[obj.pk] = _calcular_metricas_sede(
+                obj, self._total_sedes(), mes, anio, hoy
+            )
+        return cache[obj.pk]
+
     def get_alumnos_activos(self, obj):
-        from .views import _get_alumnos_de_sede
-        return _get_alumnos_de_sede(obj, self._total_sedes()).count()
+        return self._metricas(obj)['alumnos_activos']
+
+    def get_becados(self, obj):
+        return self._metricas(obj)['becados']
+
+    def get_base_cobrable(self, obj):
+        return self._metricas(obj)['base_cobrable']
 
     def get_deuda_total_usd(self, obj):
-        from cobranza.models import Mensualidad
-        from .views import _get_alumnos_de_sede
-        alumnos_qs = _get_alumnos_de_sede(obj, self._total_sedes())
-        resultado = Mensualidad.objects.filter(
-            alumno__in=alumnos_qs, pagado=False
-        ).aggregate(total=Sum('monto_usd'))
-        total = resultado.get('total')
-        return float(total) if total else 0.0
+        return self._metricas(obj)['deuda_total_usd']
 
     def get_pagos_mes_actual(self, obj):
-        from .views import _get_pagos_de_sede
-        ahora = timezone.now()
-        resultado = _get_pagos_de_sede(
-            obj, self._total_sedes(), mes=ahora.month, anio=ahora.year
-        ).aggregate(total=Sum('monto_usd'))
-        total = resultado.get('total')
-        return float(total) if total else 0.0
+        return self._metricas(obj)['pagos_mes_actual']
 
     def get_morosos(self, obj):
-        from .views import _get_alumnos_de_sede
-        from cobranza.mora import annotate_en_mora
-        # Criterio canónico en vivo, igual que la lista de morosos
-        return annotate_en_mora(
-            _get_alumnos_de_sede(obj, self._total_sedes())
-            .exclude(estatus_financiero='becado')
-        ).filter(en_mora=True).count()
+        return self._metricas(obj)['morosos']
+
+    def get_tasa_morosidad_pct(self, obj):
+        return self._metricas(obj)['tasa_morosidad_pct']
+
+    def get_tasa_solvencia_pct(self, obj):
+        return self._metricas(obj)['tasa_solvencia_pct']
+
+    def get_deuda_por_alumno_usd(self, obj):
+        return self._metricas(obj)['deuda_por_alumno_usd']
+
+    def get_recaudacion_por_alumno_usd(self, obj):
+        return self._metricas(obj)['recaudacion_por_alumno_usd']
+
+    def get_exigible_mes_usd(self, obj):
+        return self._metricas(obj)['exigible_mes_usd']
+
+    def get_cumplimiento_mes_pct(self, obj):
+        return self._metricas(obj)['cumplimiento_mes_pct']
+
+    def get_comprobantes_pendientes(self, obj):
+        return self._metricas(obj)['comprobantes_pendientes']
 
 
 # ─────────────────────────────────────────────

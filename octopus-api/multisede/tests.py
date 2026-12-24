@@ -134,12 +134,14 @@ class DashboardConsolidadoNPlusOneTest(TestCase):
         totales = resp.data['totales']
         self.assertEqual(totales['alumnos_activos'], 2)
         self.assertEqual(totales['morosos'], 1)
-        self.assertEqual(totales['deuda_total_usd'], 70.0)  # 35 x 2 sedes
+        # Solo la cuota vencida de SedeA (2020) cuenta como deuda vencida;
+        # la cuota futura de SedeB (año siguiente) NO infla la deuda total.
+        self.assertEqual(totales['deuda_total_usd'], 35.0)
         self.assertEqual(totales['pagos_mes_actual'], 40.0)  # 20 x 2 sedes (Pago es de hoy)
 
     def test_costo_por_sede_no_se_duplica(self):
-        """Antes: 8 queries extra por cada sede agregada (4 del loop + 4 del
-        serializer). Ahora: solo las 4 del serializer."""
+        """Cada sede agregada ejecuta exactamente las 5 queries compactas de
+        `_calcular_metricas_sede` sin duplicación en totales."""
         self._crear_sede_con_datos('SedeUno')
         with CaptureQueriesContext(connection) as ctx_una_sede:
             resp = self.client.get('/api/multisede/dashboard/')
@@ -151,4 +153,127 @@ class DashboardConsolidadoNPlusOneTest(TestCase):
         self.assertEqual(resp.status_code, 200)
 
         delta = len(ctx_dos_sedes.captured_queries) - len(ctx_una_sede.captured_queries)
-        self.assertEqual(delta, 4)
+        self.assertEqual(delta, 5)
+
+
+class DashboardMultisedeRenovadoTest(TestCase):
+    """
+    Pruebas para las mejoras del dashboard multisede:
+      - Filtro ?mes=&anio= en consolidado y detalle por sede (echo mes/anio).
+      - Deuda vencida real (saldo monto_usd - monto_pagado, sin cuotas futuras ni becados).
+      - Conteo real de morosos > 20 en DashboardSedeView (sin truncar por [:20]).
+      - Métricas normalizadas por sede y globales.
+    """
+
+    def setUp(self):
+        self.client = APIClient()
+        self.user = User.objects.create_user(username='directivo3', password='clave123456')
+        self.user.perfil.rol = 'directivo_red'
+        self.user.perfil.save(update_fields=['rol'])
+        token = str(RefreshToken.for_user(self.user).access_token)
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {token}')
+        self.rep = Representante.objects.create(
+            cedula='V77777777', nombre='Luis', apellido='Mendez', correo='luis@example.com',
+        )
+        self.sede1 = Sede.objects.create(nombre='Sede Principal')
+        self.sede2 = Sede.objects.create(nombre='Sede Sur')
+
+    def test_morosos_mayor_a_20_no_se_trunca_en_dashboard_sede(self):
+        from cobranza.models import Mensualidad
+        with mock.patch('notificaciones.tasks.programar_notificaciones_mensualidad'):
+            for i in range(23):
+                a = Alumno.objects.create(
+                    nombre=f'Moroso{i}', apellido='Test', cedula_escolar=f'EM200{i:03d}',
+                    fecha_nacimiento=date(2015, 5, 1), representante=self.rep, sede=self.sede1,
+                )
+                Mensualidad.objects.create(
+                    alumno=a, mes=1, anio=2023,
+                    monto_usd=Decimal('50.00'), monto_pagado=Decimal('10.00'),
+                )
+            # Becado con cuota vencida no cuenta como moroso ni suma deuda
+            becado = Alumno.objects.create(
+                nombre='Becado', apellido='Test', cedula_escolar='EB200999',
+                fecha_nacimiento=date(2015, 5, 1), representante=self.rep,
+                sede=self.sede1, estatus_financiero='becado',
+            )
+            Mensualidad.objects.create(
+                alumno=becado, mes=1, anio=2023, monto_usd=Decimal('50.00'),
+            )
+
+        resp = self.client.get(f'/api/multisede/dashboard/{self.sede1.id}/')
+        self.assertEqual(resp.status_code, 200)
+        metricas = resp.data['metricas']
+        self.assertEqual(metricas['morosos'], 23)
+        self.assertEqual(len(resp.data['morosos_detalle']), 20)
+        self.assertEqual(metricas['becados'], 1)
+        self.assertEqual(metricas['base_cobrable'], 23)
+        # 23 alumnos * ($50 - $10) = $920.00 (excluye becado)
+        self.assertEqual(metricas['deuda_total_usd'], 920.0)
+        self.assertEqual(metricas['deuda_por_alumno_usd'], 40.0)
+        self.assertEqual(metricas['tasa_morosidad_pct'], 100.0)
+        self.assertEqual(metricas['tasa_solvencia_pct'], 0.0)
+
+    def test_filtro_mes_anio_y_metricas_normalizadas(self):
+        from datetime import datetime
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.utils import timezone
+        from cobranza.models import Mensualidad
+        from portal.models import ComprobantePago
+
+        tz = timezone.get_current_timezone()
+        a1 = Alumno.objects.create(
+            nombre='Ana', apellido='Perez', cedula_escolar='EA5001',
+            fecha_nacimiento=date(2015, 1, 1), representante=self.rep, sede=self.sede1,
+        )
+        a2 = Alumno.objects.create(
+            nombre='Beto', apellido='Perez', cedula_escolar='EA5002',
+            fecha_nacimiento=date(2015, 1, 1), representante=self.rep, sede=self.sede1,
+        )
+
+        with mock.patch('notificaciones.tasks.programar_notificaciones_mensualidad'):
+            m_feb_1 = Mensualidad.objects.create(
+                alumno=a1, mes=2, anio=2025, monto_usd=Decimal('100.00'), monto_pagado=Decimal('100.00'), pagado=True,
+            )
+            m_feb_2 = Mensualidad.objects.create(
+                alumno=a2, mes=2, anio=2025, monto_usd=Decimal('100.00'), monto_pagado=Decimal('25.00'),
+            )
+            # Cuota futura no debe entrar en deuda_total_usd
+            Mensualidad.objects.create(
+                alumno=a1, mes=12, anio=date.today().year + 2, monto_usd=Decimal('999.00'),
+            )
+
+        Pago.objects.create(
+            alumno=a1, usuario_receptor=self.user, metodo_pago='efectivo',
+            monto_usd=Decimal('100.00'), tasa_aplicada=Decimal('50.00'),
+            estatus='completado', sede=self.sede1,
+            fecha_pago=timezone.make_aware(datetime(2025, 2, 10, 12, 0), tz),
+        )
+        ComprobantePago.objects.create(
+            mensualidad=m_feb_2,
+            archivo=SimpleUploadedFile('c.jpg', b'123'),
+            estatus='pendiente',
+        )
+
+        # Consolidado con ?mes=2&anio=2025
+        resp_c = self.client.get('/api/multisede/dashboard/?mes=2&anio=2025')
+        self.assertEqual(resp_c.status_code, 200)
+        self.assertEqual(resp_c.data['mes'], 2)
+        self.assertEqual(resp_c.data['anio'], 2025)
+        sede1_data = next(s for s in resp_c.data['sedes'] if s['id'] == self.sede1.id)
+        self.assertEqual(sede1_data['exigible_mes_usd'], 200.0)
+        self.assertEqual(sede1_data['cumplimiento_mes_pct'], 62.5)
+        self.assertEqual(sede1_data['pagos_mes_actual'], 100.0)
+        self.assertEqual(sede1_data['recaudacion_por_alumno_usd'], 50.0)
+        self.assertEqual(sede1_data['deuda_total_usd'], 75.0)
+        self.assertEqual(sede1_data['comprobantes_pendientes'], 1)
+        self.assertEqual(resp_c.data['totales']['comprobantes_pendientes'], 1)
+        self.assertEqual(resp_c.data['totales']['cumplimiento_mes_pct'], 62.5)
+
+        # Detalle de sede con ?mes=2&anio=2025
+        resp_s = self.client.get(f'/api/multisede/dashboard/{self.sede1.id}/?mes=2&anio=2025')
+        self.assertEqual(resp_s.status_code, 200)
+        self.assertEqual(resp_s.data['mes'], 2)
+        self.assertEqual(resp_s.data['anio'], 2025)
+        self.assertEqual(resp_s.data['metricas']['exigible_mes_usd'], 200.0)
+        self.assertEqual(resp_s.data['metricas']['cumplimiento_mes_pct'], 62.5)
+        self.assertEqual(resp_s.data['metricas']['comprobantes_pendientes'], 1)

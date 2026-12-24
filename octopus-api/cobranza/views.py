@@ -29,7 +29,7 @@ from .recibo_cobranza import (
 from authentication.views import IsSystemAdminOrDirector, EsPersonalCobranza, IsDirector
 from usuarios.models import LogAuditoria
 from config.pagination import StandardResultsPagination
-from .permissions import filtrar_por_sede, sedes_permitidas_ids
+from .permissions import filtrar_por_sede, resolver_sede_filtro, sedes_permitidas_ids
 from common.busqueda import filtrar_busqueda
 
 logger = logging.getLogger(__name__)
@@ -192,23 +192,45 @@ class DashboardStatsView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
+        from academico.models import PeriodoEscolar
         from secretaria.models import Alumno, ConfiguracionGrado
         from django.db.models import Sum, Count
 
+        from .metricas_dashboard import (
+            _rango_fechas_dt,
+            calcular_cartera_y_mora_por_grado,
+            calcular_pendientes_operativos,
+            calcular_recaudacion_mes,
+            construir_top_grados_mora,
+        )
         from .mora import annotate_en_mora
 
-        activos   = filtrar_por_sede(request.user, Alumno.objects.filter(activo=True), campo='sede')
+        sede_id = resolver_sede_filtro(request.user, request.query_params.get('sede'))
+        hoy = timezone.localdate()
+
+        activos = filtrar_por_sede(
+            request.user, Alumno.objects.filter(activo=True), campo='sede', sede_id=sede_id
+        )
+        activos_no_becados = activos.exclude(estatus_financiero='becado')
         # Conteos en vivo con el criterio canónico de mora (coincide con la lista
         # de morosos y el módulo de alumnos, sin depender de la tarea Celery).
-        activos_mora = annotate_en_mora(activos.exclude(estatus_financiero='becado'))
-        morosos   = activos_mora.filter(en_mora=True).count()
+        activos_mora = annotate_en_mora(activos_no_becados, hoy=hoy)
+        morosos = activos_mora.filter(en_mora=True).count()
         solventes = activos_mora.filter(en_mora=False).count()
-        becados   = activos.filter(estatus_financiero='becado').count()
+        becados = activos.filter(estatus_financiero='becado').count()
         masculino = activos.filter(genero='masculino').count()
-        femenino  = activos.filter(genero='femenino').count()
+        femenino = activos.filter(genero='femenino').count()
         total_activos = activos.count()
         # Alumno.objects filtra activo=True por defecto; usar el manager completo
-        inactivos = Alumno.todos.filter(activo=False).count()
+        # filtrado por sede igual que total_activos.
+        inactivos = filtrar_por_sede(
+            request.user, Alumno.todos.filter(activo=False), campo='sede', sede_id=sede_id
+        ).count()
+
+        base_cobrable = solventes + morosos
+        porcentaje_solvencia = (
+            round(solventes / base_cobrable * 100.0, 1) if base_cobrable > 0 else None
+        )
 
         tasa_valor = Decimal('0')
         parametro = ParametroGlobal.objects.filter(clave="TASA_BCV_ACTUAL").first()
@@ -218,26 +240,52 @@ class DashboardStatsView(APIView):
             except InvalidOperation:
                 pass
 
-        if tasa_valor <= 0:
-            ultima = TasaCambio.objects.order_by('-id').first()
-            if ultima and ultima.valor_bs > 0:
-                tasa_valor = ultima.valor_bs
+        ultima_tasa = TasaCambio.objects.order_by('-fecha', '-id').first()
+        if tasa_valor <= 0 and ultima_tasa and ultima_tasa.valor_bs > 0:
+            tasa_valor = ultima_tasa.valor_bs
 
-        # Cobranza del día
-        from datetime import date
-        pagos_hoy = filtrar_por_sede(request.user, Pago.objects.filter(
-            fecha_pago__date=date.today(),
-            estatus='completado'
-        ), campo='sede')
+        tasa_bcv_fecha = ultima_tasa.fecha.isoformat() if ultima_tasa else None
+        tasa_bcv_fuente = ultima_tasa.fuente if ultima_tasa else None
+
+        pe_activo = filtrar_por_sede(
+            request.user,
+            PeriodoEscolar.objects.filter(estado='activo'),
+            campo='sede',
+            sede_id=sede_id,
+        ).first()
+        periodo_escolar = pe_activo.nombre if pe_activo else None
+
+        # Cobranza del día (hora local America/Caracas)
+        dt_hoy_ini, dt_hoy_fin = _rango_fechas_dt(hoy, hoy)
+        pagos_hoy = filtrar_por_sede(
+            request.user,
+            Pago.objects.filter(
+                fecha_pago__gte=dt_hoy_ini,
+                fecha_pago__lt=dt_hoy_fin,
+                estatus='completado',
+            ),
+            campo='sede',
+            sede_id=sede_id,
+        )
         cobrado_hoy_usd = pagos_hoy.filter(
             metodo_pago__in=['efectivo', 'zelle']
         ).aggregate(t=Sum('monto_usd'))['t'] or Decimal('0')
         cobrado_hoy_ves = pagos_hoy.aggregate(t=Sum('monto_ves'))['t'] or Decimal('0')
         pagos_hoy_count = pagos_hoy.aggregate(c=Count('id'))['c'] or 0
+        cobrado_hoy_total_usd = round(
+            float(pagos_hoy.aggregate(t=Sum('monto_usd'))['t'] or Decimal('0')), 2
+        )
+        cobrado_hoy_ves_puro = round(
+            float(
+                pagos_hoy.exclude(metodo_pago__in=['efectivo', 'zelle'])
+                .aggregate(t=Sum('monto_ves'))['t'] or Decimal('0')
+            ),
+            2,
+        )
 
         # Ocupación y morosidad por grado — antes 2 queries POR grado (una de
         # ellas con 4 Exists() anidados), ~30-40 queries pesadas por carga del
-        # dashboard. Ahora 2 agregaciones totales, sin importar cuántos grados
+        # dashboard. Ahora agregaciones totales, sin importar cuántos grados
         # existan.
         configs = ConfiguracionGrado.objects.order_by('grado_seccion')
 
@@ -245,9 +293,13 @@ class DashboardStatsView(APIView):
             row['grado_seccion']: row['total']
             for row in activos.values('grado_seccion').annotate(total=Count('id'))
         }
+        no_becados_por_grado = {
+            row['grado_seccion']: row['total']
+            for row in activos_no_becados.values('grado_seccion').annotate(total=Count('id'))
+        }
         morosos_por_grado = {
             row['grado_seccion']: row['morosos']
-            for row in annotate_en_mora(activos.exclude(estatus_financiero='becado'))
+            for row in activos_mora
                 .values('grado_seccion')
                 .annotate(morosos=Count('id', filter=Q(en_mora=True)))
         }
@@ -262,19 +314,45 @@ class DashboardStatsView(APIView):
                 'morosos':          morosos_por_grado.get(cfg.grado_seccion, 0),
             })
 
+        recaudacion_mes = calcular_recaudacion_mes(request.user, sede_id=sede_id, hoy=hoy)
+        cartera, _, vencido_por_grado = calcular_cartera_y_mora_por_grado(
+            request.user, sede_id=sede_id, hoy=hoy
+        )
+        pendientes_operativos = calcular_pendientes_operativos(
+            request.user, sede_id=sede_id, hoy=hoy
+        )
+        top_grados_mora = construir_top_grados_mora(
+            totales_por_grado,
+            no_becados_por_grado,
+            morosos_por_grado,
+            vencido_por_grado,
+            limite=5,
+        )
+
         return Response({
-            'total_activos':     total_activos,
-            'inactivos':         inactivos,
-            'solventes':         solventes,
-            'morosos':           morosos,
-            'becados':           becados,
-            'masculino':         masculino,
-            'femenino':          femenino,
-            'tasa_bcv':          tasa_valor,
-            'cobrado_hoy_usd':   cobrado_hoy_usd,
-            'cobrado_hoy_ves':   cobrado_hoy_ves,
-            'pagos_hoy_count':   pagos_hoy_count,
-            'grados':            grados,
+            'total_activos':         total_activos,
+            'inactivos':             inactivos,
+            'solventes':             solventes,
+            'morosos':               morosos,
+            'becados':               becados,
+            'masculino':             masculino,
+            'femenino':              femenino,
+            'tasa_bcv':              tasa_valor,
+            'tasa_bcv_fecha':        tasa_bcv_fecha,
+            'tasa_bcv_fuente':       tasa_bcv_fuente,
+            'periodo_escolar':       periodo_escolar,
+            'base_cobrable':         base_cobrable,
+            'porcentaje_solvencia':  porcentaje_solvencia,
+            'cobrado_hoy_usd':       cobrado_hoy_usd,
+            'cobrado_hoy_ves':       cobrado_hoy_ves,
+            'cobrado_hoy_total_usd': cobrado_hoy_total_usd,
+            'cobrado_hoy_ves_puro':  cobrado_hoy_ves_puro,
+            'pagos_hoy_count':       pagos_hoy_count,
+            'grados':                grados,
+            'recaudacion_mes':       recaudacion_mes,
+            'cartera':               cartera,
+            'pendientes_operativos': pendientes_operativos,
+            'top_grados_mora':       top_grados_mora,
         })
 
 
@@ -4309,7 +4387,7 @@ class HistorialCobranzaInteligenteView(ConfiguracionCobranzaInteligenteView):
 # MÉTRICAS DEL DASHBOARD: RECARGOS Y MOROSIDAD TEMPORAL
 # ──────────────────────────────────────────────────────────────────────────────
 
-ROLES_DASHBOARD_FINANCIERO = ('director', 'administrador', 'cobranza', 'sistemas')
+ROLES_DASHBOARD_FINANCIERO = ('director', 'administrador', 'cobranza', 'sistemas', 'directivo_red')
 
 
 def _sin_permiso_dashboard_financiero(request):
@@ -4367,5 +4445,49 @@ class DashboardMorosidadView(APIView):
             semanas=semanas,
             mes=mes,
             anio=anio,
+        )
+        return Response(data)
+
+
+class DashboardTendenciaRecaudacionView(APIView):
+    """GET /api/cobranza/dashboard/tendencia-recaudacion/?meses=6&sede=<id>"""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        if _sin_permiso_dashboard_financiero(request):
+            return Response({'error': 'Sin permiso.'}, status=status.HTTP_403_FORBIDDEN)
+        from .metricas_dashboard import calcular_tendencia_recaudacion
+
+        sede_id = resolver_sede_filtro(request.user, request.query_params.get('sede'))
+        raw_meses = request.query_params.get('meses')
+        try:
+            meses = int(raw_meses) if raw_meses else 6
+        except (TypeError, ValueError):
+            meses = 6
+
+        data = calcular_tendencia_recaudacion(
+            request.user,
+            meses=meses,
+            sede_id=sede_id,
+        )
+        return Response(data)
+
+
+class DashboardAgingView(APIView):
+    """GET /api/cobranza/dashboard/aging/?sede=<id>&grado=<str>"""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        if _sin_permiso_dashboard_financiero(request):
+            return Response({'error': 'Sin permiso.'}, status=status.HTTP_403_FORBIDDEN)
+        from .metricas_dashboard import calcular_aging_cartera
+
+        sede_id = resolver_sede_filtro(request.user, request.query_params.get('sede'))
+        grado = (request.query_params.get('grado') or '').strip() or None
+
+        data = calcular_aging_cartera(
+            request.user,
+            sede_id=sede_id,
+            grado=grado,
         )
         return Response(data)

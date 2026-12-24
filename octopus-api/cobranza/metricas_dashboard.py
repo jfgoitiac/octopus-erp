@@ -12,7 +12,7 @@ canónicas del proyecto:
   - cobranza/services.py::configuracion_activa, rango_ano_escolar, meses_ano_escolar
 """
 import calendar
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
 from django.db.models import Count, Q, Sum
@@ -20,9 +20,9 @@ from django.utils import timezone
 
 from secretaria.models import Alumno
 
-from .models import LineaRecargoPago, Mensualidad, ReglaRecargoPago
+from .models import LineaRecargoPago, Mensualidad, Pago, ReglaRecargoPago
 from .mora import fecha_vencimiento_mensualidad
-from .permissions import filtrar_por_sede
+from .permissions import filtrar_por_sede, sedes_permitidas_ids
 from .recargos import precargar_contexto_recargos, resolver_recargo
 from .services import configuracion_activa, meses_ano_escolar, rango_ano_escolar
 
@@ -431,5 +431,414 @@ def calcular_indice_morosidad(
         'en_mora_actual': ultimo['en_mora'] if ultimo else 0,
         'total_actual': ultimo['total'] if ultimo else 0,
         'monto_vencido_actual_usd': ultimo['monto_vencido_usd'] if ultimo else 0.0,
+        'serie': serie,
+    }
+
+
+def _rango_fechas_dt(fecha_inicio, fecha_fin):
+    """Par (dt_inicio_inclusivo, dt_fin_exclusivo) en zona horaria local para filtrar DateTimeField con índice."""
+    tz = timezone.get_current_timezone()
+    dt_inicio = timezone.make_aware(datetime.combine(fecha_inicio, time.min), tz)
+    dt_fin = timezone.make_aware(datetime.combine(fecha_fin + timedelta(days=1), time.min), tz)
+    return dt_inicio, dt_fin
+
+
+def calcular_recaudacion_mes(user, sede_id=None, hoy=None):
+    """
+    Devuelve la recaudación devengada (Mensualidad del mes actual, alumnos activos
+    no becados) y de caja (Pago completado del mes actual hasta hoy vs. mismo
+    rango de días del mes anterior).
+    """
+    hoy = hoy or timezone.localdate()
+
+    mensualidades_mes = filtrar_por_sede(
+        user,
+        Mensualidad.objects.filter(
+            mes=hoy.month,
+            anio=hoy.year,
+            alumno__activo=True,
+        ).exclude(alumno__estatus_financiero='becado'),
+        campo='alumno__sede',
+        sede_id=sede_id,
+    )
+    agg_devengo = mensualidades_mes.aggregate(
+        exigible=Sum('monto_usd'),
+        cobrado=Sum('monto_pagado'),
+    )
+    exigible_usd = round(float(agg_devengo['exigible'] or ZERO), 2)
+    cobrado_devengo_usd = round(float(agg_devengo['cobrado'] or ZERO), 2)
+    cumplimiento_pct = _pct(cobrado_devengo_usd, exigible_usd)
+
+    inicio_mes = date(hoy.year, hoy.month, 1)
+    dt_ini_actual, dt_fin_actual = _rango_fechas_dt(inicio_mes, hoy)
+    pagos_base = filtrar_por_sede(
+        user,
+        Pago.objects.filter(estatus='completado'),
+        campo='sede',
+        sede_id=sede_id,
+    )
+    caja_actual = pagos_base.filter(
+        fecha_pago__gte=dt_ini_actual,
+        fecha_pago__lt=dt_fin_actual,
+    ).aggregate(t=Sum('monto_usd'))['t'] or ZERO
+    caja_usd = round(float(caja_actual), 2)
+
+    if hoy.month == 1:
+        prev_anio, prev_mes = hoy.year - 1, 12
+    else:
+        prev_anio, prev_mes = hoy.year, hoy.month - 1
+    prev_ultimo_dia = calendar.monthrange(prev_anio, prev_mes)[1]
+    prev_inicio = date(prev_anio, prev_mes, 1)
+    prev_fin = date(prev_anio, prev_mes, min(hoy.day, prev_ultimo_dia))
+    dt_ini_prev, dt_fin_prev = _rango_fechas_dt(prev_inicio, prev_fin)
+
+    caja_prev = pagos_base.filter(
+        fecha_pago__gte=dt_ini_prev,
+        fecha_pago__lt=dt_fin_prev,
+    ).aggregate(t=Sum('monto_usd'))['t'] or ZERO
+    caja_mes_anterior_usd = round(float(caja_prev), 2)
+
+    if caja_mes_anterior_usd > 0:
+        variacion_caja_pct = round(
+            (caja_usd - caja_mes_anterior_usd) / caja_mes_anterior_usd * 100.0, 1
+        )
+    else:
+        variacion_caja_pct = None
+
+    return {
+        'mes': hoy.month,
+        'anio': hoy.year,
+        'exigible_usd': exigible_usd,
+        'cobrado_devengo_usd': cobrado_devengo_usd,
+        'cumplimiento_pct': cumplimiento_pct,
+        'caja_usd': caja_usd,
+        'caja_mes_anterior_usd': caja_mes_anterior_usd,
+        'variacion_caja_pct': variacion_caja_pct,
+    }
+
+
+AGING_BUCKETS_DEF = (
+    ('por_vencer_5d', 'Por vencer (≤5 días)'),
+    ('1_15_dias', '1–15 días'),
+    ('16_30_dias', '16–30 días'),
+    ('31_60_dias', '31–60 días'),
+    ('mas_60_dias', '+60 días'),
+)
+
+
+def calcular_cartera_y_mora_por_grado(user, sede_id=None, grado=None, hoy=None):
+    """
+    Evalúa en una sola consulta las mensualidades impagas de alumnos activos no
+    becados y calcula simultáneamente:
+      - `cartera`: métricas de saldo vencido, por vencer (5d/30d) y mora > 30d.
+      - `aging`: desglose en los 5 buckets de antigüedad.
+      - `vencido_por_grado`: mapa {grado_seccion: Decimal} para top_grados_mora.
+    Funciona independientemente de si Cobranza Inteligente está activa o no.
+    """
+    hoy = hoy or timezone.localdate()
+
+    qs = filtrar_por_sede(
+        user,
+        Mensualidad.objects.filter(
+            pagado=False,
+            alumno__activo=True,
+        ).exclude(alumno__estatus_financiero='becado'),
+        campo='alumno__sede',
+        sede_id=sede_id,
+    )
+    if grado:
+        qs = qs.filter(alumno__grado_seccion=grado)
+
+    cuotas = qs.select_related('alumno').only(
+        'id', 'mes', 'anio', 'monto_usd', 'monto_pagado',
+        'fecha_vencimiento', 'alumno_id', 'alumno__dia_limite_pago',
+        'alumno__grado_seccion',
+    )
+
+    vencida_usd = ZERO
+    vencida_cuotas = 0
+    vencida_alumnos = set()
+
+    por_vencer_30d_usd = ZERO
+    por_vencer_5d_usd = ZERO
+    por_vencer_5d_alumnos = set()
+
+    mora_mayor_30d_usd = ZERO
+    mora_mayor_30d_alumnos = set()
+
+    vencido_por_grado = {}
+
+    bucket_stats = {
+        clave: {'cuotas': 0, 'alumnos': set(), 'saldo': ZERO}
+        for clave, _ in AGING_BUCKETS_DEF
+    }
+
+    for m in cuotas:
+        saldo = max(m.monto_usd - m.monto_pagado, ZERO)
+        if saldo <= ZERO:
+            continue
+
+        venc = fecha_vencimiento_mensualidad(m)
+        if venc <= hoy:
+            dias_atraso = (hoy - venc).days
+            vencida_usd += saldo
+            vencida_cuotas += 1
+            vencida_alumnos.add(m.alumno_id)
+
+            grado_key = m.alumno.grado_seccion or 'Sin grado'
+            vencido_por_grado[grado_key] = vencido_por_grado.get(grado_key, ZERO) + saldo
+
+            if dias_atraso > 30:
+                mora_mayor_30d_usd += saldo
+                mora_mayor_30d_alumnos.add(m.alumno_id)
+
+            if dias_atraso <= 15:
+                bkey = '1_15_dias'
+            elif dias_atraso <= 30:
+                bkey = '16_30_dias'
+            elif dias_atraso <= 60:
+                bkey = '31_60_dias'
+            else:
+                bkey = 'mas_60_dias'
+
+            bucket_stats[bkey]['cuotas'] += 1
+            bucket_stats[bkey]['alumnos'].add(m.alumno_id)
+            bucket_stats[bkey]['saldo'] += saldo
+        else:
+            dias_para_vencer = (venc - hoy).days
+            if dias_para_vencer <= 30:
+                por_vencer_30d_usd += saldo
+            if dias_para_vencer <= 5:
+                por_vencer_5d_usd += saldo
+                por_vencer_5d_alumnos.add(m.alumno_id)
+                bucket_stats['por_vencer_5d']['cuotas'] += 1
+                bucket_stats['por_vencer_5d']['alumnos'].add(m.alumno_id)
+                bucket_stats['por_vencer_5d']['saldo'] += saldo
+
+    total_vencido_float = round(float(vencida_usd), 2)
+    por_vencer_30d_float = round(float(por_vencer_30d_usd), 2)
+
+    buckets = []
+    for clave, etiqueta in AGING_BUCKETS_DEF:
+        st = bucket_stats[clave]
+        saldo_f = round(float(st['saldo']), 2)
+        pct_cartera = 0.0 if clave == 'por_vencer_5d' else _pct(st['saldo'], vencida_usd)
+        buckets.append({
+            'clave': clave,
+            'etiqueta': etiqueta,
+            'cuotas': st['cuotas'],
+            'alumnos': len(st['alumnos']),
+            'saldo_usd': saldo_f,
+            'pct_cartera': pct_cartera,
+        })
+
+    cartera = {
+        'vencida_usd': total_vencido_float,
+        'vencida_cuotas': vencida_cuotas,
+        'vencida_alumnos': len(vencida_alumnos),
+        'por_vencer_30d_usd': por_vencer_30d_float,
+        'por_vencer_5d_alumnos': len(por_vencer_5d_alumnos),
+        'por_vencer_5d_usd': round(float(por_vencer_5d_usd), 2),
+        'mora_mayor_30d_usd': round(float(mora_mayor_30d_usd), 2),
+        'mora_mayor_30d_alumnos': len(mora_mayor_30d_alumnos),
+    }
+
+    aging = {
+        'total_vencido_usd': total_vencido_float,
+        'total_vencido_alumnos': len(vencida_alumnos),
+        'total_vencido_cuotas': vencida_cuotas,
+        'por_vencer_30d_usd': por_vencer_30d_float,
+        'buckets': buckets,
+    }
+
+    return cartera, aging, vencido_por_grado
+
+
+def calcular_aging_cartera(user, sede_id=None, grado=None, hoy=None):
+    """Devuelve el aging de cartera vencida y por vencer (≤5 días)."""
+    _, aging, _ = calcular_cartera_y_mora_por_grado(
+        user, sede_id=sede_id, grado=grado, hoy=hoy
+    )
+    return aging
+
+
+def calcular_pendientes_operativos(user, sede_id=None, hoy=None):
+    """
+    Calcula comprobantes del portal pendientes de revisión (individuales y
+    grupales vía `mensualidades_incluidas()`) y pagos en revisión, filtrados por sede.
+    """
+    from portal.models import ComprobantePago
+
+    hoy = hoy or timezone.localdate()
+    sede_ids_permitidas = [sede_id] if sede_id is not None else sedes_permitidas_ids(user)
+
+    comp_qs = ComprobantePago.objects.filter(estatus='pendiente').select_related(
+        'mensualidad__alumno'
+    ).prefetch_related('mensualidades__alumno')
+
+    if sede_ids_permitidas is not None:
+        comp_qs = comp_qs.filter(
+            Q(mensualidad__alumno__sede_id__in=sede_ids_permitidas)
+            | Q(mensualidades__alumno__sede_id__in=sede_ids_permitidas)
+        ).distinct()
+
+    comprobantes_por_revisar = 0
+    comprobantes_monto = ZERO
+    fecha_mas_antigua = None
+
+    for comp in comp_qs:
+        cuotas = comp.mensualidades_incluidas()
+        if sede_ids_permitidas is not None:
+            cuotas = [
+                m for m in cuotas
+                if m is not None and m.alumno.sede_id in sede_ids_permitidas
+            ]
+            if not cuotas:
+                continue
+
+        comprobantes_por_revisar += 1
+        for m in cuotas:
+            if m is not None:
+                comprobantes_monto += max(m.monto_usd - m.monto_pagado, ZERO)
+
+        f_subida = _fecha_local(comp.fecha_subida)
+        if f_subida is not None and (fecha_mas_antigua is None or f_subida < fecha_mas_antigua):
+            fecha_mas_antigua = f_subida
+
+    mas_antiguo_dias = (
+        max((hoy - fecha_mas_antigua).days, 0)
+        if fecha_mas_antigua is not None
+        else None
+    )
+
+    pagos_en_revision = filtrar_por_sede(
+        user,
+        Pago.objects.filter(estatus='en_revision'),
+        campo='sede',
+        sede_id=sede_id,
+    ).count()
+
+    return {
+        'comprobantes_por_revisar': comprobantes_por_revisar,
+        'comprobantes_monto_usd': round(float(comprobantes_monto), 2),
+        'comprobantes_mas_antiguo_dias': mas_antiguo_dias,
+        'pagos_en_revision': pagos_en_revision,
+    }
+
+
+def construir_top_grados_mora(
+    totales_por_grado,
+    no_becados_por_grado,
+    morosos_por_grado,
+    vencido_por_grado,
+    limite=5,
+):
+    """Top N grados ordenados por monto vencido USD descendente."""
+    grados_todos = set(totales_por_grado.keys()) | set(morosos_por_grado.keys()) | set(vencido_por_grado.keys())
+    filas = []
+    for grado in grados_todos:
+        if not grado:
+            continue
+        monto_vencido = round(float(vencido_por_grado.get(grado, ZERO)), 2)
+        morosos_g = morosos_por_grado.get(grado, 0)
+        if monto_vencido <= 0 and morosos_g <= 0:
+            continue
+        total_g = totales_por_grado.get(grado, 0)
+        base_g = no_becados_por_grado.get(grado, total_g)
+        solvencia_pct = (
+            round(max(base_g - morosos_g, 0) / base_g * 100.0, 1)
+            if base_g > 0
+            else None
+        )
+        filas.append({
+            'grado': grado,
+            'morosos': morosos_g,
+            'total_alumnos': total_g,
+            'monto_vencido_usd': monto_vencido,
+            'solvencia_pct': solvencia_pct,
+        })
+
+    filas.sort(key=lambda r: (-r['monto_vencido_usd'], -r['morosos'], r['grado']))
+    return filas[:limite]
+
+
+def calcular_tendencia_recaudacion(user, meses=6, sede_id=None, hoy=None):
+    """
+    Serie mensual de recaudación (devengo vs. caja) para los últimos N meses
+    hasta el mes actual (inclusive), en orden cronológico.
+    """
+    hoy = hoy or timezone.localdate()
+    meses = max(1, min(int(meses or 6), 24))
+
+    pares = []
+    a, m = hoy.year, hoy.month
+    for _ in range(meses):
+        pares.append((a, m))
+        m -= 1
+        if m == 0:
+            m, a = 12, a - 1
+    pares.reverse()
+
+    filtro_m = Q()
+    for anio_p, mes_p in pares:
+        filtro_m |= Q(anio=anio_p, mes=mes_p)
+
+    mens_qs = filtrar_por_sede(
+        user,
+        Mensualidad.objects.filter(alumno__activo=True)
+        .exclude(alumno__estatus_financiero='becado')
+        .filter(filtro_m),
+        campo='alumno__sede',
+        sede_id=sede_id,
+    )
+    devengo_por_mes = {
+        (row['anio'], row['mes']): (row['exigible'] or ZERO, row['cobrado'] or ZERO)
+        for row in mens_qs.values('anio', 'mes').annotate(
+            exigible=Sum('monto_usd'),
+            cobrado=Sum('monto_pagado'),
+        )
+    }
+
+    primer_anio, primer_mes = pares[0]
+    fecha_inicio = date(primer_anio, primer_mes, 1)
+    dt_ini, dt_fin = _rango_fechas_dt(fecha_inicio, hoy)
+
+    pagos_qs = filtrar_por_sede(
+        user,
+        Pago.objects.filter(
+            estatus='completado',
+            fecha_pago__gte=dt_ini,
+            fecha_pago__lt=dt_fin,
+        ),
+        campo='sede',
+        sede_id=sede_id,
+    )
+    caja_por_mes = {}
+    pagos_count_por_mes = {}
+    for fecha_pago, monto_usd in pagos_qs.values_list('fecha_pago', 'monto_usd'):
+        f_local = _fecha_local(fecha_pago)
+        if f_local is None:
+            continue
+        key = (f_local.year, f_local.month)
+        caja_por_mes[key] = caja_por_mes.get(key, ZERO) + (monto_usd or ZERO)
+        pagos_count_por_mes[key] = pagos_count_por_mes.get(key, 0) + 1
+
+    serie = []
+    for anio_p, mes_p in pares:
+        exigible, cobrado = devengo_por_mes.get((anio_p, mes_p), (ZERO, ZERO))
+        caja = caja_por_mes.get((anio_p, mes_p), ZERO)
+        serie.append({
+            'anio': anio_p,
+            'mes': mes_p,
+            'etiqueta': f'{MESES_CORTO[mes_p]} {str(anio_p)[2:]}',
+            'exigible_usd': round(float(exigible), 2),
+            'cobrado_devengo_usd': round(float(cobrado), 2),
+            'caja_usd': round(float(caja), 2),
+            'cumplimiento_pct': _pct(cobrado, exigible),
+            'pagos_count': pagos_count_por_mes.get((anio_p, mes_p), 0),
+        })
+
+    return {
+        'meses': meses,
         'serie': serie,
     }

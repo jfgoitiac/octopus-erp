@@ -20,7 +20,7 @@ from .serializers import UserSerializer, MyTokenObtainPairSerializer
 # --- PERMISOS PERSONALIZADOS ---
 class EsPersonalCobranza(permissions.BasePermission):
     """Permite acceso solo a roles autorizados para registrar pagos."""
-    ROLES = {'director', 'administrador', 'cajero', 'cobranza', 'sistemas'}
+    ROLES = {'director', 'administrador', 'cajero', 'cobranza', 'sistemas', 'directivo_red'}
 
     def has_permission(self, request, view):
         if not request.user or not request.user.is_authenticated:
@@ -48,7 +48,7 @@ class IsSystemAdminOrDirector(permissions.BasePermission):
             
         try:
             perfil = request.user.perfil
-            return perfil.esta_activo and perfil.rol in ['director', 'sistemas', 'administrador']
+            return perfil.esta_activo and perfil.rol in ['director', 'sistemas', 'administrador', 'directivo_red']
         except PerfilUsuario.DoesNotExist:
             return False
 
