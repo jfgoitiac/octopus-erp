@@ -1590,7 +1590,6 @@ class AdminComprobantesView(APIView):
             monto_cobrado_mensualidades_en_operacion,
             recargo_cobrado_mensualidad,
             resumen_operacion_pago,
-            saldo_deuda,
         )
         from .services import advertencia_mensualidad_saldada, advertencias_hash
 
@@ -1613,12 +1612,14 @@ class AdminComprobantesView(APIView):
             if c.estatus == 'aprobado' and c.pago_id
             else sum((m.monto_pagado + recargo_cobrado_mensualidad(m) for m in mensualidades), Decimal('0.00'))
         )
+        cotizador = MensualidadSerializer()
         data.update({
             'archivo_tipo': _tipo_archivo_comprobante(c.archivo),
             'mensualidad_id': mensualidad.id,
             'monto_pagado_usd': _dinero(monto_pagado_real),
             'saldo_pendiente_usd': _dinero(sum(
-                (saldo_deuda(m) for m in mensualidades), Decimal('0.00')
+                (Decimal(cotizador.get_monto_total(m)) for m in mensualidades if not m.pagado),
+                Decimal('0.00'),
             )),
             # Chequeo previo de solo lectura (mismo que se recalcula al aprobar).
             'advertencias': (
