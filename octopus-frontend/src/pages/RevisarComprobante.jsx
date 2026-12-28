@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Banknote, Info, XCircle } from 'lucide-react';
+import { ArrowLeft, Banknote, Info, Link2, XCircle } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { Card } from '../components/ui/Card';
 import { Bone } from '../components/shared/Skeleton';
 import VisorComprobante from '../components/comprobantes/VisorComprobante';
 import ResumenComprobante from '../components/comprobantes/ResumenComprobante';
 import ModalRechazo from '../components/comprobantes/ModalRechazo';
+import ModalVincularPago from '../components/comprobantes/ModalVincularPago';
 import RevisionSoloLectura from '../components/comprobantes/RevisionSoloLectura';
 import {
   buscarSiguientePendiente, obtenerComprobante, rechazarComprobante,
@@ -28,18 +29,17 @@ const EsqueletoPanel = () => (
 );
 
 /**
- * Acciones de un comprobante pendiente. La aprobación no tiene formulario
- * propio: el pago se registra en caja con todas sus reglas (tasa, retroactivo,
- * excedente, recibo) y eso aprueba el comprobante.
+ * Acciones de un reporte pendiente: procesar en Caja (si el pago no existe),
+ * vincular a un pago existente (si ya se registró en Cobranza) o rechazar con motivo.
  */
-const AccionesRevision = ({ procesando, onProcesar, onRechazar }) => (
+const AccionesRevision = ({ procesando, onProcesar, onVincular, onRechazar }) => (
   <div className="space-y-3">
     <p className="flex items-start gap-2 rounded-xl px-3 py-2.5 text-xs sm:text-sm" style={{ background: 'var(--pb-light)', color: 'var(--pb-mid)' }}>
       <Info size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
-      Para aprobarlo, procesa el pago en caja: verás este comprobante al lado y,
-      al registrar el pago, quedará aprobado y se avisará al representante.
+      Procesa el pago en Caja si aún no está registrado, o vincúlalo a un pago existente si
+      Cobranza ya emitió el recibo para evitar duplicar la operación.
     </p>
-    <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+    <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
       <button
         type="button"
         onClick={onRechazar}
@@ -51,12 +51,21 @@ const AccionesRevision = ({ procesando, onProcesar, onRechazar }) => (
       </button>
       <button
         type="button"
+        onClick={onVincular}
+        disabled={procesando}
+        className="inline-flex w-full min-h-[44px] items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold disabled:opacity-60 sm:w-auto"
+        style={{ border: '0.5px solid var(--pb)', color: 'var(--pb-mid)', background: 'var(--surface)' }}
+      >
+        <Link2 size={16} aria-hidden="true" /> Vincular a pago existente
+      </button>
+      <button
+        type="button"
         onClick={onProcesar}
         disabled={procesando}
         className="inline-flex w-full min-h-[44px] items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold text-white disabled:opacity-60 sm:w-auto"
         style={{ background: 'var(--pb)' }}
       >
-        <Banknote size={16} aria-hidden="true" /> Procesar pago
+        <Banknote size={16} aria-hidden="true" /> Procesar en Caja
       </button>
     </div>
   </div>
@@ -70,6 +79,7 @@ const RevisarComprobante = () => {
   const [errores, setErrores] = useState({});
   const [procesando, setProcesando] = useState(false);
   const [rechazoAbierto, setRechazoAbierto] = useState(false);
+  const [vincularAbierto, setVincularAbierto] = useState(false);
 
   const cargar = useCallback(async (signal) => {
     setCargando(true);
@@ -109,9 +119,6 @@ const RevisarComprobante = () => {
     navigate(RUTA_LISTA);
   };
 
-  // Aprobar = registrar el pago en caja. La caja carga este comprobante,
-  // preselecciona representante, alumno y mensualidad y, al registrar, lo
-  // marca como aprobado (POST cobranza/registrar-pago/ con comprobante_portal_id).
   const procesarPago = () => {
     navigate(urlCajaComprobante({ cedula: comprobante?.representante_cedula, comprobanteId: comprobante.id }));
   };
@@ -121,7 +128,7 @@ const RevisarComprobante = () => {
     const data = error?.response?.data || {};
     if (status === 400 && data.campos) {
       setErrores(normalizarCampos(data.campos));
-      toast.error(data.error || 'Revise los datos del pago.');
+      toast.error(data.error || 'Revise los datos del rechazo.');
       return;
     }
     if (status === 409) {
@@ -188,6 +195,7 @@ const RevisarComprobante = () => {
                   <AccionesRevision
                     procesando={procesando}
                     onProcesar={procesarPago}
+                    onVincular={() => setVincularAbierto(true)}
                     onRechazar={() => setRechazoAbierto(true)}
                   />
                 ) : (
@@ -200,13 +208,24 @@ const RevisarComprobante = () => {
       </div>
 
       {rechazoAbierto && (
-      <ModalRechazo
-        open
-        onClose={() => setRechazoAbierto(false)}
-        onConfirmar={rechazar}
-        procesando={procesando}
-        errores={errores}
-      />
+        <ModalRechazo
+          open
+          onClose={() => setRechazoAbierto(false)}
+          onConfirmar={rechazar}
+          procesando={procesando}
+          errores={errores}
+        />
+      )}
+
+      {vincularAbierto && comprobante && (
+        <ModalVincularPago
+          open
+          onClose={() => setVincularAbierto(false)}
+          comprobanteId={comprobante.id}
+          comprobante={comprobante}
+          referenciaInicial={comprobante.referencia_bancaria || ''}
+          onVinculado={() => irAlSiguiente()}
+        />
       )}
     </div>
   );

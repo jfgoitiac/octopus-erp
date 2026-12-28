@@ -22,6 +22,7 @@ import {
     leerPrellenadoCaja, motivoComprobante,
 } from '../components/comprobantes/cajaComprobante';
 import { buscarSiguientePendiente, obtenerComprobante } from '../services/comprobantesRevisionService';
+import ModalVincularPago from '../components/comprobantes/ModalVincularPago';
 
 const MOTIVO_MIN_LEN = 10;
 
@@ -62,9 +63,12 @@ const Cobranza = () => {
     // Prellenado por URL (CONTRATO_V2_COMPROBANTES_CAJA): comprobante del
     // portal a procesar y, desde el conciliador, los datos de la línea del banco.
     const prellenado = useMemo(() => leerPrellenadoCaja(location.search), [location.search]);
-    const comprobanteId = prellenado.comprobanteId;
+    const [comprobanteManual, setComprobanteManual] = useState(null);
+    const comprobanteId = prellenado.comprobanteId ?? comprobanteManual?.id ?? null;
     const [comprobantePortal, setComprobantePortal] = useState(null);
     const [errorComprobante, setErrorComprobante] = useState(false);
+    const [conflictoReferencia, setConflictoReferencia] = useState(null);
+    const [modalVincularAbierto, setModalVincularAbierto] = useState(false);
     const [registrarComoExcedente, setRegistrarComoExcedente] = useState(false);
 
     // ── Modo retroactivo: el dinero ya se recibió en una fecha pasada. Cuando
@@ -271,6 +275,7 @@ const Cobranza = () => {
         setAlumnosSeleccionados([]); setDatosAlumnos({}); setSeleccion({});
         setCuotasProyectoInversion([]); setSelectedProyectos([]); setMontosParcialesProyectos({});
         setRetroActivo(false); setFechaPagoRetro(today()); setTasaManual(''); setMotivoRetro('');
+        setComprobanteManual(null); setConflictoReferencia(null);
     }, []);
 
     // Pre-rellena banco y método de pago de la primera línea con el más usado
@@ -450,9 +455,9 @@ const Cobranza = () => {
     // Comprobante del portal: se carga para el visor y para preseleccionar
     // alumno y mensualidad cuando llega la búsqueda del representante.
     useEffect(() => {
-        if (!comprobanteId) return undefined;
+        if (!prellenado.comprobanteId) return undefined;
         const controller = new AbortController();
-        obtenerComprobante(comprobanteId, controller.signal)
+        obtenerComprobante(prellenado.comprobanteId, controller.signal)
             .then(({ data }) => setComprobantePortal(data))
             .catch(err => {
                 if (err.code === 'ERR_CANCELED') return;
@@ -460,10 +465,10 @@ const Cobranza = () => {
                 toast.error(err.response?.data?.error || 'No se pudo cargar el comprobante del portal.');
             });
         return () => controller.abort();
-    }, [comprobanteId]);
+    }, [prellenado.comprobanteId]);
 
     useEffect(() => {
-        if (!comprobantePortal || !alumnosRep.length) return;
+        if (!prellenado.comprobanteId || !comprobantePortal || !alumnosRep.length) return;
         const detalles = comprobantePortal.mensualidades?.length
             ? comprobantePortal.mensualidades
             : [{ id: comprobantePortal.mensualidad_id, alumno_id: comprobantePortal.alumno_id }];
@@ -493,7 +498,7 @@ const Cobranza = () => {
         setAlumnosSeleccionados(alumnosIncluidos.map(alu => alu.id));
         setDatosAlumnos(nuevosDatos);
         setSeleccion(nuevaSeleccion);
-    }, [comprobantePortal, alumnosRep]);
+    }, [prellenado.comprobanteId, comprobantePortal, alumnosRep]);
 
     // Fecha de la línea del banco distinta de hoy → modo retroactivo.
     useEffect(() => {
@@ -509,6 +514,46 @@ const Cobranza = () => {
         // eslint-disable-next-line react-hooks/set-state-in-effect -- solo rellena si está vacío
         if (comprobanteId && retroActivo) setMotivoRetro(m => m || motivoComprobante(comprobanteId));
     }, [comprobanteId, retroActivo]);
+
+    const vincularComprobanteManual = useCallback(async (reporte) => {
+        setComprobanteManual(reporte);
+        setComprobantePortal(reporte);
+        setErrorComprobante(false);
+        setConflictoReferencia(null);
+        const detalles = reporte.mensualidades?.length
+            ? reporte.mensualidades
+            : (reporte.mensualidad_id ? [{ id: reporte.mensualidad_id, alumno_id: reporte.alumno_id }] : []);
+        const idsPorAlumno = detalles.reduce((grupos, m) => {
+            if (!grupos[m.alumno_id]) grupos[m.alumno_id] = [];
+            grupos[m.alumno_id].push(m.id);
+            return grupos;
+        }, {});
+        const alumnosIncluidos = alumnosRep.filter(alu => idsPorAlumno[alu.id]?.length);
+        if (alumnosIncluidos.length) {
+            const nuevaSeleccion = {};
+            const nuevosDatos = {};
+            alumnosIncluidos.forEach((alu) => {
+                const ids = idsPorAlumno[alu.id];
+                nuevaSeleccion[alu.id] = {
+                    ...crearSeleccionAlumno(),
+                    selectedMens: ids.filter(mid => (alu.mensualidades_pendientes || []).some(m => m.id === mid)),
+                    selectedFuturas: ids.filter(mid => (alu.mensualidades_futuras || []).some(m => m.id === mid)),
+                };
+                nuevosDatos[alu.id] = alu;
+            });
+            setAlumnosSeleccionados(alumnosIncluidos.map(alu => alu.id));
+            setDatosAlumnos(nuevosDatos);
+            setSeleccion(nuevaSeleccion);
+        }
+        toast.info(`Reporte #${reporte.id} vinculado. Confirma el pago para registrarlo y cerrar el pendiente.`);
+    }, [alumnosRep]);
+
+    const desvincularComprobanteManual = useCallback(() => {
+        setComprobanteManual(null);
+        setComprobantePortal(null);
+        setConflictoReferencia(null);
+        toast.info('Reporte desvinculado de este pago.');
+    }, []);
 
     // Alterna la inclusión de un alumno en la operación de pago (checkbox).
     const toggleAlumno = (alu) => {
@@ -587,6 +632,7 @@ const Cobranza = () => {
         if (enviandoPagoRef.current) return;
         enviandoPagoRef.current = true;
         setLoading(true);
+        setConflictoReferencia(null);
         try {
             const alumnosPayload = alumnosSeleccionados.map(id => {
                 const sel = seleccion[id];
@@ -732,24 +778,27 @@ const Cobranza = () => {
                 setCuotasProyectoInversion([]); setSelectedProyectos([]); setMontosParcialesProyectos({});
                 setRetroActivo(false); setFechaPagoRetro(today()); setTasaManual(''); setMotivoRetro('');
                 setRegistrarComoExcedente(false);
+                setComprobanteManual(null);
+                setConflictoReferencia(null);
                 setConfirming(false);
                 setStep(1);
 
                 if (prellenado.volverConciliacion) {
                     const operacion = res.data.pagos?.[0]?.operacion_uuid;
                     navigate(operacion ? `${RUTA_CONCILIADOR}?operacion=${operacion}` : RUTA_CONCILIADOR);
-                } else if (comprobanteId) {
-                    const siguienteId = await buscarSiguientePendiente(comprobanteId);
+                } else if (prellenado.comprobanteId) {
+                    const siguienteId = await buscarSiguientePendiente(prellenado.comprobanteId);
                     navigate(siguienteId ? `${RUTA_REVISION}/${siguienteId}` : RUTA_REVISION);
                 }
             }
         } catch (err) {
             const data = err.response?.data;
-            // Los descuadres contables devuelven el mensaje humano en
-            // `pagos` y un objeto `conciliacion` con cifras para auditoría.
-            // Priorizar el mensaje evita mostrar "[object Object]" al cajero.
-            const msg = data?.error || data?.detail || data?.pagos?.[0]
-                || (typeof data === 'object' ? Object.values(data).flat().join(' ') : null)
+            const refDup = data?.referencia_duplicada;
+            if (refDup && typeof refDup === 'object') {
+                setConflictoReferencia(refDup);
+            }
+            const msg = data?.error || data?.detail || data?.non_field_errors?.[0] || data?.pagos?.[0]
+                || (typeof data === 'object' ? Object.values(data).filter(v => typeof v === 'string' || Array.isArray(v)).flat().join(' ') : null)
                 || (!err.response ? 'Sin conexión con el servidor. Verifica tu internet e intenta de nuevo.' : 'Error al registrar el pago.');
             toast.error(msg);
         } finally {
@@ -778,7 +827,7 @@ const Cobranza = () => {
         .join(', ');
 
     // Con comprobante del portal, la caja va dentro del marco con su visor.
-    const conMarco = (contenido) => (comprobanteId ? (
+    const conMarco = (contenido) => (prellenado.comprobanteId ? (
         <CajaComprobanteLayout
             comprobanteId={comprobanteId}
             comprobante={comprobantePortal}
@@ -819,6 +868,11 @@ const Cobranza = () => {
             setStep={setStep}
             haySeleccion={haySeleccion}
             adelantosRequierenUSD={adelantosRequierenUSD}
+            representanteCedula={representanteCedula}
+            comprobanteVinculadoId={comprobanteId}
+            ocultarReportesPendientes={Boolean(prellenado.comprobanteId)}
+            onVincularComprobante={vincularComprobanteManual}
+            onDesvincularComprobante={desvincularComprobanteManual}
         />
         </>
     );
@@ -871,7 +925,7 @@ const Cobranza = () => {
             tasaSugerenciaLoading={tasaSugerenciaLoading}
             metaBancoRevision={metaBancoRevision}
             comprobantePortalId={comprobanteId}
-            conVisor={Boolean(comprobanteId)}
+            conVisor={Boolean(prellenado.comprobanteId)}
         >
             <ResumenPago
                 nombreAlumno={nombresSeleccionados}
@@ -890,7 +944,7 @@ const Cobranza = () => {
                 hayEfectivo={sobrante.hayEfectivo}
                 registrarComoExcedente={registrarComoExcedente}
                 setRegistrarComoExcedente={setRegistrarComoExcedente}
-                conVisor={Boolean(comprobanteId)}
+                conVisor={Boolean(prellenado.comprobanteId)}
                 pct={pct}
                 saldoVES={saldoVES}
                 totalGenUSD={totalGenUSD}
@@ -900,6 +954,56 @@ const Cobranza = () => {
                 handleSubmit={handleSubmit}
             />
         </CobranzaStep2>
+        {conflictoReferencia && (
+            <div
+                role="alert"
+                className="max-w-4xl mx-auto mt-4 rounded-xl border border-amber-300 bg-amber-50 p-3 sm:p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+            >
+                <div className="min-w-0 space-y-1">
+                    <p className="text-sm font-semibold text-amber-900">
+                        {conflictoReferencia.tipo_conflicto === 'pago_registrado'
+                            ? 'Esta referencia ya corresponde a un cobro registrado'
+                            : conflictoReferencia.tipo_conflicto === 'comprobante_portal'
+                                ? 'Esta referencia ya está reservada por un reporte del portal'
+                                : 'Esta referencia ya fue usada en otro flujo (Cantina)'}
+                    </p>
+                    <p className="text-xs text-amber-800">
+                        Ref. {conflictoReferencia.referencia} · {conflictoReferencia.detalle}
+                        {conflictoReferencia.factura_id ? ` · Recibo ${conflictoReferencia.factura_id}` : ''}
+                    </p>
+                </div>
+                {conflictoReferencia.puede_vincular && comprobanteId && (
+                    <button
+                        type="button"
+                        onClick={() => setModalVincularAbierto(true)}
+                        className="inline-flex w-full min-h-[44px] items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold text-white shrink-0 sm:w-auto"
+                        style={{ background: 'var(--pb)' }}
+                    >
+                        Vincular a pago existente
+                    </button>
+                )}
+            </div>
+        )}
+        {modalVincularAbierto && comprobanteId && (
+            <ModalVincularPago
+                open
+                onClose={() => setModalVincularAbierto(false)}
+                comprobanteId={comprobanteId}
+                comprobante={comprobantePortal}
+                referenciaInicial={conflictoReferencia?.referencia || ''}
+                pagoIdInicial={conflictoReferencia?.pago_id || null}
+                onVinculado={async () => {
+                    setConflictoReferencia(null);
+                    setComprobanteManual(null);
+                    if (prellenado.comprobanteId) {
+                        const siguienteId = await buscarSiguientePendiente(prellenado.comprobanteId);
+                        navigate(siguienteId ? `${RUTA_REVISION}/${siguienteId}` : RUTA_REVISION);
+                    } else {
+                        setStep(1);
+                    }
+                }}
+            />
+        )}
         </>
     );
 };

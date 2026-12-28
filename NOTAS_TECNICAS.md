@@ -2,6 +2,22 @@
 
 Deuda técnica detectada durante auditorías y refactorings.
 
+## Optimización de Cobranza y Revisión de pagos (28/12/2026)
+
+Deuda ajena al alcance detectada al ejecutar la verificación; solo se anota, no se implementa:
+
+1. **Fallo preexistente en `test_excedente_mayor_a_lo_pagado_de_mas_revierte_todo`** (`portal.tests_revision_comprobantes.ProcesarEnCajaTests`):
+   al pagar Bs. 1.800 (USD 36) sobre una deuda de USD 35 declarando Bs. 250 (USD 5) de excedente,
+   `cobranza/views.py` descuenta el excedente antes de aplicar la bolsa a la deuda
+   (`disponible_deuda_usd = 31.00`) y devuelve `201` con abono parcial de USD 31 + excedente USD 5
+   en vez de rechazar con `400`. No se tocó porque pertenece al motor de aplicación de pagos/excedentes.
+2. **Paginación en `AdminComprobantesView`**: actualmente devuelve el conjunto completo filtrado
+   para asegurar que conteos y orden correspondan a todo el universo; si el volumen histórico de
+   comprobantes crece significativamente, conviene añadir paginación en servidor manteniendo
+   los `conteos` sobre el queryset filtrado completo.
+3. **Alta de reportes del portal sin adjunto**: fuera de alcance de esta entrega; sujeto a
+   definición de producto separada.
+
 ## Renovación de dashboards administrativos
 
 Deuda fuera de alcance confirmada durante la renovación de `/dashboard`,

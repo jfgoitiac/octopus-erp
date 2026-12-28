@@ -6,6 +6,7 @@ import { Card } from '../../components/ui/Card';
 import { Link } from 'react-router-dom';
 import { format, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
+import ReportesPendientesCobranza from '../../components/comprobantes/ReportesPendientesCobranza';
 
 /** Alterna la selección de todos los ids de una lista contra un array `selected*`,
  * invocando el toggle existente solo para los ids que falten (o sobren). */
@@ -500,6 +501,11 @@ const CobranzaStep1 = ({
     setStep,
     haySeleccion,
     adelantosRequierenUSD,
+    representanteCedula = '',
+    comprobanteVinculadoId = null,
+    ocultarReportesPendientes = false,
+    onVincularComprobante,
+    onDesvincularComprobante,
 }) => {
     const hayDeudaEnAlgunAlumno = alumnosRep.some(a =>
         (a.mensualidades_pendientes?.length || 0) +
@@ -553,6 +559,15 @@ const CobranzaStep1 = ({
                         <p className="text-[11px] uppercase tracking-widest mb-1" style={{ color: 'var(--ash)' }}>Representante</p>
                         <p className="text-sm font-semibold" style={{ color: 'var(--jet)' }}>{representanteNombre}</p>
                     </div>
+
+                    {!ocultarReportesPendientes && (
+                        <ReportesPendientesCobranza
+                            representanteCedula={representanteCedula || cedula}
+                            comprobanteVinculadoId={comprobanteVinculadoId}
+                            onVincular={onVincularComprobante}
+                            onDesvincular={onDesvincularComprobante}
+                        />
+                    )}
 
                     {/* Alumnos: selección múltiple — se puede pagar la deuda de varios hijos a la vez */}
                     <div className="rounded-xl p-4" style={{ border: '0.5px solid var(--border-md)', background: 'var(--porcelain)' }}>

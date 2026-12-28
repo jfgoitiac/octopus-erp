@@ -9,8 +9,25 @@ const conSignal = (signal, extra = {}) => (signal ? { ...extra, signal } : extra
 export const listarComprobantes = (estatus, signal) =>
   apiClient.get('portal/admin/comprobantes/', conSignal(signal, { params: { estatus } }));
 
+export const listarComprobantesConMeta = (params = {}, signal) =>
+  apiClient.get('portal/admin/comprobantes/', conSignal(signal, {
+    params: { incluir_meta: 1, ...params },
+  }));
+
 export const obtenerComprobante = (id, signal) =>
   apiClient.get(`portal/admin/comprobantes/${id}/`, conSignal(signal));
+
+export const buscarPagosCompatibles = (id, q = '', signal) =>
+  apiClient.get(`portal/admin/comprobantes/${id}/pagos-compatibles/`, conSignal(signal, {
+    params: q?.trim() ? { q: q.trim() } : {},
+  }));
+
+export const vincularComprobanteAPago = (id, { pago_id, observaciones = '', canal_evidencia = 'portal' }) =>
+  apiClient.post(`portal/admin/comprobantes/${id}/vincular-pago/`, {
+    pago_id,
+    observaciones,
+    canal_evidencia,
+  });
 
 // La aprobación ya no tiene endpoint propio: un comprobante se aprueba
 // registrando el pago en caja (`POST cobranza/registrar-pago/` con

@@ -1,4 +1,4 @@
-import { format, parseISO, isValid } from 'date-fns';
+import { format, formatDistanceToNow, parseISO, isValid } from 'date-fns';
 import { es } from 'date-fns/locale/es';
 
 // Espejo de cobranza.models.Pago.METODOS.
@@ -38,6 +38,11 @@ export const formatearFecha = (valor, patron = "d 'de' MMM yyyy") => {
 };
 
 export const formatearFechaHora = (valor) => formatearFecha(valor, "d MMM yyyy, h:mm aaaa");
+
+export const formatearTiempoEspera = (valor) => {
+  const fecha = aFecha(valor);
+  return fecha ? formatDistanceToNow(fecha, { locale: es, addSuffix: true }) : '—';
+};
 
 export const aNumero = (valor) => {
   if (valor === null || valor === undefined || valor === '') return null;

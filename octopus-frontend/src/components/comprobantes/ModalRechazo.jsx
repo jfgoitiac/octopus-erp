@@ -82,7 +82,7 @@ export default function ModalRechazo({ open, onClose, onConfirmar, procesando, e
     >
       <div className="space-y-4">
         <label className="block text-sm font-medium" style={{ color: 'var(--jet)' }}>
-          Motivo
+          Motivo <span className="text-red-600">*</span>
           {cargando ? (
             <Bone className="mt-1 h-11 w-full rounded-xl" />
           ) : (
@@ -100,7 +100,7 @@ export default function ModalRechazo({ open, onClose, onConfirmar, procesando, e
         </label>
 
         <label className="block text-sm font-medium" style={{ color: 'var(--jet)' }}>
-          Detalle para el representante (opcional)
+          Detalle para el representante <span style={{ color: 'var(--ash)' }}>(obligatorio si no eliges motivo)</span>
           <textarea
             rows={3}
             className="mt-1 w-full rounded-xl px-3 py-2 text-sm"
