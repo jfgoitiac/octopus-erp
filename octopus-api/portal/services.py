@@ -237,6 +237,16 @@ def resolver_comprobante(comprobante_id, usuario, observaciones='', motivo_recha
     return comprobante
 
 
+def _es_sufijo_referencia_valido(ref_a, ref_b, min_len=6):
+    """True si dos referencias distintas coinciden por sufijo exacto >= min_len."""
+    if not ref_a or not ref_b or ref_a == ref_b:
+        return False
+    corta, larga = (ref_a, ref_b) if len(ref_a) < len(ref_b) else (ref_b, ref_a)
+    if len(corta) < min_len:
+        return False
+    return larga.endswith(corta)
+
+
 def _evaluar_operacion_para_comprobante(comprobante, filas_pago, mensualidades_comp):
     """
     Construye el dict serializable de una operación de Pago (agrupada por
@@ -279,10 +289,9 @@ def _evaluar_operacion_para_comprobante(comprobante, filas_pago, mensualidades_c
     ref_comp = normalizar_referencia(comprobante.referencia_bancaria)
     lineas_bancarias = [p for p in filas if p.metodo_pago not in _METODOS_EFECTIVO]
     coincide_referencia = False
+    referencia_linea_sufijo = None
     if ref_comp:
         for linea in lineas_bancarias:
-            if normalizar_referencia(linea.referencia) != ref_comp:
-                continue
             if comprobante.metodo_pago and linea.metodo_pago != comprobante.metodo_pago:
                 continue
             if (
@@ -290,9 +299,13 @@ def _evaluar_operacion_para_comprobante(comprobante, filas_pago, mensualidades_c
                 and linea.banco_receptor_id != comprobante.banco_receptor_id
             ):
                 continue
-            coincide_referencia = True
-            break
-        if not coincide_referencia:
+            ref_linea = normalizar_referencia(linea.referencia)
+            if ref_linea == ref_comp:
+                coincide_referencia = True
+                break
+            if not referencia_linea_sufijo and _es_sufijo_referencia_valido(ref_comp, ref_linea):
+                referencia_linea_sufijo = ref_linea
+        if not coincide_referencia and not referencia_linea_sufijo:
             diferencias.append(
                 f'La referencia del comprobante ({ref_comp}) no coincide con ninguna línea '
                 'bancaria de esta operación.'
@@ -328,6 +341,17 @@ def _evaluar_operacion_para_comprobante(comprobante, filas_pago, mensualidades_c
         }
         for app in aplicaciones_qs
     ]
+
+    diferencias_duras = list(diferencias)
+    requiere_confirmacion_referencia = bool(
+        ref_comp and not coincide_referencia and referencia_linea_sufijo and not diferencias_duras
+    )
+    if requiere_confirmacion_referencia:
+        corta_len = min(len(ref_comp), len(referencia_linea_sufijo))
+        diferencias.append(
+            f'Coincidencia parcial de referencia: {ref_comp} vs. {referencia_linea_sufijo} '
+            f'(últimos {corta_len} dígitos). Requiere confirmación manual y nota de auditoría.'
+        )
 
     total_usd = sum((p.monto_usd for p in filas), Decimal('0.00'))
     total_ves = sum((p.monto_ves for p in filas), Decimal('0.00'))
@@ -372,6 +396,9 @@ def _evaluar_operacion_para_comprobante(comprobante, filas_pago, mensualidades_c
             {p.alumno_id for p in filas} | {m.alumno_id for m in mens_cubiertas.values()}
         ),
         'coincide_referencia': coincide_referencia,
+        'referencia_linea_sufijo': referencia_linea_sufijo,
+        'requiere_confirmacion_referencia': requiere_confirmacion_referencia,
+        'permite_vinculo_confirmado': requiere_confirmacion_referencia,
         'vinculado_a_otro_comprobante_id': otro_comp.id if otro_comp else None,
         'compatible': len(diferencias) == 0,
         'diferencias': diferencias,
@@ -459,6 +486,7 @@ def vincular_comprobante_a_pago_existente(
     usuario,
     observaciones='',
     canal_evidencia='portal',
+    confirmar_referencia_parcial=False,
 ):
     """
     Vincula un ``ComprobantePago`` pendiente a una operación de ``cobranza.Pago``
@@ -528,12 +556,24 @@ def vincular_comprobante_a_pago_existente(
 
         mensualidades_comp = comprobante.mensualidades_incluidas()
         eval_op = _evaluar_operacion_para_comprobante(comprobante, filas, mensualidades_comp)
+        obs_limpia = (observaciones or '').strip()
+        vinculo_por_sufijo = False
         if not eval_op['compatible']:
-            raise OperacionPagoIncompatible(
-                ' '.join(eval_op['diferencias']),
-                codigo='operacion_anulada' if eval_op['anulado'] else 'operacion_incompatible',
-                detalles={'diferencias': eval_op['diferencias']},
-            )
+            if eval_op.get('requiere_confirmacion_referencia'):
+                if not confirmar_referencia_parcial or not obs_limpia:
+                    raise OperacionPagoIncompatible(
+                        'La referencia coincide parcialmente por sufijo. Marca la confirmación '
+                        'manual y escribe una nota interna de auditoría para vincular.',
+                        codigo='confirmacion_referencia_requerida',
+                        detalles={'diferencias': eval_op['diferencias']},
+                    )
+                vinculo_por_sufijo = True
+            else:
+                raise OperacionPagoIncompatible(
+                    ' '.join(eval_op['diferencias']),
+                    codigo='operacion_anulada' if eval_op['anulado'] else 'operacion_incompatible',
+                    detalles={'diferencias': eval_op['diferencias']},
+                )
 
         linea_bancaria = next(
             (p for p in filas if p.metodo_pago not in _METODOS_EFECTIVO), None,
@@ -562,7 +602,6 @@ def vincular_comprobante_a_pago_existente(
         comprobante.fecha_revision = timezone.now()
         comprobante.origen_resolucion = 'vinculacion_previa'
         comprobante.canal_evidencia = canal_evidencia
-        obs_limpia = (observaciones or '').strip()
         if obs_limpia:
             comprobante.observaciones = (
                 f'{comprobante.observaciones}\n{obs_limpia}'
@@ -590,6 +629,8 @@ def vincular_comprobante_a_pago_existente(
                 'observaciones': obs_limpia,
                 'mensualidad_ids': [m.id for m in mensualidades_comp],
                 'referencia': comprobante.referencia_bancaria,
+                'confirmacion_referencia_parcial': vinculo_por_sufijo,
+                'referencia_pago': eval_op.get('referencia_linea_sufijo') if vinculo_por_sufijo else None,
             },
         )
 

@@ -251,3 +251,74 @@ class VinculacionPagosTests(RevisionBase):
             self.client.post(f'{URL}{comp_b.id}/vincular-pago/', {'pago_id': pago_b.id}, format='json').status_code,
             404,
         )
+
+    def test_sufijo_referencia_requiere_confirmacion_manual_y_nota_obligatoria(self):
+        self.comprobante.referencia_bancaria = '3701130657216'
+        self.comprobante.metodo_pago = 'transferencia'
+        self.comprobante.banco_receptor = self.banco
+        self.comprobante.save(update_fields=['referencia_bancaria', 'metodo_pago', 'banco_receptor'])
+
+        pago_prev, _ = self._crear_pago_previo(
+            [self.mensualidad], referencia='657216', metodo='transferencia',
+        )
+        self._auth_admin()
+
+        resp_list = self.client.get(f'{URL}{self.comprobante.id}/pagos-compatibles/')
+        self.assertEqual(resp_list.status_code, 200)
+        op = resp_list.data['operaciones'][0]
+        self.assertFalse(op['compatible'])
+        self.assertTrue(op['requiere_confirmacion_referencia'])
+        self.assertTrue(op['permite_vinculo_confirmado'])
+        self.assertEqual(op['referencia_linea_sufijo'], '657216')
+
+        # Sin confirmación ni nota => 409.
+        r_sin = self.client.post(
+            f'{URL}{self.comprobante.id}/vincular-pago/',
+            {'pago_id': pago_prev.id},
+            format='json',
+        )
+        self.assertEqual(r_sin.status_code, 409)
+        self.assertEqual(r_sin.data['codigo'], 'confirmacion_referencia_requerida')
+
+        # Con confirmación y sin nota => 409.
+        r_sin_nota = self.client.post(
+            f'{URL}{self.comprobante.id}/vincular-pago/',
+            {'pago_id': pago_prev.id, 'confirmar_referencia_parcial': True},
+            format='json',
+        )
+        self.assertEqual(r_sin_nota.status_code, 409)
+        self.assertEqual(r_sin_nota.data['codigo'], 'confirmacion_referencia_requerida')
+
+        # Con confirmación explícita y nota => 200 + auditoría completa.
+        with mock.patch('notificaciones.tasks.task_notificar_comprobante_resuelto.delay'), \
+                mock.patch('notificaciones.tasks.task_notificar_pago_exitoso.delay') as delay_pago:
+            r_ok = self.client.post(
+                f'{URL}{self.comprobante.id}/vincular-pago/',
+                {
+                    'pago_id': pago_prev.id,
+                    'confirmar_referencia_parcial': True,
+                    'observaciones': 'Caja registró los últimos 6 dígitos del comprobante Banesco.',
+                },
+                format='json',
+            )
+        self.assertEqual(r_ok.status_code, 200, r_ok.content)
+        delay_pago.assert_not_called()
+        self.comprobante.refresh_from_db()
+        self.assertEqual(self.comprobante.referencia_bancaria, '3701130657216')
+        log = LogAuditoria.objects.filter(accion='VINCULACION_COMPROBANTE_PAGO_EXISTENTE').latest('id')
+        self.assertTrue(log.detalles['confirmacion_referencia_parcial'])
+        self.assertEqual(log.detalles['referencia_pago'], '657216')
+
+    def test_sufijo_corto_menor_a_6_digitos_se_rechaza(self):
+        self.comprobante.referencia_bancaria = '3701130657216'
+        self.comprobante.metodo_pago = 'transferencia'
+        self.comprobante.banco_receptor = self.banco
+        self.comprobante.save(update_fields=['referencia_bancaria', 'metodo_pago', 'banco_receptor'])
+
+        self._crear_pago_previo([self.mensualidad], referencia='57216', metodo='transferencia')
+        self._auth_admin()
+        resp = self.client.get(f'{URL}{self.comprobante.id}/pagos-compatibles/')
+        op = resp.data['operaciones'][0]
+        self.assertFalse(op['compatible'])
+        self.assertFalse(op['requiere_confirmacion_referencia'])
+        self.assertFalse(op['permite_vinculo_confirmado'])

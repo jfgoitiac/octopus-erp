@@ -22,11 +22,17 @@ export const buscarPagosCompatibles = (id, q = '', signal) =>
     params: q?.trim() ? { q: q.trim() } : {},
   }));
 
-export const vincularComprobanteAPago = (id, { pago_id, observaciones = '', canal_evidencia = 'portal' }) =>
+export const vincularComprobanteAPago = (id, {
+  pago_id,
+  observaciones = '',
+  canal_evidencia = 'portal',
+  confirmar_referencia_parcial = false,
+}) =>
   apiClient.post(`portal/admin/comprobantes/${id}/vincular-pago/`, {
     pago_id,
     observaciones,
     canal_evidencia,
+    ...(confirmar_referencia_parcial ? { confirmar_referencia_parcial: true } : {}),
   });
 
 // La aprobación ya no tiene endpoint propio: un comprobante se aprueba

@@ -35,6 +35,7 @@ export default function ModalVincularPago({
   const [seleccionadoId, setSeleccionadoId] = useState(pagoIdInicial ? Number(pagoIdInicial) : null);
   const [observaciones, setObservaciones] = useState('');
   const [canalEvidencia, setCanalEvidencia] = useState('portal');
+  const [confirmadoSufijo, setConfirmadoSufijo] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const enviandoRef = useRef(false);
 
@@ -74,9 +75,17 @@ export default function ModalVincularPago({
   const operaciones = data?.operaciones || [];
   const esAmbigua = Boolean(data?.es_ambigua);
   const opSeleccionada = operaciones.find((o) => Number(o.pago_id) === Number(seleccionadoId)) || null;
+  const requiereConfirmacionRef = Boolean(opSeleccionada?.requiere_confirmacion_referencia);
+  const puedeConfirmar = Boolean(
+    opSeleccionada
+    && (
+      opSeleccionada.compatible
+      || (opSeleccionada.permite_vinculo_confirmado && confirmadoSufijo && observaciones.trim().length > 0)
+    )
+  );
 
   const confirmarVinculo = async () => {
-    if (!opSeleccionada || !opSeleccionada.compatible || enviandoRef.current) return;
+    if (!puedeConfirmar || enviandoRef.current) return;
     enviandoRef.current = true;
     setEnviando(true);
     try {
@@ -84,6 +93,7 @@ export default function ModalVincularPago({
         pago_id: opSeleccionada.pago_id,
         observaciones: observaciones.trim(),
         canal_evidencia: canalEvidencia,
+        confirmar_referencia_parcial: requiereConfirmacionRef,
       });
       toast.success(
         resp.data?.mensaje
@@ -125,7 +135,7 @@ export default function ModalVincularPago({
           <button
             type="button"
             onClick={confirmarVinculo}
-            disabled={!opSeleccionada || !opSeleccionada.compatible || enviando}
+            disabled={!puedeConfirmar || enviando}
             className="inline-flex w-full min-h-[44px] items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold text-white disabled:opacity-50 sm:w-auto"
             style={{ background: 'var(--pb)' }}
           >
@@ -209,7 +219,8 @@ export default function ModalVincularPago({
             </div>
           ) : operaciones.map((op) => {
             const activa = Number(seleccionadoId) === Number(op.pago_id);
-            const deshabilitada = !op.compatible;
+            const seleccionable = op.compatible || op.permite_vinculo_confirmado;
+            const deshabilitada = !seleccionable;
             return (
               <label
                 key={op.operacion_uuid}
@@ -225,7 +236,7 @@ export default function ModalVincularPago({
                     name="operacion_pago"
                     disabled={deshabilitada}
                     checked={activa}
-                    onChange={() => setSeleccionadoId(op.pago_id)}
+                    onChange={() => { setSeleccionadoId(op.pago_id); setConfirmadoSufijo(false); }}
                     className="mt-1 shrink-0"
                     style={{ accentColor: 'var(--pb)' }}
                   />
@@ -245,6 +256,11 @@ export default function ModalVincularPago({
                       {op.compatible && (
                         <span className="inline-flex items-center gap-1 font-medium text-green-700">
                           <CheckCircle2 size={12} aria-hidden="true" /> Compatible
+                        </span>
+                      )}
+                      {op.requiere_confirmacion_referencia && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-800">
+                          Coincidencia parcial (sufijo)
                         </span>
                       )}
                       {op.anulado && (
@@ -271,7 +287,7 @@ export default function ModalVincularPago({
                       </p>
                     )}
                     {op.diferencias?.length > 0 && (
-                      <ul className="list-disc pl-4 text-xs text-red-700">
+                      <ul className={`list-disc pl-4 text-xs ${op.requiere_confirmacion_referencia ? 'text-amber-800' : 'text-red-700'}`}>
                         {op.diferencias.map((d) => <li key={d}>{d}</li>)}
                       </ul>
                     )}
@@ -282,13 +298,34 @@ export default function ModalVincularPago({
           })}
         </div>
 
+        {requiereConfirmacionRef && (
+          <label className="flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs sm:text-sm text-amber-900 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={confirmadoSufijo}
+              onChange={(e) => setConfirmadoSufijo(e.target.checked)}
+              className="mt-0.5 shrink-0"
+              style={{ accentColor: 'var(--pb)' }}
+            />
+            <span>
+              Verifiqué el comprobante y confirmo que la referencia{' '}
+              <strong>{comprobante?.referencia_bancaria}</strong> corresponde a la misma operación registrada como{' '}
+              <strong>{opSeleccionada?.referencia_linea_sufijo}</strong>.
+            </span>
+          </label>
+        )}
+
         <label className="block text-sm font-medium" style={{ color: 'var(--jet)' }}>
-          Nota interna de auditoría (opcional)
+          Nota interna de auditoría {requiereConfirmacionRef ? <span className="text-red-600">* (obligatoria)</span> : '(opcional)'}
           <textarea
             rows={2}
             value={observaciones}
             onChange={(e) => setObservaciones(e.target.value)}
-            placeholder="Ej.: Evidencia recibida por correo; corresponde al recibo ya emitido en caja."
+            placeholder={
+              requiereConfirmacionRef
+                ? 'Indica qué verificaste (ej.: Caja registró los últimos 6 dígitos del comprobante Banesco).'
+                : 'Ej.: Evidencia recibida por correo; corresponde al recibo ya emitido en caja.'
+            }
             className="mt-1 w-full rounded-xl px-3 py-2 text-sm"
             style={{ border: '0.5px solid var(--border-md)', background: 'var(--porcelain)', color: 'var(--jet)' }}
           />

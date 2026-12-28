@@ -1881,6 +1881,7 @@ class AdminComprobanteVincularPagoView(APIView):
 
         observaciones = (request.data.get('observaciones') or '').strip()
         canal_evidencia = (request.data.get('canal_evidencia') or 'portal').strip().lower()
+        confirmar_referencia_parcial = bool(request.data.get('confirmar_referencia_parcial'))
         if canal_evidencia not in ('portal', 'correo'):
             return Response(
                 {'error': "canal_evidencia debe ser 'portal' o 'correo'."},
@@ -1903,6 +1904,7 @@ class AdminComprobanteVincularPagoView(APIView):
                 usuario=request.user,
                 observaciones=observaciones,
                 canal_evidencia=canal_evidencia,
+                confirmar_referencia_parcial=confirmar_referencia_parcial,
             )
         except ComprobanteNoEncontrado:
             return Response({'error': 'Comprobante no encontrado.'}, status=404)
