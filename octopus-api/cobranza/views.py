@@ -728,8 +728,18 @@ class RegistrarPagoView(APIView):
                 return Response({'error': 'El detalle del pago adjunto no es válido.'}, status=status.HTTP_400_BAD_REQUEST)
             if request.FILES.get('comprobante_retroactivo'):
                 data_entrada['comprobante_retroactivo'] = request.FILES['comprobante_retroactivo']
-        serializer = PagoCreateSerializer(data=data_entrada, context={'request': request})
-        serializer.is_valid(raise_exception=True)
+        from .serializers import ReferenciaDuplicadaError
+        try:
+            serializer = PagoCreateSerializer(data=data_entrada, context={'request': request})
+            serializer.is_valid(raise_exception=True)
+        except ReferenciaDuplicadaError as exc:
+            return Response(
+                {
+                    'non_field_errors': [exc.mensaje],
+                    'referencia_duplicada': exc.referencia_duplicada,
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         data = serializer.validated_data
 
         alumno_titular    = data['alumno']
@@ -773,6 +783,7 @@ class RegistrarPagoView(APIView):
                 comprobante_portal = bloquear_comprobante_para_caja(
                     comprobante_portal_id, [a['alumno'].id for a in alumnos_resueltos],
                     mensualidad_ids_pago,
+                    usuario=request.user,
                 )
             except ComprobanteNoEncontrado:
                 return Response(
@@ -781,7 +792,12 @@ class RegistrarPagoView(APIView):
                 )
             except ComprobanteYaProcesado as exc:
                 return Response(
-                    {"error": f"Este comprobante ya fue procesado (estatus: {exc.estatus})."},
+                    {
+                        "error": f"Este comprobante ya fue procesado (estatus: {exc.estatus}).",
+                        "estatus": exc.estatus,
+                        "pago_id": exc.pago_id,
+                        "operacion_uuid": exc.operacion_uuid,
+                    },
                     status=status.HTTP_409_CONFLICT,
                 )
             except ComprobanteDeOtroAlumno:

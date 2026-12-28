@@ -702,6 +702,15 @@ class AlumnoPagoItemSerializer(serializers.Serializer):
     )
 
 
+class ReferenciaDuplicadaError(Exception):
+    """Error estructurado para conflictos de referencia sin serializar a ErrorDetail."""
+
+    def __init__(self, mensaje, referencia_duplicada):
+        super().__init__(mensaje)
+        self.mensaje = mensaje
+        self.referencia_duplicada = referencia_duplicada
+
+
 class PagoCreateSerializer(serializers.Serializer):
     alumnos = AlumnoPagoItemSerializer(many=True, allow_empty=False)
     concepto = serializers.CharField(max_length=20, default='mensualidad', required=False)
@@ -1040,10 +1049,69 @@ class PagoCreateSerializer(serializers.Serializer):
                 # procesa: no es un duplicado, es la misma transacción.
                 duplicado = None
             if duplicado:
-                raise serializers.ValidationError(
+                request_ctx = self.context.get('request')
+                user_ctx = getattr(request_ctx, 'user', None)
+                from .permissions import sedes_permitidas_ids
+
+                sede_ids_ctx = sedes_permitidas_ids(user_ctx) if user_ctx else None
+                origen_dup = duplicado['origen']
+                en_sede = True
+                pago_dup = None
+                if origen_dup == 'cobranza.Pago':
+                    pago_dup = Pago.objects.select_related('alumno').filter(pk=duplicado['id']).first()
+                    if pago_dup and sede_ids_ctx is not None:
+                        en_sede = pago_dup.sede_id in sede_ids_ctx
+                elif origen_dup == 'portal.ComprobantePago':
+                    from portal.services import comprobante_en_sede_permitida
+                    from portal.models import ComprobantePago
+                    comp_dup = (
+                        ComprobantePago.objects.select_related('mensualidad__alumno')
+                        .prefetch_related('mensualidades__alumno')
+                        .filter(pk=duplicado['id'])
+                        .first()
+                    )
+                    if comp_dup and user_ctx is not None:
+                        en_sede = comprobante_en_sede_permitida(user_ctx, comp_dup)
+
+                if origen_dup == 'cobranza.Pago':
+                    tipo_conflicto = 'pago_registrado'
+                elif origen_dup == 'portal.ComprobantePago':
+                    tipo_conflicto = 'comprobante_portal'
+                else:
+                    tipo_conflicto = 'otro_flujo_cantina'
+
+                detalle_publico = (
+                    duplicado['detalle']
+                    if en_sede
+                    else 'registrado en otra sede (sin acceso a sus detalles)'
+                )
+                msg = (
                     f"Pago {i}: La referencia '{ref_normalizada}' ya está en uso en "
-                    f"{duplicado['origen']} (#{duplicado['id']}, {duplicado['detalle']}). "
+                    f"{origen_dup} (#{duplicado['id']}, {detalle_publico}). "
                     "Si cree que es un error, contacte al administrador."
+                )
+                raise ReferenciaDuplicadaError(
+                    msg,
+                    {
+                        'codigo': 'referencia_duplicada',
+                        'referencia': ref_normalizada,
+                        'tipo_conflicto': tipo_conflicto,
+                        'origen': origen_dup,
+                        'id': duplicado['id'] if en_sede else None,
+                        'en_sede': en_sede,
+                        'detalle': detalle_publico,
+                        'pago_id': pago_dup.id if (pago_dup and en_sede) else None,
+                        'factura_id': pago_dup.factura_id if (pago_dup and en_sede) else None,
+                        'operacion_uuid': str(pago_dup.operacion_uuid) if (pago_dup and en_sede) else None,
+                        'estatus': pago_dup.estatus if (pago_dup and en_sede) else None,
+                        'puede_vincular': bool(
+                            tipo_conflicto == 'pago_registrado'
+                            and en_sede
+                            and pago_dup
+                            and pago_dup.estatus != 'anulado'
+                            and data.get('comprobante_portal_id')
+                        ),
+                    },
                 )
 
         # Adelantos de mensualidades futuras: solo se aceptan en Zelle o

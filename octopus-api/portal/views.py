@@ -1521,23 +1521,43 @@ def _datos_basicos_comprobante(request, c):
     alumno = mensualidad.alumno
     rep = alumno.representante
     monto_total = sum((m.monto_usd for m in mensualidades), Decimal('0.00'))
+    etiqueta_origen = (
+        'Procesado en Cobranza'
+        if c.origen_resolucion == 'vinculacion_previa'
+        else (
+            'Registrado en Caja'
+            if c.origen_resolucion == 'caja'
+            else ('Rechazado' if c.origen_resolucion == 'rechazo' else None)
+        )
+    )
     return {
         'id': c.id,
         'fecha_subida': c.fecha_subida,
         'estatus': c.estatus,
         'observaciones': c.observaciones,
+        'origen_resolucion': c.origen_resolucion,
+        'canal_evidencia': c.canal_evidencia,
+        'etiqueta_origen': etiqueta_origen,
         'archivo_url': url_archivo_comprobante(request, c),
         'alumno': (
             f'{alumno.nombre} {alumno.apellido}'
             if len(alumnos) == 1 else f'{len(alumnos)} estudiantes'
         ),
         'alumno_ids': sorted(alumnos),
+        'alumnos': [
+            {
+                'id': alu.id,
+                'nombre': f'{alu.nombre} {alu.apellido}',
+                'grado': alu.grado_seccion or None,
+            }
+            for alu in sorted(alumnos.values(), key=lambda x: (x.apellido, x.nombre, x.id))
+        ],
         'grado': alumno.grado_seccion if len(alumnos) == 1 else None,
         'representante': f'{rep.nombre} {rep.apellido}',
         'representante_cedula': rep.cedula,
         'mensualidad': (
             f'{mensualidad.get_mes_display()} {mensualidad.anio}'
-            if len(mensualidades) == 1 else f'{len(mensualidades)} mensualidades'
+            if len(mensualidades) == 1 else f'{len(mensualidades)} períodos'
         ),
         'mensualidad_ids': [m.id for m in mensualidades],
         'mensualidades': [
@@ -1548,7 +1568,10 @@ def _datos_basicos_comprobante(request, c):
                 'anio': m.anio,
                 'alumno_id': m.alumno_id,
                 'alumno': f'{m.alumno.nombre} {m.alumno.apellido}',
+                'grado': m.alumno.grado_seccion or None,
                 'monto_usd': str(m.monto_usd),
+                'monto_pagado': str(m.monto_pagado),
+                'pagado': m.pagado,
             }
             for m in mensualidades
         ],
@@ -1560,6 +1583,59 @@ def _datos_basicos_comprobante(request, c):
         'banco_receptor_id': c.banco_receptor_id,
         'banco_receptor_nombre': c.banco_receptor.nombre if c.banco_receptor_id else None,
     }
+
+
+def _aplicar_filtros_comprobantes(qs, params):
+    """Aplica búsqueda, rango de fechas, período y cédula al queryset."""
+    q = (params.get('q') or '').strip()
+    if q:
+        qs = qs.filter(
+            Q(mensualidad__alumno__nombre__icontains=q)
+            | Q(mensualidad__alumno__apellido__icontains=q)
+            | Q(mensualidades__alumno__nombre__icontains=q)
+            | Q(mensualidades__alumno__apellido__icontains=q)
+            | Q(mensualidad__alumno__representante__nombre__icontains=q)
+            | Q(mensualidad__alumno__representante__apellido__icontains=q)
+            | Q(mensualidad__alumno__representante__cedula__icontains=q)
+            | Q(referencia_bancaria__icontains=q)
+        ).distinct()
+
+    rep_cedula = (params.get('representante_cedula') or '').strip()
+    if rep_cedula:
+        qs = qs.filter(
+            Q(mensualidad__alumno__representante__cedula__iexact=rep_cedula)
+            | Q(mensualidades__alumno__representante__cedula__iexact=rep_cedula)
+        ).distinct()
+
+    fecha_desde = (params.get('fecha_desde') or '').strip()
+    if fecha_desde:
+        try:
+            qs = qs.filter(fecha_subida__date__gte=date.fromisoformat(fecha_desde))
+        except ValueError:
+            pass
+
+    fecha_hasta = (params.get('fecha_hasta') or '').strip()
+    if fecha_hasta:
+        try:
+            qs = qs.filter(fecha_subida__date__lte=date.fromisoformat(fecha_hasta))
+        except ValueError:
+            pass
+
+    periodo = (params.get('periodo') or '').strip()
+    if periodo and '-' in periodo:
+        partes = periodo.split('-', 1)
+        try:
+            anio = int(partes[0])
+            mes = int(partes[1])
+            if 1 <= mes <= 12:
+                qs = qs.filter(
+                    Q(mensualidad__anio=anio, mensualidad__mes=mes)
+                    | Q(mensualidades__anio=anio, mensualidades__mes=mes)
+                ).distinct()
+        except ValueError:
+            pass
+
+    return qs
 
 
 class AdminComprobantesView(APIView):
@@ -1576,14 +1652,37 @@ class AdminComprobantesView(APIView):
         if comprobante_id is not None:
             return self._detalle(request, comprobante_id)
 
-        estatus = request.query_params.get('estatus', 'pendiente')
-        comprobantes = ComprobantePago.objects.filter(
-            estatus=estatus
-        ).select_related(
-            'mensualidad__alumno__representante', 'banco_receptor',
-        ).prefetch_related('mensualidades__alumno__representante').order_by('-fecha_subida')
+        from .services import filtrar_comprobantes_por_sede
 
-        return Response([_datos_basicos_comprobante(request, c) for c in comprobantes])
+        estatus = request.query_params.get('estatus', 'pendiente')
+        base_qs = filtrar_comprobantes_por_sede(
+            request.user,
+            ComprobantePago.objects.select_related(
+                'mensualidad__alumno__representante', 'banco_receptor', 'pago',
+            ).prefetch_related('mensualidades__alumno__representante'),
+        )
+        filtrado_qs = _aplicar_filtros_comprobantes(base_qs, request.query_params)
+        orden = ('fecha_subida', 'id') if estatus == 'pendiente' else ('-fecha_subida', '-id')
+        comprobantes = filtrado_qs.filter(estatus=estatus).order_by(*orden)
+        items = [_datos_basicos_comprobante(request, c) for c in comprobantes]
+
+        if request.query_params.get('incluir_meta') in ('1', 'true'):
+            conteos = {
+                'pendiente': filtrado_qs.filter(estatus='pendiente').distinct().count(),
+                'aprobado': filtrado_qs.filter(estatus='aprobado').distinct().count(),
+                'rechazado': filtrado_qs.filter(estatus='rechazado').distinct().count(),
+            }
+            filtros_activos = any(
+                (request.query_params.get(k) or '').strip()
+                for k in ('q', 'fecha_desde', 'fecha_hasta', 'periodo', 'representante_cedula')
+            )
+            return Response({
+                'results': items,
+                'conteos': conteos,
+                'filtros_activos': filtros_activos,
+            })
+
+        return Response(items)
 
     def _detalle(self, request, comprobante_id):
         from cobranza.deudas import (
@@ -1591,14 +1690,21 @@ class AdminComprobantesView(APIView):
             recargo_cobrado_mensualidad,
             resumen_operacion_pago,
         )
-        from .services import advertencia_mensualidad_saldada, advertencias_hash
+        from .services import (
+            advertencia_mensualidad_saldada, advertencias_hash,
+            filtrar_comprobantes_por_sede,
+        )
 
-        c = ComprobantePago.objects.select_related(
-            'mensualidad__alumno__representante', 'banco_receptor', 'revisado_por', 'pago',
-        ).prefetch_related(
-            'mensualidades__alumno__representante',
-            'mensualidades__lineas_recargo',
-            'mensualidad__lineas_recargo',
+        c = filtrar_comprobantes_por_sede(
+            request.user,
+            ComprobantePago.objects.select_related(
+                'mensualidad__alumno__representante', 'banco_receptor',
+                'revisado_por', 'pago__banco_receptor',
+            ).prefetch_related(
+                'mensualidades__alumno__representante',
+                'mensualidades__lineas_recargo',
+                'mensualidad__lineas_recargo',
+            ),
         ).filter(id=comprobante_id).first()
         if not c:
             return Response({'error': 'Comprobante no encontrado.'}, status=404)
@@ -1613,6 +1719,7 @@ class AdminComprobantesView(APIView):
             else sum((m.monto_pagado + recargo_cobrado_mensualidad(m) for m in mensualidades), Decimal('0.00'))
         )
         cotizador = MensualidadSerializer()
+        pago_anulado = bool(c.pago_id and (c.pago.estatus == 'anulado' or c.pago.anulado_en is not None))
         data.update({
             'archivo_tipo': _tipo_archivo_comprobante(c.archivo),
             'mensualidad_id': mensualidad.id,
@@ -1624,15 +1731,19 @@ class AdminComprobantesView(APIView):
             # Chequeo previo de solo lectura (mismo que se recalcula al aprobar).
             'advertencias': (
                 advertencias_hash(c) + advertencia_mensualidad_saldada(c)
-                if c.estatus == 'pendiente' else []
+                if c.estatus == 'pendiente' else (
+                    ['La operación de pago vinculada fue anulada. Revisa el caso en Cobranza antes de reemitir o registrar un nuevo pago.']
+                    if pago_anulado else []
+                )
             ),
             'motivo_rechazo_id': c.motivo_rechazo_id,
             'alumno_id': mensualidad.alumno_id,
             'revisado_por': c.revisado_por.username if c.revisado_por_id else None,
             'fecha_revision': c.fecha_revision,
-            # Pago registrado en caja que aprobó el comprobante (null si no hay).
+            # Pago registrado en caja que aprobó/vinculó el comprobante (null si no hay).
             'pago': {
                 'id': c.pago.id,
+                'operacion_uuid': str(c.pago.operacion_uuid),
                 'factura_id': c.pago.factura_id,
                 'fecha_pago': c.pago.fecha_pago,
                 'monto_usd': _dinero(resumen_pago['monto_neto_usd'] if resumen_pago else c.pago.monto_usd),
@@ -1640,7 +1751,10 @@ class AdminComprobantesView(APIView):
                 'monto_ves': _dinero(c.pago.monto_ves),
                 'metodo_pago': c.pago.metodo_pago,
                 'metodos_pago': resumen_pago['metodos_pago'] if resumen_pago else [c.pago.metodo_pago],
+                'banco_receptor_nombre': c.pago.banco_receptor.nombre if c.pago.banco_receptor_id else None,
                 'referencia': c.pago.referencia,
+                'estatus': c.pago.estatus,
+                'anulado': pago_anulado,
             } if c.pago_id else None,
         })
         return Response(data)
@@ -1649,7 +1763,8 @@ class AdminComprobantesView(APIView):
         """
         Rechazar un comprobante: motivo_rechazo_id y/o observaciones (al menos
         uno). Aprobar NO se hace aquí: se registra el pago en caja (POST
-        cobranza/registrar-pago/ con comprobante_portal_id).
+        cobranza/registrar-pago/ con comprobante_portal_id) o se vincula a una
+        operación previa (POST .../vincular-pago/).
         """
         if not _puede_revisar_comprobantes(request):
             return Response({'error': 'Sin permiso.'}, status=403)
@@ -1665,8 +1780,16 @@ class AdminComprobantesView(APIView):
         from .models import MotivoRechazo
         from .services import (
             ComprobanteNoEncontrado, ComprobanteYaProcesado,
+            comprobante_en_sede_permitida,
             notificar_comprobante_resuelto, resolver_comprobante,
         )
+
+        # Chequeo de sede antes de modificar.
+        comp_prev = ComprobantePago.objects.select_related(
+            'mensualidad__alumno',
+        ).prefetch_related('mensualidades__alumno').filter(pk=comprobante_id).first()
+        if not comp_prev or not comprobante_en_sede_permitida(request.user, comp_prev):
+            return Response({'error': 'Comprobante no encontrado.'}, status=404)
 
         def _error_campos(campos):
             return Response({'error': 'Revise los datos del rechazo.', 'campos': campos}, status=400)
@@ -1701,6 +1824,135 @@ class AdminComprobantesView(APIView):
 
         logger.info('Comprobante %s rechazado por %s.', comprobante_id, request.user.username)
         return Response({'mensaje': 'Comprobante rechazado correctamente.'})
+
+
+class AdminComprobantePagosCompatiblesView(APIView):
+    """
+    GET /api/portal/admin/comprobantes/<id>/pagos-compatibles/?q=...
+    Lista operaciones de cobranza.Pago (agrupadas por operacion_uuid) dentro
+    del alcance de sede del usuario para vincular un reporte pendiente sin
+    duplicar pagos.
+    """
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, comprobante_id):
+        if not _puede_revisar_comprobantes(request):
+            return Response({'error': 'Sin permiso.'}, status=403)
+
+        from .services import buscar_operaciones_compatibles, filtrar_comprobantes_por_sede
+
+        comprobante = filtrar_comprobantes_por_sede(
+            request.user,
+            ComprobantePago.objects.select_related(
+                'mensualidad__alumno__representante', 'banco_receptor',
+            ).prefetch_related('mensualidades__alumno__representante'),
+        ).filter(pk=comprobante_id).first()
+        if not comprobante:
+            return Response({'error': 'Comprobante no encontrado.'}, status=404)
+
+        q = request.query_params.get('q', '')
+        resultado = buscar_operaciones_compatibles(comprobante, request.user, query=q)
+        return Response(resultado)
+
+
+class AdminComprobanteVincularPagoView(APIView):
+    """
+    POST /api/portal/admin/comprobantes/<id>/vincular-pago/
+    Body: { pago_id, observaciones?, canal_evidencia? }
+    Vincula un comprobante pendiente a una operación de pago ya existente.
+    Idempotente si ya estaba vinculado a la misma operación.
+    """
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, comprobante_id):
+        if not _puede_revisar_comprobantes(request):
+            return Response({'error': 'Sin permiso.'}, status=403)
+
+        pago_id_raw = request.data.get('pago_id')
+        try:
+            pago_id = int(pago_id_raw)
+            if pago_id < 1:
+                raise ValueError
+        except (TypeError, ValueError):
+            return Response(
+                {'error': 'Indica un pago existente válido (pago_id).'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        observaciones = (request.data.get('observaciones') or '').strip()
+        canal_evidencia = (request.data.get('canal_evidencia') or 'portal').strip().lower()
+        if canal_evidencia not in ('portal', 'correo'):
+            return Response(
+                {'error': "canal_evidencia debe ser 'portal' o 'correo'."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        from .services import (
+            ComprobanteNoEncontrado,
+            ComprobanteYaProcesado,
+            OperacionPagoIncompatible,
+            OperacionPagoNoEncontrada,
+            notificar_comprobante_resuelto,
+            vincular_comprobante_a_pago_existente,
+        )
+
+        try:
+            comprobante, principal, idempotente = vincular_comprobante_a_pago_existente(
+                comprobante_id=comprobante_id,
+                pago_id=pago_id,
+                usuario=request.user,
+                observaciones=observaciones,
+                canal_evidencia=canal_evidencia,
+            )
+        except ComprobanteNoEncontrado:
+            return Response({'error': 'Comprobante no encontrado.'}, status=404)
+        except OperacionPagoNoEncontrada:
+            return Response({'error': 'Operación de pago no encontrada.'}, status=404)
+        except ComprobanteYaProcesado as exc:
+            return Response(
+                {
+                    'error': (
+                        f'Este comprobante ya fue procesado (estatus actual: {exc.estatus}).'
+                    ),
+                    'estatus': exc.estatus,
+                    'pago_id': exc.pago_id,
+                    'operacion_uuid': exc.operacion_uuid,
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+        except OperacionPagoIncompatible as exc:
+            return Response(
+                {
+                    'error': exc.mensaje,
+                    'codigo': exc.codigo,
+                    **exc.detalles,
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        if not idempotente:
+            # Aviso en bandeja del portal + push (sin reenviar recibo por correo).
+            notificar_comprobante_resuelto(comprobante)
+
+        return Response(
+            {
+                'mensaje': (
+                    'Este comprobante ya estaba vinculado a esa operación.'
+                    if idempotente
+                    else 'Comprobante vinculado al pago existente. No se creó ningún pago ni recibo nuevo.'
+                ),
+                'idempotente': idempotente,
+                'comprobante_portal_id': comprobante.id,
+                'origen_resolucion': comprobante.origen_resolucion,
+                'canal_evidencia': comprobante.canal_evidencia,
+                'pago': {
+                    'id': principal.id,
+                    'operacion_uuid': str(principal.operacion_uuid),
+                    'factura_id': principal.factura_id,
+                },
+            },
+            status=status.HTTP_200_OK,
+        )
 
 
 def _serializar_motivo(m):

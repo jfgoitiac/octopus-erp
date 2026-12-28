@@ -57,6 +57,8 @@ from .views import (
     PortalBancosView,
     PortalMetodosPagoView,
     AdminComprobantesView,
+    AdminComprobantePagosCompatiblesView,
+    AdminComprobanteVincularPagoView,
     AdminMotivosRechazoView,
     AdminMotivoRechazoDetalleView,
     PortalAvisosView,
@@ -120,6 +122,8 @@ urlpatterns = [
 
     # Admin — Detalle (GET) y rechazar (PATCH): /api/portal/admin/comprobantes/<id>/
     path('admin/comprobantes/<int:comprobante_id>/', AdminComprobantesView.as_view(), name='portal_admin_comprobante_detalle'),
+    path('admin/comprobantes/<int:comprobante_id>/pagos-compatibles/', AdminComprobantePagosCompatiblesView.as_view(), name='portal_admin_comprobante_pagos_compatibles'),
+    path('admin/comprobantes/<int:comprobante_id>/vincular-pago/', AdminComprobanteVincularPagoView.as_view(), name='portal_admin_comprobante_vincular_pago'),
 
     # Admin — Catálogo de motivos de rechazo: GET/POST y PATCH/DELETE por id
     path('admin/motivos-rechazo/', AdminMotivosRechazoView.as_view(), name='portal_admin_motivos_rechazo'),

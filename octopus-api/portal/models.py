@@ -160,6 +160,31 @@ class ComprobantePago(models.Model):
         'cobranza.Pago', on_delete=models.SET_NULL, null=True, blank=True,
         related_name='comprobantes_portal', verbose_name='Pago registrado en caja',
     )
+    ORIGEN_RESOLUCION_CHOICES = [
+        ('caja', 'Registrado en Caja con comprobante'),
+        ('vinculacion_previa', 'Vinculado a pago existente en Cobranza'),
+        ('rechazo', 'Rechazado en revisión'),
+    ]
+    CANAL_EVIDENCIA_CHOICES = [
+        ('portal', 'Portal de representantes'),
+        ('correo', 'Correo institucional'),
+    ]
+    origen_resolucion = models.CharField(
+        max_length=24,
+        choices=ORIGEN_RESOLUCION_CHOICES,
+        blank=True,
+        default='',
+        db_index=True,
+        verbose_name='Origen de resolución',
+        help_text='Indica si se aprobó registrando en caja, vinculando un pago previo o rechazando.',
+    )
+    canal_evidencia = models.CharField(
+        max_length=20,
+        choices=CANAL_EVIDENCIA_CHOICES,
+        default='portal',
+        verbose_name='Canal de evidencia',
+        help_text='Canal autorizado por el cual Caja recibió la evidencia de este reporte.',
+    )
 
     class Meta:
         verbose_name = 'Comprobante de Pago'

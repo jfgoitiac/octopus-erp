@@ -6,9 +6,11 @@ Un ``ComprobantePago`` se APRUEBA registrando el pago en caja
 ``bloquear_comprobante_para_caja`` y ``aprobar_comprobante_en_caja``. El
 panel solo lo RECHAZA (``resolver_comprobante``).
 """
+from decimal import Decimal
 import logging
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from .models import AvisoPortal, ComprobantePago
@@ -21,9 +23,11 @@ class ComprobanteNoEncontrado(Exception):
 
 
 class ComprobanteYaProcesado(Exception):
-    def __init__(self, estatus):
+    def __init__(self, estatus, pago_id=None, operacion_uuid=None):
         super().__init__(estatus)
         self.estatus = estatus
+        self.pago_id = pago_id
+        self.operacion_uuid = str(operacion_uuid) if operacion_uuid else None
 
 
 class ComprobanteDeOtroAlumno(Exception):
@@ -38,27 +42,79 @@ class ComprobanteConMensualidadesFaltantes(Exception):
         self.mensualidad_ids = mensualidad_ids
 
 
+class OperacionPagoNoEncontrada(Exception):
+    pass
+
+
+class OperacionPagoIncompatible(Exception):
+    """La operación de pago no es compatible con el comprobante o ya está vinculada."""
+
+    def __init__(self, mensaje, codigo='operacion_incompatible', detalles=None):
+        super().__init__(mensaje)
+        self.mensaje = mensaje
+        self.codigo = codigo
+        self.detalles = detalles or {}
+
+
 # Métodos sin banco ni referencia bancaria (el dinero se entrega en físico).
 _METODOS_EFECTIVO = {'efectivo', 'efectivo_ves'}
 
 
-def bloquear_comprobante_para_caja(comprobante_id, alumno_ids, mensualidad_ids=None):
+def filtrar_comprobantes_por_sede(usuario, queryset):
+    """Acota un queryset de ComprobantePago a las sedes permitidas al usuario."""
+    from cobranza.permissions import sedes_permitidas_ids
+
+    sede_ids = sedes_permitidas_ids(usuario)
+    if sede_ids is None:
+        return queryset
+    if not sede_ids:
+        return queryset.none()
+    return queryset.filter(
+        Q(mensualidad__alumno__sede_id__in=sede_ids)
+        | Q(mensualidades__alumno__sede_id__in=sede_ids)
+    ).exclude(
+        Q(mensualidad__alumno__sede_id__isnull=False)
+        & ~Q(mensualidad__alumno__sede_id__in=sede_ids)
+    ).distinct()
+
+
+def comprobante_en_sede_permitida(usuario, comprobante):
+    """True si TODAS las mensualidades del comprobante están en sedes permitidas."""
+    from cobranza.permissions import sedes_permitidas_ids
+
+    sede_ids = sedes_permitidas_ids(usuario)
+    if sede_ids is None:
+        return True
+    if not sede_ids:
+        return False
+    permitidas = set(sede_ids)
+    mensualidades = comprobante.mensualidades_incluidas()
+    return all(m.alumno.sede_id in permitidas for m in mensualidades)
+
+
+def bloquear_comprobante_para_caja(comprobante_id, alumno_ids, mensualidad_ids=None, usuario=None):
     """
     Bloquea (``select_for_update``) el comprobante del portal que va a procesar
     un registro de pago en caja. Debe llamarse DENTRO del atomic de
     ``RegistrarPagoView`` y antes de crear los pagos: el bloqueo dura hasta el
     commit, así dos cajeros no pueden procesar el mismo comprobante.
     Lanza ``ComprobanteNoEncontrado`` / ``ComprobanteYaProcesado`` /
-    ``ComprobanteDeOtroAlumno``.
+    ``ComprobanteDeOtroAlumno`` / ``ComprobanteConMensualidadesFaltantes``.
     """
     try:
         comprobante = ComprobantePago.objects.select_for_update().select_related(
-            'mensualidad__alumno',
+            'mensualidad__alumno', 'pago',
         ).prefetch_related('mensualidades__alumno').get(pk=comprobante_id)
     except ComprobantePago.DoesNotExist:
         raise ComprobanteNoEncontrado()
+    if usuario is not None and not comprobante_en_sede_permitida(usuario, comprobante):
+        raise ComprobanteNoEncontrado()
     if comprobante.estatus != 'pendiente':
-        raise ComprobanteYaProcesado(comprobante.estatus)
+        raise ComprobanteYaProcesado(
+            comprobante.estatus,
+            pago_id=comprobante.pago_id,
+            operacion_uuid=comprobante.pago.operacion_uuid if comprobante.pago_id else None,
+        )
     mensualidades = comprobante.mensualidades_incluidas()
     if not {m.alumno_id for m in mensualidades}.issubset(set(alumno_ids)):
         raise ComprobanteDeOtroAlumno()
@@ -84,6 +140,7 @@ def aprobar_comprobante_en_caja(comprobante, pagos_creados, usuario):
     comprobante.pago = pagos_creados[0]
     comprobante.revisado_por = usuario if getattr(usuario, 'pk', None) else None
     comprobante.fecha_revision = timezone.now()
+    comprobante.origen_resolucion = 'caja'
     linea_bancaria = next(
         (p for p in pagos_creados if p.metodo_pago not in _METODOS_EFECTIVO), None,
     )
@@ -172,11 +229,371 @@ def resolver_comprobante(comprobante_id, usuario, observaciones='', motivo_recha
 
         comprobante.estatus = 'rechazado'
         comprobante.observaciones = observaciones
+        comprobante.origen_resolucion = 'rechazo'
         comprobante.revisado_por = usuario if getattr(usuario, 'pk', None) else None
         comprobante.fecha_revision = timezone.now()
         comprobante.save()
 
     return comprobante
+
+
+def _evaluar_operacion_para_comprobante(comprobante, filas_pago, mensualidades_comp):
+    """
+    Construye el dict serializable de una operación de Pago (agrupada por
+    ``operacion_uuid``) evaluando su compatibilidad con ``comprobante``.
+    """
+    from cobranza.models import AplicacionPago
+    from pagos_comunes.referencias import normalizar_referencia
+
+    filas = sorted(filas_pago, key=lambda p: p.id)
+    principal = filas[0]
+    op_uuid = principal.operacion_uuid
+
+    mens_ids_comp = {m.id for m in mensualidades_comp}
+    alumno_ids_comp = {m.alumno_id for m in mensualidades_comp}
+    rep_ids_comp = {m.alumno.representante_id for m in mensualidades_comp}
+
+    anulada = any(p.estatus == 'anulado' or p.anulado_en is not None for p in filas)
+
+    # Mensualidades cubiertas por la operación (cualquier fila comparte el M2M).
+    mens_cubiertas = {}
+    for p in filas:
+        for m in p.mensualidades_pagadas.all():
+            mens_cubiertas[m.id] = m
+    mens_ids_op = set(mens_cubiertas.keys())
+    rep_ids_op = {p.alumno.representante_id for p in filas}
+    rep_ids_op |= {m.alumno.representante_id for m in mens_cubiertas.values()}
+
+    diferencias = []
+    if anulada:
+        diferencias.append('La operación de pago está anulada.')
+    if not rep_ids_comp.issubset(rep_ids_op):
+        diferencias.append('El representante de la operación no coincide con el del comprobante.')
+    faltantes = sorted(mens_ids_comp - mens_ids_op)
+    if faltantes:
+        diferencias.append(
+            f'La operación no cubre {len(faltantes)} de las mensualidades del comprobante.'
+        )
+
+    # Referencia bancaria del comprobante (si es legado y tiene referencia).
+    ref_comp = normalizar_referencia(comprobante.referencia_bancaria)
+    lineas_bancarias = [p for p in filas if p.metodo_pago not in _METODOS_EFECTIVO]
+    coincide_referencia = False
+    if ref_comp:
+        for linea in lineas_bancarias:
+            if normalizar_referencia(linea.referencia) != ref_comp:
+                continue
+            if comprobante.metodo_pago and linea.metodo_pago != comprobante.metodo_pago:
+                continue
+            if (
+                comprobante.banco_receptor_id
+                and linea.banco_receptor_id != comprobante.banco_receptor_id
+            ):
+                continue
+            coincide_referencia = True
+            break
+        if not coincide_referencia:
+            diferencias.append(
+                f'La referencia del comprobante ({ref_comp}) no coincide con ninguna línea '
+                'bancaria de esta operación.'
+            )
+
+    # Otro comprobante activo ya enlazado a alguna fila de esta operación.
+    otro_comp = (
+        ComprobantePago.objects.filter(
+            pago_id__in=[p.id for p in filas],
+            estatus__in=['pendiente', 'aprobado'],
+        )
+        .exclude(pk=comprobante.pk)
+        .first()
+    )
+    if otro_comp:
+        diferencias.append(
+            f'Esta operación ya está vinculada al comprobante #{otro_comp.id}.'
+        )
+
+    # Aplicaciones contables de la operación.
+    aplicaciones_qs = (
+        AplicacionPago.objects.select_related('content_type')
+        .filter(pago_id__in=[p.id for p in filas], anulada_en__isnull=True)
+        .order_by('id')
+    )
+    aplicaciones = [
+        {
+            'id': app.id,
+            'tipo': app.content_type.model if app.content_type_id else '',
+            'objeto_id': app.object_id,
+            'monto_abonado_usd': str(Decimal(app.monto_abonado_usd).quantize(Decimal('0.01'))),
+            'monto_ajuste_usd': str(Decimal(app.monto_ajuste_usd).quantize(Decimal('0.01'))),
+        }
+        for app in aplicaciones_qs
+    ]
+
+    total_usd = sum((p.monto_usd for p in filas), Decimal('0.00'))
+    total_ves = sum((p.monto_ves for p in filas), Decimal('0.00'))
+
+    return {
+        'operacion_uuid': str(op_uuid),
+        'pago_id': principal.id,
+        'factura_id': principal.factura_id,
+        'fecha_pago': principal.fecha_pago,
+        'estatus': 'anulado' if anulada else principal.estatus,
+        'anulado': anulada,
+        'total_usd': str(total_usd.quantize(Decimal('0.01'))),
+        'total_ves': str(total_ves.quantize(Decimal('0.01'))),
+        'total_lineas': len(filas),
+        'lineas': [
+            {
+                'id': p.id,
+                'factura_id': p.factura_id,
+                'metodo_pago': p.metodo_pago,
+                'banco_receptor_id': p.banco_receptor_id,
+                'banco_receptor_nombre': p.banco_receptor.nombre if p.banco_receptor_id else None,
+                'referencia': p.referencia or '',
+                'monto_usd': str(Decimal(p.monto_usd).quantize(Decimal('0.01'))),
+                'monto_ves': str(Decimal(p.monto_ves).quantize(Decimal('0.01'))),
+            }
+            for p in filas
+        ],
+        'mensualidades': [
+            {
+                'id': m.id,
+                'mes': m.mes,
+                'mes_nombre': m.get_mes_display(),
+                'anio': m.anio,
+                'alumno_id': m.alumno_id,
+                'alumno': f'{m.alumno.nombre} {m.alumno.apellido}',
+            }
+            for m in sorted(mens_cubiertas.values(), key=lambda x: (x.anio, x.mes, x.alumno_id))
+        ],
+        'aplicaciones': aplicaciones,
+        'cubre_todas_mensualidades': len(faltantes) == 0,
+        'cubre_todos_alumnos': alumno_ids_comp.issubset(
+            {p.alumno_id for p in filas} | {m.alumno_id for m in mens_cubiertas.values()}
+        ),
+        'coincide_referencia': coincide_referencia,
+        'vinculado_a_otro_comprobante_id': otro_comp.id if otro_comp else None,
+        'compatible': len(diferencias) == 0,
+        'diferencias': diferencias,
+    }
+
+
+def buscar_operaciones_compatibles(comprobante, usuario, query=''):
+    """
+    Busca operaciones de ``cobranza.Pago`` (agrupadas por ``operacion_uuid``)
+    dentro del alcance de sede del usuario que podrían corresponder a
+    ``comprobante``.
+    """
+    from cobranza.models import Pago
+    from cobranza.permissions import filtrar_por_sede
+    from pagos_comunes.referencias import normalizar_referencia
+
+    mensualidades_comp = comprobante.mensualidades_incluidas()
+    mens_ids = [m.id for m in mensualidades_comp]
+    rep_ids = list({m.alumno.representante_id for m in mensualidades_comp})
+
+    q_limpia = (query or '').strip()
+    ref_norm = normalizar_referencia(q_limpia)
+    ref_comp = normalizar_referencia(comprobante.referencia_bancaria)
+
+    base_qs = filtrar_por_sede(
+        usuario,
+        Pago.objects.select_related('alumno__representante', 'banco_receptor').prefetch_related(
+            'mensualidades_pagadas__alumno'
+        ),
+        campo='sede',
+    )
+
+    filtro = Q(mensualidades_pagadas__id__in=mens_ids)
+    if ref_comp:
+        filtro |= Q(referencia__iexact=ref_comp)
+    if q_limpia:
+        filtro |= (
+            Q(referencia__iexact=ref_norm)
+            | Q(referencia__icontains=q_limpia)
+            | Q(factura_id__icontains=q_limpia)
+        )
+    elif rep_ids:
+        filtro |= Q(alumno__representante_id__in=rep_ids)
+
+    uuids = list(
+        base_qs.filter(filtro).values_list('operacion_uuid', flat=True).distinct()[:40]
+    )
+    if not uuids:
+        return {
+            'operaciones': [],
+            'coincidencias_compatibles': 0,
+            'es_ambigua': False,
+        }
+
+    # Cargar TODAS las filas de cada operación candidata (dentro del alcance de sede).
+    filas_qs = base_qs.filter(operacion_uuid__in=uuids).order_by('-fecha_pago', 'id')
+    por_operacion = {}
+    for p in filas_qs:
+        por_operacion.setdefault(p.operacion_uuid, []).append(p)
+
+    operaciones = [
+        _evaluar_operacion_para_comprobante(comprobante, filas, mensualidades_comp)
+        for filas in por_operacion.values()
+    ]
+    # Orden: compatibles primero, luego por referencia coincidente y más recientes.
+    operaciones.sort(
+        key=lambda op: (
+            not op['compatible'],
+            not op['coincide_referencia'],
+            op['anulado'],
+            -(op['fecha_pago'].timestamp() if op['fecha_pago'] else 0),
+        )
+    )
+    compatibles = sum(1 for op in operaciones if op['compatible'])
+    return {
+        'operaciones': operaciones,
+        'coincidencias_compatibles': compatibles,
+        'es_ambigua': compatibles > 1,
+    }
+
+
+def vincular_comprobante_a_pago_existente(
+    comprobante_id,
+    pago_id,
+    usuario,
+    observaciones='',
+    canal_evidencia='portal',
+):
+    """
+    Vincula un ``ComprobantePago`` pendiente a una operación de ``cobranza.Pago``
+    ya registrada, sin crear pagos, movimientos, aplicaciones, cambios de saldo
+    ni correlativos nuevos.
+
+    Devuelve ``(comprobante, pago_principal, idempotente)``.
+    """
+    from cobranza.models import Pago
+    from cobranza.permissions import filtrar_por_sede
+    from pagos_comunes.referencias import normalizar_referencia
+    from usuarios.models import LogAuditoria
+
+    if canal_evidencia not in ('portal', 'correo'):
+        canal_evidencia = 'portal'
+
+    with transaction.atomic():
+        try:
+            comprobante = (
+                ComprobantePago.objects.select_for_update()
+                .select_related('mensualidad__alumno__representante', 'pago')
+                .prefetch_related('mensualidades__alumno__representante')
+                .get(pk=comprobante_id)
+            )
+        except ComprobantePago.DoesNotExist:
+            raise ComprobanteNoEncontrado()
+
+        if not comprobante_en_sede_permitida(usuario, comprobante):
+            raise ComprobanteNoEncontrado()
+
+        pago_objetivo = (
+            filtrar_por_sede(
+                usuario,
+                Pago.objects.select_for_update().select_related('alumno__representante'),
+                campo='sede',
+            )
+            .filter(pk=pago_id)
+            .first()
+        )
+        if pago_objetivo is None:
+            raise OperacionPagoNoEncontrada()
+
+        filas = list(
+            Pago.objects.select_for_update()
+            .select_related('alumno__representante', 'banco_receptor')
+            .prefetch_related('mensualidades_pagadas__alumno')
+            .filter(operacion_uuid=pago_objetivo.operacion_uuid)
+            .order_by('id')
+        )
+        principal = filas[0]
+
+        # Idempotencia: reintento sobre el mismo comprobante ya vinculado a la
+        # misma operación => devolver 200 sin repetir efectos ni avisos.
+        if (
+            comprobante.estatus == 'aprobado'
+            and comprobante.pago_id
+            and comprobante.pago.operacion_uuid == principal.operacion_uuid
+        ):
+            return comprobante, principal, True
+
+        if comprobante.estatus != 'pendiente':
+            raise ComprobanteYaProcesado(
+                comprobante.estatus,
+                pago_id=comprobante.pago_id,
+                operacion_uuid=comprobante.pago.operacion_uuid if comprobante.pago_id else None,
+            )
+
+        mensualidades_comp = comprobante.mensualidades_incluidas()
+        eval_op = _evaluar_operacion_para_comprobante(comprobante, filas, mensualidades_comp)
+        if not eval_op['compatible']:
+            raise OperacionPagoIncompatible(
+                ' '.join(eval_op['diferencias']),
+                codigo='operacion_anulada' if eval_op['anulado'] else 'operacion_incompatible',
+                detalles={'diferencias': eval_op['diferencias']},
+            )
+
+        linea_bancaria = next(
+            (p for p in filas if p.metodo_pago not in _METODOS_EFECTIVO), None,
+        )
+        # Si el comprobante no tenía referencia/banco/método, copiarlos desde
+        # la línea bancaria SOLO si no colisiona con otro comprobante activo.
+        if linea_bancaria is not None and not comprobante.referencia_bancaria:
+            ref_linea = normalizar_referencia(linea_bancaria.referencia) or None
+            if ref_linea:
+                colision = ComprobantePago.objects.filter(
+                    referencia_bancaria=ref_linea,
+                    metodo_pago=linea_bancaria.metodo_pago,
+                    banco_receptor_id=linea_bancaria.banco_receptor_id,
+                    estatus__in=['pendiente', 'aprobado'],
+                ).exclude(pk=comprobante.pk).exists()
+                if not colision:
+                    comprobante.referencia_bancaria = ref_linea
+                    comprobante.metodo_pago = linea_bancaria.metodo_pago
+                    comprobante.banco_receptor_id = linea_bancaria.banco_receptor_id
+        elif linea_bancaria is not None:
+            comprobante.referencia_bancaria = normalizar_referencia(comprobante.referencia_bancaria)
+
+        comprobante.estatus = 'aprobado'
+        comprobante.pago = principal
+        comprobante.revisado_por = usuario if getattr(usuario, 'pk', None) else None
+        comprobante.fecha_revision = timezone.now()
+        comprobante.origen_resolucion = 'vinculacion_previa'
+        comprobante.canal_evidencia = canal_evidencia
+        obs_limpia = (observaciones or '').strip()
+        if obs_limpia:
+            comprobante.observaciones = (
+                f'{comprobante.observaciones}\n{obs_limpia}'
+                if comprobante.observaciones
+                else obs_limpia
+            )
+        try:
+            comprobante.save()
+        except IntegrityError:
+            raise OperacionPagoIncompatible(
+                'No se pudo vincular porque la referencia ya está reservada por otro comprobante activo.',
+                codigo='conflicto_referencia_comprobante',
+            )
+
+        LogAuditoria.objects.create(
+            usuario=usuario,
+            accion='VINCULACION_COMPROBANTE_PAGO_EXISTENTE',
+            modulo='COBRANZA',
+            detalles={
+                'comprobante_portal_id': comprobante.id,
+                'pago_id': principal.id,
+                'factura_id': principal.factura_id,
+                'operacion_uuid': str(principal.operacion_uuid),
+                'canal_evidencia': canal_evidencia,
+                'observaciones': obs_limpia,
+                'mensualidad_ids': [m.id for m in mensualidades_comp],
+                'referencia': comprobante.referencia_bancaria,
+            },
+        )
+
+    return comprobante, principal, False
 
 
 def crear_aviso_comprobante(comprobante):
