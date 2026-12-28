@@ -1,6 +1,7 @@
 import { AlertTriangle, CalendarDays, Clock, GraduationCap, UserRound } from 'lucide-react';
 import {
   ESTILO_ESTATUS, formatearFechaHora, formatearMonto, formatearTiempoEspera,
+  nombresCortosAlumnos,
 } from './comprobantesUtils';
 
 const Dato = ({ icono: Icono, etiqueta, valor, detalle }) => (
@@ -65,8 +66,8 @@ export default function ResumenComprobante({ comprobante }) {
         <Dato
           icono={GraduationCap}
           etiqueta={variosAlumnos ? 'Estudiantes' : 'Alumno'}
-          valor={comprobante.alumno}
-          detalle={variosAlumnos ? (nombresAlumnos || 'Pago familiar') : (comprobante.grado || null)}
+          valor={variosAlumnos ? nombresCortosAlumnos(comprobante) : comprobante.alumno}
+          detalle={variosAlumnos ? (nombresAlumnos || null) : (comprobante.grado || null)}
         />
         <Dato
           icono={UserRound}

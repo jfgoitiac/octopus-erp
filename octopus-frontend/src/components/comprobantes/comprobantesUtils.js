@@ -44,6 +44,20 @@ export const formatearTiempoEspera = (valor) => {
   return fecha ? formatDistanceToNow(fecha, { locale: es, addSuffix: true }) : '—';
 };
 
+/**
+ * Devuelve los nombres cortos (primer nombre de cada estudiante) para pagos
+ * familiares, ej.: "ABBY, ZOE", conservando la escritura registrada.
+ */
+export const nombresCortosAlumnos = (item) => {
+  const lista = item?.alumnos?.length
+    ? item.alumnos.map((a) => a.nombre)
+    : [...new Set((item?.mensualidades || []).map((m) => m.alumno).filter(Boolean))];
+  const cortos = lista
+    .map((nombre) => String(nombre || '').trim().split(/\s+/)[0])
+    .filter(Boolean);
+  return cortos.length ? cortos.join(', ') : (item?.alumno || '—');
+};
+
 export const aNumero = (valor) => {
   if (valor === null || valor === undefined || valor === '') return null;
   const n = Number(String(valor).replace(',', '.'));

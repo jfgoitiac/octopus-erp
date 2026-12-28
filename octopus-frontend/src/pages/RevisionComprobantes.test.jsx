@@ -48,9 +48,10 @@ describe('RevisionComprobantes', () => {
     expect(screen.getByRole('heading', { name: 'Revisión de pagos' })).toBeInTheDocument();
 
     await waitFor(() => {
-      expect(screen.getByText('2 estudiantes')).toBeInTheDocument();
+      expect(screen.getByText('Pedro, Ana')).toBeInTheDocument();
     });
 
+    expect(screen.queryByText('2 estudiantes')).not.toBeInTheDocument();
     expect(screen.queryByText('Sin grado')).not.toBeInTheDocument();
     expect(screen.getByText('Pedro González, Ana González')).toBeInTheDocument();
     expect(screen.getByText('2')).toBeInTheDocument();

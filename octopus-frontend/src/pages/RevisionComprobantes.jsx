@@ -11,7 +11,7 @@ import { TableRowSkeleton } from '../components/shared/Skeleton';
 import { listarComprobantesConMeta } from '../services/comprobantesRevisionService';
 import {
   ESTATUS_COMPROBANTE, ESTILO_ESTATUS, formatearFechaHora, formatearMonto,
-  formatearTiempoEspera,
+  formatearTiempoEspera, nombresCortosAlumnos,
 } from '../components/comprobantes/comprobantesUtils';
 
 const ICONOS_ESTATUS = { pendiente: Clock, aprobado: CheckCircle2, rechazado: XCircle };
@@ -279,7 +279,7 @@ const RevisionComprobantes = () => {
                   return (
                     <tr key={item.id} style={{ borderBottom: '0.5px solid var(--border)', color: 'var(--jet)' }}>
                       <td className="px-4 py-3 align-top">
-                        <p className="font-semibold">{item.alumno}</p>
+                        <p className="font-semibold">{variosAlumnos ? nombresCortosAlumnos(item) : item.alumno}</p>
                         {variosAlumnos ? (
                           nombresAlumnos && (
                             <p className="text-xs" style={{ color: 'var(--ash)' }}>{nombresAlumnos}</p>
